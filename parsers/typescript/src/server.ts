@@ -68,6 +68,12 @@ function main() {
     const server = net.createServer((socket) => {
         let buffer = Buffer.alloc(0);
 
+        socket.on('error', (err) => {
+            // Client disconnected or socket error - log and continue
+            // The server should keep running for other connections
+            console.error(`Socket error: ${err.message}`);
+        });
+
         socket.on('data', (chunk) => {
             buffer = Buffer.concat([buffer, chunk]);
 

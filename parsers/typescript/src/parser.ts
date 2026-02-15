@@ -969,7 +969,9 @@ export function parseTypeScript(source: string, filePath: string): Entity[] {
 
         return entities;
     } catch (err) {
-        // Return empty on parse errors
-        return [];
+        // Let errors propagate so the server returns { ok: false, error: ... }
+        // This allows the Python side to distinguish "no entities" from "parse failed"
+        // and fall back to the regex extractor
+        throw err;
     }
 }
