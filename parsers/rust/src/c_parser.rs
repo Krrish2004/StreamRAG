@@ -439,7 +439,6 @@ fn extract_macros_from_source(
 fn process_c_entity(
     entity: &clang::Entity<'_>,
     source: &str,
-    _scope: &[String],
     builtins: &HashSet<&str>,
     common_methods: &HashSet<&str>,
     entities: &mut Vec<Value>,
@@ -576,7 +575,7 @@ fn process_c_entity(
 
     // Recurse into children
     for child in entity.get_children() {
-        process_c_entity(&child, source, _scope, builtins, common_methods, entities);
+        process_c_entity(&child, source, builtins, common_methods, entities);
     }
 }
 
@@ -643,8 +642,7 @@ pub fn parse_c(source: &str, file_path: &str) -> Value {
     };
 
     let root = tu.get_entity();
-    let scope: Vec<String> = vec![];
-    process_c_entity(&root, source, &scope, builtins, common_methods, &mut entities);
+    process_c_entity(&root, source, builtins, common_methods, &mut entities);
 
     Value::Map(vec![
         (Value::from("ok"), Value::from(true)),

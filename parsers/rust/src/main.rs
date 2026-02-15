@@ -221,7 +221,7 @@ fn handle_parse(file_path: &str, map: &[(Value, Value)]) -> Value {
             };
             c_parser::parse_c(&source, file_path)
         }
-        "cpp" | "cc" | "cxx" | "hpp" => {
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" => {
             let source = match get_string_or_bin(map, "source") {
                 Some(s) => s,
                 None => {
