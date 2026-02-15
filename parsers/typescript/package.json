@@ -1,0 +1,16 @@
+{
+  "name": "streamrag-typescript-parser",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "typescript": "^5.4",
+    "@msgpack/msgpack": "^3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20"
+  }
+}
