@@ -3,6 +3,8 @@
 //! Listens on a Unix domain socket, reads length-prefixed msgpack frames,
 //! and dispatches parse requests by file extension.
 
+mod rust_parser;
+
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -115,6 +117,22 @@ fn get_str<'a>(map: &'a [(Value, Value)], key: &str) -> Option<&'a str> {
     })
 }
 
+/// Extract a string value from the map, handling both msgpack String and Binary types.
+/// Python's msgpack may encode strings as binary (bytes), so we handle both.
+fn get_string_or_bin(map: &[(Value, Value)], key: &str) -> Option<String> {
+    map.iter().find_map(|(k, v)| {
+        if k.as_str() == Some(key) {
+            match v {
+                Value::String(s) => s.as_str().map(|s| s.to_string()),
+                Value::Binary(b) => String::from_utf8(b.clone()).ok(),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    })
+}
+
 fn handle_request(request: &Value) -> (Value, bool) {
     let map = match request.as_map() {
         Some(m) => m,
@@ -164,14 +182,28 @@ fn handle_request(request: &Value) -> (Value, bool) {
     }
 }
 
-fn handle_parse(file_path: &str, _map: &[(Value, Value)]) -> Value {
+fn handle_parse(file_path: &str, map: &[(Value, Value)]) -> Value {
     let ext = Path::new(file_path)
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("");
 
     match ext {
-        "rs" => parse_rust_stub(),
+        "rs" => {
+            let source = match get_string_or_bin(map, "source") {
+                Some(s) => s,
+                None => {
+                    return Value::Map(vec![
+                        (Value::from("ok"), Value::from(false)),
+                        (
+                            Value::from("error"),
+                            Value::from("Missing 'source' field in parse request"),
+                        ),
+                    ]);
+                }
+            };
+            rust_parser::parse_rust(&source, file_path)
+        }
         "c" | "h" => parse_c_stub(),
         "cpp" | "cc" | "cxx" | "hpp" => parse_cpp_stub(),
         _ => Value::Map(vec![
@@ -187,14 +219,7 @@ fn handle_parse(file_path: &str, _map: &[(Value, Value)]) -> Value {
     }
 }
 
-// Stub parsers — return empty entity lists for now.
-
-fn parse_rust_stub() -> Value {
-    Value::Map(vec![
-        (Value::from("ok"), Value::from(true)),
-        (Value::from("entities"), Value::Array(vec![])),
-    ])
-}
+// Stub parsers — return empty entity lists for C/C++ (Task 10).
 
 fn parse_c_stub() -> Value {
     Value::Map(vec![
