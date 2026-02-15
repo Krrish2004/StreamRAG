@@ -1,11 +1,15 @@
 """Socket client for native parser daemons."""
 
 import asyncio
+import logging
 import struct
-import msgpack
 from typing import Any, Dict, List, Optional
 
-from streamrag.parsers.protocol import encode_request
+from streamrag.parsers.protocol import decode_response, encode_request, frame_message
+
+logger = logging.getLogger(__name__)
+
+MAX_RESPONSE_SIZE = 64 * 1024 * 1024  # 64 MB
 
 
 class NativeParserBridge:
@@ -20,7 +24,8 @@ class NativeParserBridge:
         try:
             resp = await self._send_request("ping")
             return resp is not None and resp.get("ok", False)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Bridge ping failed for %s: %s", self._socket_path, exc)
             return False
 
     async def parse(self, source: bytes, file_path: str) -> Optional[List[Dict[str, Any]]]:
@@ -30,7 +35,8 @@ class NativeParserBridge:
             if resp and resp.get("ok"):
                 return resp.get("entities", [])
             return None
-        except Exception:
+        except Exception as exc:
+            logger.debug("Bridge parse failed for %s: %s", self._socket_path, exc)
             return None
 
     async def _send_request(self, action: str, **kwargs) -> Optional[Dict[str, Any]]:
@@ -41,14 +47,15 @@ class NativeParserBridge:
         )
         try:
             payload = encode_request(action, **kwargs)
-            frame = struct.pack(">I", len(payload)) + payload
-            writer.write(frame)
+            writer.write(frame_message(payload))
             await writer.drain()
 
             header = await asyncio.wait_for(reader.readexactly(4), timeout=self._timeout)
             length = struct.unpack(">I", header)[0]
+            if length > MAX_RESPONSE_SIZE:
+                raise ValueError(f"Response too large: {length} bytes")
             data = await asyncio.wait_for(reader.readexactly(length), timeout=self._timeout)
-            return msgpack.unpackb(data, raw=False)
+            return decode_response(data)
         finally:
             writer.close()
             try:

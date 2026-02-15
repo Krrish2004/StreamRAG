@@ -7,7 +7,7 @@ import msgpack
 import struct
 import pytest
 from streamrag.parsers.bridge import NativeParserBridge
-from streamrag.parsers.protocol import frame_message
+from streamrag.parsers.protocol import frame_message, encode_request
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def mock_server(sock_path):
             response = {"ok": False, "error": "unknown action"}
 
         resp_bytes = msgpack.packb(response, use_bin_type=True)
-        writer.write(struct.pack(">I", len(resp_bytes)) + resp_bytes)
+        writer.write(frame_message(resp_bytes))
         await writer.drain()
         writer.close()
 
