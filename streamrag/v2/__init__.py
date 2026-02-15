@@ -5,7 +5,7 @@ from streamrag.v2.operations import (
     AddEdge, RemoveEdge, RetargetEdge, SetNodeProperty, OperationBatch,
 )
 from streamrag.v2.debouncer import AdaptiveDebouncer, DebounceTier
-from streamrag.v2.shadow_ast import ShadowAST, IncrementalShadowAST, ParseRegion
+from streamrag.v2.shadow_ast import ShadowAST, IncrementalShadowAST, ParseRegion, ParseStatus
 from streamrag.v2.semantic_path import SemanticPath, ScopeAwareExtractor
 from streamrag.v2.context_stabilizer import ContextStabilizer, AdaptiveContextStabilizer
 from streamrag.v2.hierarchical_graph import HierarchicalGraph, Zone
@@ -16,7 +16,7 @@ __all__ = [
     "GraphOp", "AddNode", "RemoveNode", "UpdateNode", "RenameNode", "MoveNode",
     "AddEdge", "RemoveEdge", "RetargetEdge", "SetNodeProperty", "OperationBatch",
     "AdaptiveDebouncer", "DebounceTier",
-    "ShadowAST", "IncrementalShadowAST", "ParseRegion",
+    "ShadowAST", "IncrementalShadowAST", "ParseRegion", "ParseStatus",
     "SemanticPath", "ScopeAwareExtractor",
     "ContextStabilizer", "AdaptiveContextStabilizer",
     "HierarchicalGraph", "Zone",

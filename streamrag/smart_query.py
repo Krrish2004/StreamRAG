@@ -3,6 +3,7 @@
 Maps informal questions to graph query commands using regex patterns.
 """
 
+import os
 import re
 from typing import List, Optional, Tuple
 
@@ -231,6 +232,3 @@ def _run_visualize(bridge, args) -> str:
 
     return "Visualization not available."
 
-
-# Needed for _run_summary/_run_visualize
-import os

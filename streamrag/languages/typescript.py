@@ -16,7 +16,7 @@ class TypeScriptExtractor(RegexExtractor):
 
     @property
     def supported_extensions(self) -> List[str]:
-        return [".ts", ".tsx"]
+        return [".ts"]
 
     def can_handle(self, file_path: str) -> bool:
         return any(file_path.endswith(ext) for ext in self.supported_extensions)

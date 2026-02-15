@@ -4,7 +4,7 @@ import hashlib
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Set, Tuple
 
-from streamrag.extractor import ASTExtractor, extract
+from streamrag.extractor import extract
 from streamrag.graph import LiquidGraph
 from streamrag.models import (
     ASTEntity, BUILTINS, COMMON_ATTR_METHODS, SUPPORTED_EXTENSIONS,

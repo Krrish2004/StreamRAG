@@ -86,6 +86,108 @@ TS_TYPE_BUILTINS: frozenset = frozenset({
     "T", "K", "V", "U", "P", "R",  # Common generic type params
 })
 
+# ── React ────────────────────────────────────────────────────────────────
+
+REACT_HOOKS: frozenset = frozenset({
+    # State hooks
+    "useState", "useReducer", "useSyncExternalStore",
+    # Effect hooks
+    "useEffect", "useLayoutEffect", "useInsertionEffect",
+    # Ref hooks
+    "useRef", "useImperativeHandle",
+    # Context hooks
+    "useContext",
+    # Memoization hooks
+    "useMemo", "useCallback",
+    # Transition hooks
+    "useTransition", "useDeferredValue",
+    # ID hooks
+    "useId",
+    # Debug hooks
+    "useDebugValue",
+    # Action hooks (React 19+)
+    "useActionState", "useFormStatus", "useOptimistic",
+    # Legacy / compatibility
+    "use",
+})
+
+REACT_BUILTINS: frozenset = frozenset({
+    # Core React API
+    "React", "createElement", "createFactory", "cloneElement",
+    "isValidElement", "Children",
+    # Component base classes
+    "Component", "PureComponent",
+    # Lifecycle API
+    "createRef", "forwardRef", "lazy", "memo", "Suspense",
+    "startTransition", "act",
+    # Context API
+    "createContext",
+    # Fragment and portals
+    "Fragment", "createPortal",
+    # Server components (React 19+)
+    "cache", "use",
+    # Profiling
+    "Profiler", "StrictMode",
+    # Concurrent
+    "flushSync",
+})
+
+REACT_COMMON_METHODS: frozenset = frozenset({
+    # Component lifecycle
+    "render", "componentDidMount", "componentDidUpdate",
+    "componentWillUnmount", "shouldComponentUpdate",
+    "getSnapshotBeforeUpdate", "componentDidCatch",
+    "getDerivedStateFromProps", "getDerivedStateFromError",
+    # State management
+    "setState", "forceUpdate",
+    # Ref methods
+    "current",
+    # Event handlers (common names)
+    "onClick", "onChange", "onSubmit", "onBlur", "onFocus",
+    "onKeyDown", "onKeyUp", "onMouseEnter", "onMouseLeave",
+    # Dispatch / reducer patterns
+    "dispatch",
+    # Test utilities
+    "rerender", "unmount",
+})
+
+REACT_TYPE_BUILTINS: frozenset = frozenset({
+    # Component types
+    "FC", "FunctionComponent", "ComponentType", "ComponentClass",
+    "ComponentProps", "ComponentPropsWithRef", "ComponentPropsWithoutRef",
+    "ExoticComponent", "LazyExoticComponent", "MemoExoticComponent",
+    "NamedExoticComponent", "ForwardRefExoticComponent",
+    # Element types
+    "ReactNode", "ReactElement", "ReactPortal",
+    "JSXElementConstructor",
+    # Ref types
+    "Ref", "RefObject", "MutableRefObject", "ForwardedRef",
+    "RefCallback", "LegacyRef",
+    # Event types
+    "SyntheticEvent", "MouseEvent", "KeyboardEvent",
+    "ChangeEvent", "FormEvent", "FocusEvent",
+    "TouchEvent", "WheelEvent", "DragEvent",
+    "ClipboardEvent", "AnimationEvent", "TransitionEvent",
+    "PointerEvent", "UIEvent", "CompositionEvent",
+    # Context types
+    "Context", "Provider", "Consumer",
+    # State / reducer types
+    "Dispatch", "SetStateAction", "Reducer", "ReducerAction",
+    "ReducerState",
+    # HTML intrinsic types
+    "HTMLAttributes", "InputHTMLAttributes", "ButtonHTMLAttributes",
+    "FormHTMLAttributes", "SelectHTMLAttributes",
+    "TextareaHTMLAttributes", "AnchorHTMLAttributes",
+    "ImgHTMLAttributes", "TableHTMLAttributes",
+    "SVGAttributes", "CSSProperties",
+    "DetailedHTMLProps", "AriaAttributes",
+    # Hook return types
+    "RefObject", "MutableRefObject",
+    # Misc
+    "Key", "PropsWithChildren", "PropsWithRef",
+    "ReactFragment", "ReactChild", "ReactText",
+})
+
 # ── Rust ─────────────────────────────────────────────────────────────────
 
 RUST_BUILTINS: frozenset = frozenset({

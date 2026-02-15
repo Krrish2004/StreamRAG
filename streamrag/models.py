@@ -41,7 +41,7 @@ class GraphEdge:
     """A directed edge in the code graph."""
     source_id: str
     target_id: str
-    edge_type: str  # 'calls' | 'imports' | 'inherits' | 'uses' | 'uses_type' | 'defines' | 'decorated_by'
+    edge_type: str  # 'calls' | 'imports' | 'inherits' | 'uses_type' | 'decorated_by'
     properties: Dict[str, Any] = field(default_factory=dict)
 
 

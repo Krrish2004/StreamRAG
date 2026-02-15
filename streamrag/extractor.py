@@ -25,7 +25,7 @@ class ASTExtractor(ast.NodeVisitor):
         self._stdlib_names: set = set()
         self._type_context: dict = {}
 
-    def extract(self, source: str) -> List[ASTEntity]:
+    def extract(self, source: str, file_path: str = "") -> List[ASTEntity]:
         """Extract all entities from Python source code.
 
         Returns empty list on empty content or SyntaxError.
@@ -528,6 +528,6 @@ class ASTExtractor(ast.NodeVisitor):
         return uses
 
 
-def extract(source: str) -> List[ASTEntity]:
+def extract(source: str, file_path: str = "") -> List[ASTEntity]:
     """Module-level convenience function for extraction."""
-    return ASTExtractor().extract(source)
+    return ASTExtractor().extract(source, file_path)

@@ -49,21 +49,51 @@ class ExtractorRegistry:
         return self.get_extractor(file_path) is not None
 
 
+def _create_react_extractor() -> "LanguageExtractor":
+    """Create the best available React extractor.
+
+    Prefers tree-sitter AST extractor when available, falls back to regex.
+    """
+    try:
+        from streamrag.languages.react_ast import ReactASTExtractor, _is_available
+        if _is_available():
+            return ReactASTExtractor()
+    except ImportError:
+        pass
+    from streamrag.languages.react import ReactExtractor
+    return ReactExtractor()
+
+
+def _create_rust_extractor() -> "LanguageExtractor":
+    """Create the best available Rust extractor.
+
+    Prefers tree-sitter AST extractor when available, falls back to regex.
+    """
+    try:
+        from streamrag.languages.rust_ast import RustASTExtractor, _is_available
+        if _is_available():
+            return RustASTExtractor()
+    except ImportError:
+        pass
+    from streamrag.languages.rust import RustExtractor
+    return RustExtractor()
+
+
 def create_default_registry() -> ExtractorRegistry:
     """Create a registry with all built-in extractors."""
     from streamrag.languages.python import PythonExtractor
     from streamrag.languages.typescript import TypeScriptExtractor
     from streamrag.languages.javascript import JavaScriptExtractor
-    from streamrag.languages.rust import RustExtractor
     from streamrag.languages.cpp import CppExtractor
     from streamrag.languages.c import CExtractor
     from streamrag.languages.java import JavaExtractor
 
     registry = ExtractorRegistry()
     registry.register(PythonExtractor())
+    registry.register(_create_react_extractor())
     registry.register(TypeScriptExtractor())
     registry.register(JavaScriptExtractor())
-    registry.register(RustExtractor())
+    registry.register(_create_rust_extractor())
     registry.register(CppExtractor())
     registry.register(CExtractor())
     registry.register(JavaExtractor())
