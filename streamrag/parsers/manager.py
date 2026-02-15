@@ -4,7 +4,6 @@ Manages starting, stopping, health-checking, and cleanup of parser daemon
 subprocesses that communicate over Unix domain sockets.
 """
 
-import asyncio
 import logging
 import os
 import subprocess
@@ -81,6 +80,7 @@ class ParserDaemonManager:
         try:
             proc = subprocess.Popen(
                 cmd,
+                cwd=self._project_root,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
@@ -97,13 +97,19 @@ class ParserDaemonManager:
                     return True
                 time.sleep(0.1)
 
-            # Timeout — kill process
+            # Timeout — kill process and clean up
             logger.warning(
                 "Daemon %s did not create socket within timeout, killing pid %d",
                 language,
                 proc.pid,
             )
             proc.kill()
+            proc.wait()
+            self._processes.pop(language, None)
+            try:
+                os.unlink(self.pid_path(language))
+            except OSError:
+                pass
             return False
         except Exception as exc:
             logger.debug("Failed to start daemon for %s: %s", language, exc)
@@ -115,14 +121,16 @@ class ParserDaemonManager:
         Attempts a graceful shutdown via the socket, then terminates the
         process, and finally cleans up socket/PID files.
         """
+        from streamrag.parsers.wrapper import _run_async
+
         # Try graceful shutdown via bridge
         sock = self.socket_path(language)
         if os.path.exists(sock):
             try:
                 bridge = NativeParserBridge(sock, timeout=2.0)
-                asyncio.run(bridge._send_request("shutdown"))
+                _run_async(bridge.shutdown())
             except Exception:
-                pass
+                logger.debug("Graceful shutdown failed for %s", language)
 
         # Kill process if we have a reference
         proc = self._processes.pop(language, None)
@@ -144,16 +152,20 @@ class ParserDaemonManager:
         """Ensure a daemon is running.
 
         If a socket already exists, pings the daemon. If the ping succeeds
-        returns True; otherwise (re-)starts the daemon.
+        returns True; otherwise cleans up and (re-)starts the daemon.
         """
+        from streamrag.parsers.wrapper import _run_async
+
         sock = self.socket_path(language)
         if os.path.exists(sock):
             try:
                 bridge = NativeParserBridge(sock, timeout=2.0)
-                if asyncio.run(bridge.ping()):
+                if _run_async(bridge.ping()):
                     return True
             except Exception:
                 pass
+            # Ping failed — clean up before restarting
+            self.stop(language)
         return self.start(language)
 
     def stop_all(self) -> None:

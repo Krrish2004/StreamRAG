@@ -39,6 +39,14 @@ class NativeParserBridge:
             logger.debug("Bridge parse failed for %s: %s", self._socket_path, exc)
             return None
 
+    async def shutdown(self) -> bool:
+        """Request daemon shutdown."""
+        try:
+            resp = await self._send_request("shutdown")
+            return resp is not None and resp.get("ok", False)
+        except Exception:
+            return False
+
     async def _send_request(self, action: str, **kwargs) -> Optional[Dict[str, Any]]:
         """Send a framed msgpack request and read framed response."""
         reader, writer = await asyncio.wait_for(
