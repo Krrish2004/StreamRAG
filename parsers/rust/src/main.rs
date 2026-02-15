@@ -3,6 +3,8 @@
 //! Listens on a Unix domain socket, reads length-prefixed msgpack frames,
 //! and dispatches parse requests by file extension.
 
+mod c_parser;
+mod cpp_parser;
 mod rust_parser;
 
 use std::env;
@@ -204,8 +206,36 @@ fn handle_parse(file_path: &str, map: &[(Value, Value)]) -> Value {
             };
             rust_parser::parse_rust(&source, file_path)
         }
-        "c" | "h" => parse_c_stub(),
-        "cpp" | "cc" | "cxx" | "hpp" => parse_cpp_stub(),
+        "c" | "h" => {
+            let source = match get_string_or_bin(map, "source") {
+                Some(s) => s,
+                None => {
+                    return Value::Map(vec![
+                        (Value::from("ok"), Value::from(false)),
+                        (
+                            Value::from("error"),
+                            Value::from("Missing 'source' field in parse request"),
+                        ),
+                    ]);
+                }
+            };
+            c_parser::parse_c(&source, file_path)
+        }
+        "cpp" | "cc" | "cxx" | "hpp" => {
+            let source = match get_string_or_bin(map, "source") {
+                Some(s) => s,
+                None => {
+                    return Value::Map(vec![
+                        (Value::from("ok"), Value::from(false)),
+                        (
+                            Value::from("error"),
+                            Value::from("Missing 'source' field in parse request"),
+                        ),
+                    ]);
+                }
+            };
+            cpp_parser::parse_cpp(&source, file_path)
+        }
         _ => Value::Map(vec![
             (Value::from("ok"), Value::from(false)),
             (
@@ -219,21 +249,6 @@ fn handle_parse(file_path: &str, map: &[(Value, Value)]) -> Value {
     }
 }
 
-// Stub parsers — return empty entity lists for C/C++ (Task 10).
-
-fn parse_c_stub() -> Value {
-    Value::Map(vec![
-        (Value::from("ok"), Value::from(true)),
-        (Value::from("entities"), Value::Array(vec![])),
-    ])
-}
-
-fn parse_cpp_stub() -> Value {
-    Value::Map(vec![
-        (Value::from("ok"), Value::from(true)),
-        (Value::from("entities"), Value::Array(vec![])),
-    ])
-}
 
 // ---------------------------------------------------------------------------
 // Connection handler
