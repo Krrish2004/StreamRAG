@@ -46,3 +46,16 @@ def test_frame_round_trip():
 def test_encode_ping():
     data = encode_request("ping")
     assert isinstance(data, bytes)
+
+
+def test_unframe_too_short():
+    with pytest.raises(ValueError, match="Frame too short"):
+        unframe_message(b"\x00\x00")
+
+
+def test_unframe_truncated():
+    import struct
+    # Frame header says 100 bytes but only 5 are provided
+    data = struct.pack(">I", 100) + b"hello"
+    with pytest.raises(ValueError, match="Frame truncated"):
+        unframe_message(data)

@@ -8,7 +8,7 @@ Response: {"ok": bool, "entities": list, "error": str|None}
 
 import struct
 import msgpack
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 
 def encode_request(action: str, *, source: bytes = b"", file_path: str = "") -> bytes:
@@ -32,4 +32,6 @@ def unframe_message(data: bytes) -> bytes:
     if len(data) < 4:
         raise ValueError("Frame too short")
     length = struct.unpack(">I", data[:4])[0]
+    if len(data) < 4 + length:
+        raise ValueError(f"Frame truncated: expected {length} bytes, got {len(data) - 4}")
     return data[4:4 + length]
