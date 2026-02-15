@@ -40,6 +40,7 @@ from streamrag.storage.memory import (
     deserialize_graph,
 )
 from streamrag.languages.registry import create_default_registry
+from streamrag.parsers.manager import ParserDaemonManager
 
 logger = logging.getLogger("streamrag.daemon")
 
@@ -81,6 +82,7 @@ class StreamRAGDaemon:
         self._save_task: Optional[asyncio.Task] = None
         self._server: Optional[asyncio.AbstractServer] = None
         self._cleanup_counter = 0
+        self._parser_manager = ParserDaemonManager(project_root=_PLUGIN_ROOT)
         # V2 integration
         self._debounce_buffers: Dict[str, dict] = {}  # file -> {content, timestamp}
         self._context_stabilizer = None  # Set in _load_or_create_bridge
@@ -834,6 +836,13 @@ class StreamRAGDaemon:
         self._ensure_bridge()
         self._maybe_auto_init()
 
+        # Start native parser daemons
+        for lang in ("typescript", "rust", "java"):
+            try:
+                self._parser_manager.ensure_running(lang)
+            except Exception as exc:
+                logger.debug("Failed to start %s daemon: %s", lang, exc)
+
         self._server = await asyncio.start_unix_server(self._handle_client, path=sock_path)
         self._save_task = asyncio.create_task(self._periodic_save_loop())
         self._propagation_task = asyncio.create_task(self._periodic_propagation_loop())
@@ -859,6 +868,7 @@ class StreamRAGDaemon:
     async def _shutdown(self) -> None:
         """Graceful shutdown."""
         self._save_if_dirty()
+        self._parser_manager.stop_all()
         if self._server:
             self._server.close()
 
@@ -881,6 +891,7 @@ class StreamRAGDaemon:
                     pass
 
         self._save_if_dirty()
+        self._parser_manager.stop_all()
 
         for path in (sock_path, pid_path):
             try:

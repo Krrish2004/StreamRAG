@@ -40,23 +40,34 @@ cd /Users/krrish/StreamRAG
 python -m pytest tests/ -x -q
 ```
 
-All 715 tests should pass.
+All 868 tests should pass.
 
 ## Architecture: Language Extractors
 
 - **Base class**: `streamrag/languages/base.py` — `LanguageExtractor` ABC
-- **Registry**: `streamrag/languages/registry.py` — factory functions prefer tree-sitter AST extractors, fall back to regex
+- **Registry**: `streamrag/languages/registry.py` — factory functions prefer native parser daemons, fall back to tree-sitter or regex
 - **Builtins**: `streamrag/languages/builtins.py` — per-language builtin/common-method filter sets
+- **Native parsers**: `streamrag/parsers/` — protocol, bridge, wrapper, and daemon manager for native AST parser daemons
 
 ### Extractor hierarchy
 
-| Language   | AST (preferred)              | Regex (fallback)         |
-|------------|------------------------------|--------------------------|
-| Python     | `ast` module (built-in)      | —                        |
-| React/TSX  | `react_ast.py` (tree-sitter) | `react.py`               |
-| Rust       | `rust_ast.py` (tree-sitter)  | `rust.py`                |
-| TypeScript | —                            | `typescript.py` (regex)  |
-| JavaScript | —                            | `javascript.py` (regex)  |
-| C/C++/Java | —                            | regex-based              |
+| Language   | Native daemon (preferred)        | AST (fallback)               | Regex (fallback)         |
+|------------|----------------------------------|------------------------------|--------------------------|
+| Python     | —                                | `ast` module (built-in)      | —                        |
+| React/TSX  | `typescript.sock` (Node.js)      | `react_ast.py` (tree-sitter) | `react.py`               |
+| TypeScript | `typescript.sock` (Node.js)      | —                            | `typescript.py` (regex)  |
+| JavaScript | `typescript.sock` (Node.js)      | —                            | `javascript.py` (regex)  |
+| Rust       | `rust.sock` (Rust binary)        | `rust_ast.py` (tree-sitter)  | `rust.py`                |
+| C++        | `rust.sock` (Rust binary)        | —                            | `cpp.py` (regex)         |
+| C          | `rust.sock` (Rust binary)        | —                            | `c.py` (regex)           |
+| Java       | `java.sock` (JVM)               | —                            | `java.py` (regex)        |
 
-The registry uses `_create_react_extractor()` and `_create_rust_extractor()` to auto-detect tree-sitter availability and fall back gracefully.
+The registry wraps each extractor in a `NativeExtractor` (from `streamrag/parsers/wrapper.py`) that delegates to a native parser daemon via `NativeParserBridge`, falling back to the tree-sitter or regex extractor when the daemon is unavailable. The `ParserDaemonManager` (from `streamrag/parsers/manager.py`) handles daemon lifecycle. Python stays with stdlib `ast` (no native daemon needed).
+
+### Native parser daemons
+
+| Daemon       | Socket                                      | Languages                     | Source                    |
+|--------------|---------------------------------------------|-------------------------------|---------------------------|
+| Node.js      | `~/.claude/streamrag/parsers/typescript.sock`| TS, TSX, JSX, JS, MJS, CJS   | `parsers/typescript/`     |
+| Rust binary  | `~/.claude/streamrag/parsers/rust.sock`      | RS, C, CPP, CC, CXX, H, HPP  | `parsers/rust/`           |
+| JVM          | `~/.claude/streamrag/parsers/java.sock`      | JAVA                          | `parsers/java/`           |
