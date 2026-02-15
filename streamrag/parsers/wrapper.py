@@ -20,12 +20,17 @@ logger = logging.getLogger(__name__)
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="native-parser")
 
 
-def _run_async(coro):
+def _run_async(coro, timeout: float = 10.0):
     """Run an async coroutine from synchronous code, safe even inside an event loop."""
     # Always run in a fresh event loop on a separate thread to avoid
     # conflicts with any running loop (e.g., inside an async daemon).
     future = _executor.submit(asyncio.run, coro)
-    return future.result()
+    return future.result(timeout=timeout)
+
+
+def shutdown_executor() -> None:
+    """Shut down the shared thread pool. Called during daemon teardown."""
+    _executor.shutdown(wait=False)
 
 
 class NativeExtractor(LanguageExtractor):
@@ -96,7 +101,12 @@ class NativeExtractor(LanguageExtractor):
         Handles missing fields gracefully and converts import lists to tuples.
         """
         raw_imports = d.get("imports", [])
-        imports = [tuple(imp) for imp in raw_imports]
+        imports = []
+        for imp in raw_imports:
+            if isinstance(imp, (list, tuple)) and len(imp) == 2:
+                imports.append((str(imp[0]), str(imp[1])))
+            else:
+                logger.debug("Skipping malformed import entry: %s", imp)
 
         return ASTEntity(
             entity_type=d.get("entity_type", ""),
