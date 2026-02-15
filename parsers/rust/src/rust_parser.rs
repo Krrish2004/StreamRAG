@@ -5,6 +5,7 @@
 //! returning them as msgpack-compatible `rmpv::Value` maps.
 
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use rmpv::Value;
 use sha2::{Digest, Sha256};
@@ -14,7 +15,7 @@ use syn::spanned::Spanned;
 // Builtin filter sets (matching Python's RUST_BUILTINS and RUST_COMMON_METHODS)
 // ---------------------------------------------------------------------------
 
-fn rust_builtins() -> HashSet<&'static str> {
+static BUILTINS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         // Macros
         "println", "eprintln", "print", "eprint", "dbg",
@@ -67,9 +68,9 @@ fn rust_builtins() -> HashSet<&'static str> {
     .iter()
     .copied()
     .collect()
-}
+});
 
-fn rust_common_methods() -> HashSet<&'static str> {
+static COMMON_METHODS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
         "new", "default", "clone", "to_string", "to_owned",
         "unwrap", "expect", "unwrap_or", "unwrap_or_else", "unwrap_or_default",
@@ -96,7 +97,7 @@ fn rust_common_methods() -> HashSet<&'static str> {
     .iter()
     .copied()
     .collect()
-}
+});
 
 fn is_builtin(name: &str, builtins: &HashSet<&str>, common_methods: &HashSet<&str>) -> bool {
     if builtins.contains(name) || common_methods.contains(name) {
@@ -135,11 +136,6 @@ fn hex_encode_6(bytes: &[u8]) -> String {
     }
     s
 }
-
-// ---------------------------------------------------------------------------
-// Source text extraction helpers
-// ---------------------------------------------------------------------------
-
 
 // ---------------------------------------------------------------------------
 // Line number helpers
@@ -521,7 +517,7 @@ fn extract_type_refs_from_path(
         if let syn::PathArguments::AngleBracketed(args) = &last_seg.arguments {
             for arg in &args.args {
                 if let syn::GenericArgument::Type(inner_ty) = arg {
-                    extract_type_refs_from_type(inner_ty, refs, &mut HashSet::new(), builtins);
+                    extract_type_refs_from_type(inner_ty, refs, seen, builtins);
                 }
             }
         }
@@ -705,7 +701,7 @@ fn extract_imports_from_use(
 }
 
 // ---------------------------------------------------------------------------
-// Source text for various item kinds (using quote to get full text)
+// Source text extraction
 // ---------------------------------------------------------------------------
 
 /// Get source text for an item using line-based extraction.
@@ -747,12 +743,12 @@ pub fn parse_rust(source: &str, _file_path: &str) -> Value {
         }
     };
 
-    let builtins = rust_builtins();
-    let common_methods = rust_common_methods();
+    let builtins = &*BUILTINS;
+    let common_methods = &*COMMON_METHODS;
     let mut entities = Vec::new();
 
     for item in &file.items {
-        process_item(source, item, &[], &builtins, &common_methods, &mut entities);
+        process_item(source, item, &[], builtins, common_methods, &mut entities);
     }
 
     Value::Map(vec![
@@ -1579,7 +1575,7 @@ struct MyConfig {
 "#;
         let entities = parse_entities(source);
         // Should have: trait itself + 2 methods
-        assert!(entities.len() >= 1);
+        assert!(!entities.is_empty());
         let trait_entity = &entities[0];
         assert_eq!(get_str_field(trait_entity, "entity_type"), "class");
         assert_eq!(get_str_field(trait_entity, "name"), "Drawable");
