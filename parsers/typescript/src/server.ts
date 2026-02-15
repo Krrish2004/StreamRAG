@@ -1,6 +1,7 @@
 import * as net from 'net';
 import * as fs from 'fs';
 import { encode, decode } from '@msgpack/msgpack';
+import { parseTypeScript } from './parser';
 
 function parseArgs(): { socketPath: string } {
     const args = process.argv.slice(2);
@@ -26,9 +27,24 @@ function handleRequest(request: Record<string, unknown>): Record<string, unknown
             return { ok: true };
         case 'shutdown':
             return { ok: true };
-        case 'parse':
-            // Stub -- Task 6 will add real TypeScript compiler API parsing
-            return { ok: true, entities: [] };
+        case 'parse': {
+            const sourceRaw = request.source;
+            let source: string;
+            if (sourceRaw instanceof Uint8Array || Buffer.isBuffer(sourceRaw)) {
+                source = Buffer.from(sourceRaw).toString('utf-8');
+            } else if (typeof sourceRaw === 'string') {
+                source = sourceRaw;
+            } else {
+                return { ok: false, error: 'source must be bytes or string' };
+            }
+            const filePath = (request.file_path as string) || 'unnamed.ts';
+            try {
+                const entities = parseTypeScript(source, filePath);
+                return { ok: true, entities };
+            } catch (err) {
+                return { ok: false, error: String(err) };
+            }
+        }
         default:
             return { ok: false, error: `Unknown action: ${action}` };
     }
