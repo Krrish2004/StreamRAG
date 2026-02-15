@@ -236,26 +236,21 @@ async fn handle_connection(
         buf.extend_from_slice(&tmp[..n]);
 
         // Process all complete frames in the buffer
-        loop {
-            match try_read_frame(&buf) {
-                Some((request, consumed)) => {
-                    buf.drain(..consumed);
+        while let Some((request, consumed)) = try_read_frame(&buf) {
+            buf.drain(..consumed);
 
-                    let (response, should_shutdown) = handle_request(&request);
-                    let frame = encode_response(&response);
+            let (response, should_shutdown) = handle_request(&request);
+            let frame = encode_response(&response);
 
-                    if let Err(e) = writer.write_all(&frame).await {
-                        eprintln!("Write error: {}", e);
-                        return;
-                    }
+            if let Err(e) = writer.write_all(&frame).await {
+                eprintln!("Write error: {}", e);
+                return;
+            }
 
-                    if should_shutdown {
-                        // Notify the main loop to shut down
-                        shutdown.notify_one();
-                        return;
-                    }
-                }
-                None => break, // Need more data
+            if should_shutdown {
+                // Notify the main loop to shut down
+                shutdown.notify_one();
+                return;
             }
         }
     }
