@@ -1,12 +1,19 @@
 """LiquidGraph: In-memory code graph with indexed lookups."""
 
 import copy
+import fnmatch
 import hashlib
 import re
 from collections import defaultdict, deque
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from streamrag.models import FRAMEWORK_DEAD_CODE_PATTERNS, GraphEdge, GraphNode, _is_test_file
+from streamrag.models import (
+    FRAMEWORK_DEAD_CODE_PATTERNS, FRAMEWORK_ENTRY_DECORATORS,
+    GraphEdge, GraphNode, _is_test_file,
+)
+
+# Confidence ordering for edge filtering
+CONFIDENCE_ORDER = {"high": 3, "medium": 2, "low": 1, "none": 0, "": 0}
 
 
 class LiquidGraph:
@@ -244,6 +251,10 @@ class LiquidGraph:
         entry_point_types: Optional[Set[str]] = None,
         exclude_tests: bool = True,
         exclude_framework: bool = True,
+        exclude_patterns: Optional[List[str]] = None,
+        entry_decorators: Optional[Set[str]] = None,
+        workspace_root: Optional[str] = None,
+        workspace_map: Optional[Dict[str, str]] = None,
     ) -> List[GraphNode]:
         """Find potentially dead code: nodes with no incoming edges.
 
@@ -252,11 +263,18 @@ class LiquidGraph:
             entry_point_types: Types to exclude (e.g., {"import", "module_code"}).
             exclude_tests: Skip nodes in test files.
             exclude_framework: Skip nodes matching framework patterns (test_, visit_, etc.).
+            exclude_patterns: Glob patterns for files to skip (e.g., ["public/*.js"]).
+            entry_decorators: Decorator names that mark entry points (suffix-matched).
+                Defaults to FRAMEWORK_ENTRY_DECORATORS.
+            workspace_root: If set, only analyze nodes in this workspace.
+            workspace_map: Maps file_path -> workspace_root. Used with workspace_root
+                to only count incoming edges from the same workspace.
 
         Returns nodes that have zero incoming edges and are not entry points.
         """
         entry_names = entry_point_names or {"main", "__main__", "__module__"}
         entry_types = entry_point_types or {"import", "module_code", "variable"}
+        entry_decs = entry_decorators if entry_decorators is not None else FRAMEWORK_ENTRY_DECORATORS
 
         dead: List[GraphNode] = []
         for node in self._nodes.values():
@@ -270,11 +288,52 @@ class LiquidGraph:
                 continue
             if exclude_framework and any(bare.startswith(p) for p in FRAMEWORK_DEAD_CODE_PATTERNS):
                 continue
+
+            # Glob exclusion
+            if exclude_patterns:
+                skip = False
+                for pattern in exclude_patterns:
+                    if fnmatch.fnmatch(node.file_path, pattern):
+                        skip = True
+                        break
+                if skip:
+                    continue
+
+            # Workspace boundary: only analyze nodes in the specified workspace
+            if workspace_root and workspace_map:
+                node_ws = workspace_map.get(node.file_path, ".")
+                if node_ws != workspace_root:
+                    continue
+
             # Skip @property methods — accessed as attributes, not tracked as calls
             decorators = node.properties.get("decorators", [])
             if "property" in decorators:
                 continue
+
+            # Decorator-based entry points: suffix-match against known entry decorators
+            if entry_decs and decorators:
+                is_entry = False
+                for dec in decorators:
+                    for entry_dec in entry_decs:
+                        if dec == entry_dec or dec.endswith(f".{entry_dec}") or dec.endswith(f"::{entry_dec}"):
+                            is_entry = True
+                            break
+                    if is_entry:
+                        break
+                if is_entry:
+                    continue
+
+            # Count incoming edges, optionally filtered by workspace
             incoming = self._incoming_edges.get(node.id, [])
+            if workspace_root and workspace_map:
+                # Only count edges from the same workspace
+                same_ws_incoming = []
+                for edge in incoming:
+                    src = self._nodes.get(edge.source_id)
+                    if src and workspace_map.get(src.file_path, ".") == workspace_root:
+                        same_ws_incoming.append(edge)
+                incoming = same_ws_incoming
+
             if not incoming:
                 if "." in node.name and self._is_polymorphic_override(node):
                     continue
@@ -438,22 +497,52 @@ class LiquidGraph:
 
         return None
 
-    def find_cycles(self, exclude_tests: bool = True) -> List[List[str]]:
+    def find_cycles(
+        self,
+        exclude_tests: bool = True,
+        min_confidence: str = "medium",
+        import_backed_only: bool = False,
+    ) -> List[List[str]]:
         """Find circular file-level dependencies using DFS.
 
         Args:
             exclude_tests: Skip edges involving test files.
+            min_confidence: Minimum edge confidence to include ("high", "medium", "low", "none").
+            import_backed_only: Only include file pairs that have at least one "imports" edge.
 
         Returns list of cycles, each cycle is a list of file paths.
         """
+        min_conf_level = CONFIDENCE_ORDER.get(min_confidence, 0)
+
+        # Pre-compute import-backed file pairs if needed
+        import_pairs: Set[Tuple[str, str]] = set()
+        if import_backed_only:
+            for edge_list in self._outgoing_edges.values():
+                for edge in edge_list:
+                    if edge.edge_type == "imports":
+                        src = self._nodes.get(edge.source_id)
+                        tgt = self._nodes.get(edge.target_id)
+                        if src and tgt and src.file_path != tgt.file_path:
+                            import_pairs.add((src.file_path, tgt.file_path))
+
         # Build file-level adjacency
         file_adj: Dict[str, Set[str]] = defaultdict(set)
         for edge_list in self._outgoing_edges.values():
             for edge in edge_list:
+                # Filter by confidence (edges without confidence default to "medium")
+                edge_conf = edge.properties.get("confidence", "")
+                edge_level = CONFIDENCE_ORDER.get(edge_conf, 0)
+                if not edge_conf:
+                    edge_level = CONFIDENCE_ORDER["medium"]  # backward compat
+                if edge_level < min_conf_level:
+                    continue
+
                 src = self._nodes.get(edge.source_id)
                 tgt = self._nodes.get(edge.target_id)
                 if src and tgt and src.file_path != tgt.file_path:
                     if exclude_tests and (_is_test_file(src.file_path) or _is_test_file(tgt.file_path)):
+                        continue
+                    if import_backed_only and (src.file_path, tgt.file_path) not in import_pairs:
                         continue
                     file_adj[src.file_path].add(tgt.file_path)
 

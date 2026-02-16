@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["DefinitionValue"],"fn":["find_definitions","find_enums","find_functions","find_structs","find_typedefs","find_unions","is","is_alias","is_elaborated","next"],"struct":["Declaration","Definition","Definitions","Enums","Functions","Structs","Typedefs","Unions"]};

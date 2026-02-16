@@ -16,7 +16,7 @@ class TypeScriptExtractor(RegexExtractor):
 
     @property
     def supported_extensions(self) -> List[str]:
-        return [".ts", ".tsx"]
+        return [".ts"]
 
     def can_handle(self, file_path: str) -> bool:
         return any(file_path.endswith(ext) for ext in self.supported_extensions)
@@ -32,8 +32,8 @@ class TypeScriptExtractor(RegexExtractor):
     _ARROW_PATTERN = re.compile(
         r'(?:export\s+)?(?:const|let|var)\s+'
         r'(?P<name>[A-Za-z_$]\w*)\s*'
-        r'(?::\s*[^=]+?)?\s*=\s*(?:async\s+)?'
-        r'(?:\([^)]*\)|[A-Za-z_$]\w*)\s*(?::\s*[^=]*?)?\s*=>',
+        r'(?::\s*[^=\n]+)?\s*=\s*(?:async\s+)?'
+        r'(?:\([^)]*\)|[A-Za-z_$]\w*)\s*(?::\s*[^=\n]+)?\s*=>',
         re.MULTILINE,
     )
 

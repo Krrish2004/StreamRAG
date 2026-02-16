@@ -1,0 +1,36 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F1F5F9', 'primaryTextColor': '#1E293B', 'primaryBorderColor': '#94A3B8', 'lineColor': '#475569', 'secondaryColor': '#F8FAFC', 'tertiaryColor': '#EFF6FF', 'fontSize': '18px', 'fontFamily': 'Helvetica, Arial, sans-serif'}}}%%
+
+graph LR
+    INPUT["CodeChange\nfile · old · new"] --> S1
+
+    subgraph CORE["Core Pipeline  v1"]
+        S1["① Semantic\nGate"] --> S2["② Compute\nDelta"]
+        S2 --> S3["③ Remove\nNodes"]
+        S3 --> S4["④ Add\nNodes"]
+        S4 --> S5["⑤ Modify\nNodes"]
+        S5 --> S6["⑥ Resolve\nEdges"]
+        S6 --> S7["⑦ Update\nCaches"]
+    end
+
+    S7 --> S8
+
+    subgraph V2EXT["V2 Extensions"]
+        S8["⑧ Version\nRecord"] --> S9["⑨ Bounded\nPropagation"]
+        S9 --> S10["⑩ Hierarchy\nTrack"]
+    end
+
+    S1 -.->|"no semantic change"| SKIP["Skip\nzero cost"]
+
+    S10 --> OUTPUT["GraphOperations\nadd · remove · update\n→ LiquidGraph"]
+
+    classDef input fill:#DBEAFE,stroke:#2563EB,color:#1E3A5F,stroke-width:2px,font-weight:bold
+    classDef stage fill:#D1FAE5,stroke:#059669,color:#064E3B,stroke-width:1.5px,font-weight:bold
+    classDef v2stage fill:#E0E7FF,stroke:#4F46E5,color:#312E81,stroke-width:1.5px,font-weight:bold
+    classDef output fill:#D1FAE5,stroke:#059669,color:#064E3B,stroke-width:2px,font-weight:bold
+    classDef skip fill:#FEE2E2,stroke:#DC2626,color:#991B1B,stroke-width:1.5px
+
+    class INPUT input
+    class S1,S2,S3,S4,S5,S6,S7 stage
+    class S8,S9,S10 v2stage
+    class OUTPUT output
+    class SKIP skip

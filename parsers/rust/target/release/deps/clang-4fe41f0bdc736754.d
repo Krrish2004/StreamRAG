@@ -1,0 +1,13 @@
+/Users/krrish/StreamRAG/parsers/rust/target/release/deps/clang-4fe41f0bdc736754.d: /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/lib.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/utility.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/completion.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/diagnostic.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/documentation.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/source.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/token.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/sonar.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/error.rs
+
+/Users/krrish/StreamRAG/parsers/rust/target/release/deps/libclang-4fe41f0bdc736754.rmeta: /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/lib.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/utility.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/completion.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/diagnostic.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/documentation.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/source.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/token.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/sonar.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/error.rs
+
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/lib.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/utility.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/completion.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/diagnostic.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/documentation.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/source.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/token.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/sonar.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clang-2.0.0/src/error.rs:

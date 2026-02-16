@@ -46,7 +46,7 @@ class CppExtractor(RegexExtractor):
         r'(?:template\s*<[^>]*>\s*)?'
         r'(?:(?:static|inline|virtual|explicit|constexpr|consteval|extern)\s+)*'
         r'(?:[\w:*&<>]+\s+)+?'
-        r'(?P<name>[a-z_]\w*)\s*\([^)]*\)\s*'
+        r'(?P<name>[A-Za-z_]\w*)\s*\([^)]*\)\s*'
         r'(?:const\s*)?(?:noexcept\s*(?:\([^)]*\))?\s*)?'
         r'(?:override\s*|final\s*)*'
         r'(?:\{|;)',

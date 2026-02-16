@@ -4,7 +4,6 @@ import os
 from typing import Dict, List, Optional
 
 from streamrag.bridge import DeltaGraphBridge
-from streamrag.graph import LiquidGraph
 
 
 def get_context_for_file(bridge: DeltaGraphBridge, file_path: str) -> Dict:

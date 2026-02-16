@@ -53,8 +53,11 @@ def classify_explore_prompt(text: str) -> Optional[Tuple[str, List[str]]]:
     for pattern, command in EXPLORE_PATTERNS:
         m = re.search(pattern, text_lower)
         if m:
+            m_orig = re.search(pattern, text, re.IGNORECASE)
             args: List[str] = []
-            if m.lastindex and m.lastindex >= 1:
+            if m_orig and m_orig.lastindex and m_orig.lastindex >= 1:
+                args = [_clean_arg(m_orig.group(1))]
+            elif m.lastindex and m.lastindex >= 1:
                 args = [_clean_arg(m.group(1))]
             return (command, args)
 

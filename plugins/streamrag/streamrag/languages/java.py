@@ -28,8 +28,8 @@ class JavaExtractor(RegexExtractor):
         r'//[^\n]*'               # line comment
         r'|/\*[\s\S]*?\*/'        # block comment (includes javadoc)
         r"|'(?:[^'\\]|\\.)*'"     # char literal
-        r'|"(?:[^"\\]|\\.)*"'     # string literal
         r'|"""[\s\S]*?"""'         # text blocks (Java 13+)
+        r'|"(?:[^"\\]|\\.)*"'     # string literal
         r')',
         re.MULTILINE,
     )
@@ -84,7 +84,7 @@ class JavaExtractor(RegexExtractor):
     _METHOD_PATTERN = re.compile(
         _MODIFIERS +
         r'(?:<[^>]*>\s+)?'  # generic type params
-        r'(?:[\w<>\[\],.\s]+?\s+)'  # return type
+        r'(?:[\w<>\[\],.]+(?:\s+[\w<>\[\],.]+)*\s+)'  # return type
         r'(?P<name>[a-z_]\w*)\s*\([^)]*\)\s*'
         r'(?:throws\s+[\w.,\s]+)?\s*\{',
         re.MULTILINE,
@@ -140,12 +140,23 @@ class JavaExtractor(RegexExtractor):
     # ── Annotation decorators ───────────────────────────────────────────
 
     _ANNOTATION_PATTERN = re.compile(r'@(\w+(?:\.\w+)*)')
+    _JAVA_KEYWORDS_OR_MODIFIERS = frozenset({
+        "public", "private", "protected", "static", "final", "abstract",
+        "synchronized", "native", "strictfp", "sealed", "non-sealed",
+        "default", "class", "interface", "enum", "record", "void",
+        "return", "if", "else", "for", "while", "do", "switch", "case",
+        "try", "catch", "finally", "throw", "throws", "new", "import",
+        "package", "extends", "implements", "super", "this",
+    })
+
+    _MAX_ANNOTATION_SCAN = 20  # Max lines to scan upward for annotations
 
     def _extract_decorators(self, lines: List[str], decl_line: int) -> List[str]:
         """Extract Java annotations from lines preceding a declaration."""
         decorators = []
         i = decl_line - 1
-        while i >= 0:
+        min_line = max(0, decl_line - self._MAX_ANNOTATION_SCAN)
+        while i >= min_line:
             line = lines[i].strip()
             m = self._ANNOTATION_PATTERN.match(line)
             if m:
@@ -157,13 +168,17 @@ class JavaExtractor(RegexExtractor):
             elif not line:
                 i -= 1
             else:
-                break
+                first_word = line.split()[0] if line.split() else ""
+                if first_word not in self._JAVA_KEYWORDS_OR_MODIFIERS:
+                    i -= 1
+                else:
+                    break
         decorators.reverse()
         return decorators
 
     # ── Type reference extraction ───────────────────────────────────────
 
-    _TYPE_REF_PATTERN = re.compile(r'(?::\s*|<\s*|,\s*)([A-Z][A-Za-z0-9_]*)')
+    _TYPE_REF_PATTERN = re.compile(r'(?::\s*|<\s*|,\s*|\(\s*)([A-Z][A-Za-z0-9_]*)')
 
     _JAVA_TYPE_BUILTINS = frozenset({
         "String", "Integer", "Long", "Double", "Float", "Boolean",

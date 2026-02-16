@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["visit"],"macro":["location"],"struct":["File","Location","Module","SourceLocation","SourceRange"]};

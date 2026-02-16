@@ -27,13 +27,10 @@ def test_colon_outside_string_is_statement():
 
 
 def test_structural_char_is_token():
-    d = AdaptiveDebouncer()
     for char in "()[]{}=,;":
         d2 = AdaptiveDebouncer()
         tier = d2.process_keystroke(char, 10)
-        if char == ":":
-            assert tier == DebounceTier.STATEMENT
-        elif char in ")]}":
+        if char in ")]}":
             assert tier == DebounceTier.STATEMENT  # closing at depth 0
         else:
             assert tier in (DebounceTier.TOKEN, DebounceTier.STATEMENT), f"Failed for {char}"

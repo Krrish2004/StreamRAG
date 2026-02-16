@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["CompletionChunk"],"struct":["Completer","CompletionContext","CompletionResult","CompletionResults","CompletionString"]};

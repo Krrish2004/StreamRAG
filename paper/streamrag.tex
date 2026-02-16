@@ -168,10 +168,12 @@ krrishchoudhary109@gmail.com}
 
 \begin{abstract}
 We present \textbf{StreamRAG}, a real-time incremental code graph system for AI-driven code editors. Unlike traditional code intelligence tools that perform expensive full-project scans, StreamRAG treats code as a \textit{fluid, evolving structure}---maintaining a live dependency graph that updates surgically on every edit. Our system introduces six key innovations: (1)~the \textbf{LiquidGraph}, an in-memory graph with five concurrent indexes for $O(1)$ lookups; (2)~the \textbf{DeltaGraphBridge}, a 10-stage incremental pipeline with semantic gating and two-pass edge resolution; (3)~\textbf{ShadowAST}, a binary-search partial parser for syntactically broken code; (4)~\textbf{Hierarchical Zone Management} with HOT/WARM/COLD file prioritization; (5)~\textbf{Bounded Propagation} with priority-queue-based cascade prevention; and (6)~a \textbf{multi-language extraction framework} supporting 7 languages through a shared regex infrastructure. StreamRAG achieves \textbf{sub-0.05ms} per incremental change---200$\times$ under our 10ms latency target---while tracking calls, imports, inheritance, type references, and decorator relationships across files. Deployed as a zero-dependency Claude Code plugin, StreamRAG processes 597 test scenarios with 100\% pass rate, supports 16 graph query commands including natural language, and persists graph state across sessions via a Unix-domain-socket daemon architecture.
+We present \textbf{StreamRAG~v2}, a major evolution of the StreamRAG real-time incremental code graph system for AI-driven code editors. Building on the v1 foundations---LiquidGraph, DeltaGraphBridge, and ShadowAST---v2 introduces five architectural advances: (1)~\textbf{Native Parser Daemons}, persistent language-specific processes (Node.js, Rust, JVM) communicating via length-prefixed msgpack over Unix domain sockets, providing full AST parsing for 7 non-Python languages; (2)~a \textbf{Three-Tier Extraction Hierarchy} where each language is served by the best available parser---native daemon, tree-sitter AST, or regex---with automatic fallback; (3)~a \textbf{V2 Subsystem} comprising adaptive debouncing, context stabilization, fine-grained invertible graph operations, semantic path addressing, mtime-based file watching with debounced change detection, and multi-session daemon support; (4)~three \textbf{Intelligence Subsystems}---native parser caching via SHA256-keyed LRU, semantic similarity scoring with five weighted signals for cross-file edge ranking, and LLM-guided resolution for ambiguous edges; and (5)~\textbf{Accuracy Subsystems} including cross-language convention resolvers (Tauri command mapping, barrel re-export resolution), confidence-filtered cycle detection, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering. StreamRAG~v2 achieves \textbf{sub-0.05ms} per incremental change, supports \textbf{1,020 test scenarios} (71\% growth from v1) across 62 test files with 100\% pass rate, and spans \textbf{20,000+ lines} of production code across Python, TypeScript, Rust, and Java. Real-world benchmarks on 8 code understanding tasks show v2 reduces token consumption by \textbf{47\%} and turns by \textbf{19\%} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture traces. Compared to v1, v2 improves accuracy by \textbf{+16pp} (88\% vs 72\%), runs \textbf{2.3$\times$ faster}, and uses \textbf{53\% fewer tokens}. Deployed as a Claude Code plugin, it manages a distributed daemon cluster while maintaining full backward compatibility with v1.
 \end{abstract}
 
 \begin{IEEEkeywords}
 Code Understanding, Knowledge Graphs, Incremental Parsing, Real-Time Systems, AI Code Assistants, Dependency Analysis, Abstract Syntax Trees
+Code Understanding, Knowledge Graphs, Incremental Parsing, Native Parser Daemons, Real-Time Systems, AI Code Assistants, Dependency Analysis, Abstract Syntax Trees, Convention Resolution, Dead Code Detection
 \end{IEEEkeywords}
 
 % ============================================================
@@ -200,10 +202,14 @@ This paper makes the following contributions:
     \item \textbf{ShadowAST}: A binary-search partial parser that recovers entities from syntactically broken code with confidence scoring.
 
     \item \textbf{Multi-Language Framework}: A pluggable extractor architecture supporting 7 languages (Python, TypeScript, JavaScript, Rust, C++, C, Java) through a shared regex infrastructure.
+    \item \textbf{V2 Subsystem}: Adaptive keystroke debouncing, context stabilization to prevent AI suggestion flickering, fine-grained invertible graph operations, fully-qualified semantic path addressing, mtime-based file watching with debounced change propagation, and multi-session daemon support with per-session bridge snapshots.
 
     \item \textbf{Daemon Architecture}: A persistent asyncio server with Unix domain socket IPC, eliminating per-hook process spawn overhead.
 
     \item \textbf{Comprehensive Evaluation}: 597 passing tests, sub-0.05ms incremental updates, and deployment as a production Claude Code plugin.
+    \item \textbf{Accuracy Subsystems}: Cross-language convention resolvers (Tauri command mapping with camelCase-to-snake\_case conversion, barrel re-export resolution for index files), confidence-filtered cycle detection with strict mode, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering and glob exclusion patterns.
+
+    \item \textbf{Expanded Evaluation}: 1,020 passing tests (+71\% from v1's 597), 62 test files, and 20,000+ lines of production code across 4 implementation languages.
 \end{itemize}
 
 % ============================================================
@@ -603,6 +609,11 @@ During active typing, code is frequently syntactically invalid. ShadowAST recove
 \end{enumerate}
 
 \begin{figure}[t]
+\section{V2 Subsystem}
+
+StreamRAG v2 introduces twelve subsystem modules that enhance the daemon's real-time behavior and analysis accuracy (Fig.~\ref{fig:v2_subsystem}).
+
+\begin{figure*}[t]
 \centering
 \begin{tikzpicture}[
     scale=0.78,
@@ -781,6 +792,22 @@ StreamRAG runs as a persistent asyncio daemon (Fig.~\ref{fig:daemon}), communica
     \item \textbf{Periodic save}: Serialized every 60s if dirty
     \item \textbf{RPC}: \texttt{ping}, \texttt{process\_change}, \texttt{get\_read\_context}, \texttt{classify\_query}, \texttt{shutdown}
 \end{itemize}
+\begin{enumerate}[leftmargin=*,noitemsep]
+    \item Core \texttt{DeltaGraphBridge} (v1)
+    \item \texttt{ParserDaemonManager} --- lifecycle for 3 native daemons
+    \item \texttt{AdaptiveDebouncer} --- per-file debounce buffers
+    \item \texttt{AdaptiveContextStabilizer} --- context caching
+    \item \texttt{AISessionManager} --- multi-session conflict tracking with per-session bridge snapshots, session state persistence and restore across daemon restarts
+    \item Async propagation task with bounded depth-limited BFS for transitive impact
+    \item \texttt{NativeParserBridge} cache --- SHA256/LRU parse cache
+    \item \texttt{EntitySimilarityScorer} --- 5-signal edge ranking
+    \item Ambiguous edge queue --- LLM-guided resolution
+    \item \texttt{FileWatcher} --- mtime-based polling (2s interval) with debounced change detection, processing up to 20 files per cycle with mtime-descending priority
+    \item \texttt{ConventionResolverRegistry} --- cross-language edge resolution (Tauri commands, barrel re-exports)
+    \item \texttt{SmartQuery} LLM fallback --- Claude API translation of natural language queries to graph operations when regex patterns fail, with 10s timeout and prompt injection prevention
+\end{enumerate}
+
+All v2 features are \textit{opt-in} via conditional imports: if v2 modules are unavailable, the daemon operates in v1 mode with identical behavior.
 
 \begin{figure}[t]
 \centering
@@ -864,8 +891,9 @@ The context builder allocates its character budget proportionally: 40\% for call
 \begin{itemize}[leftmargin=*,noitemsep]
     \item \textbf{Hardware}: Apple M-series, 16GB RAM
     \item \textbf{Python}: 3.12 (CPython)
-    \item \textbf{Test Suite}: 597 tests across 28 test files
-    \item \textbf{Codebase}: $\sim$6,700 lines of production code, zero external dependencies
+    \item \textbf{Test Suite}: 1,020 tests across 62 test files
+    \item \textbf{Codebase}: $\sim$20,000 lines of production code across Python (13,381), TypeScript (1,100), Rust (4,923), and Java (859)
+    \item \textbf{Native daemons}: Node.js 16+, Rust (release build), JDK 17+
 \end{itemize}
 
 \subsection{Micro-Benchmark: Incremental Processing}

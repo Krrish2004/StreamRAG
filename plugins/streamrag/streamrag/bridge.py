@@ -4,7 +4,7 @@ import hashlib
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Set, Tuple
 
-from streamrag.extractor import ASTExtractor, extract
+from streamrag.extractor import extract
 from streamrag.graph import LiquidGraph
 from streamrag.models import (
     ASTEntity, BUILTINS, COMMON_ATTR_METHODS, SUPPORTED_EXTENSIONS,
@@ -64,6 +64,7 @@ class DeltaGraphBridge:
         # V2 components (opt-in)
         self._op_log: List = []  # List of V2 GraphOp objects
         self._last_batch = None  # Optional OperationBatch from last process_change
+        self._op_log_mark: int = 0  # Track batch boundaries in _op_log
 
         # VersionedGraph: tracks per-file versions and operation history
         self._versioned = None
@@ -75,6 +76,20 @@ class DeltaGraphBridge:
         self._hierarchical = None
         self._propagator = None
         self._propagating: bool = False  # recursion guard for propagation
+        # SemanticPath cache: file_path -> List[SemanticPath]
+        self._semantic_paths: Dict[str, list] = {}
+
+        # Similarity scorer for cross-file candidate ranking (lazy init)
+        self._similarity_scorer = None
+
+        # Convention resolver registry for cross-language resolution (lazy init)
+        self._convention_registry = None
+
+        # LLM-guided edge resolution
+        self._ambiguous_edges: List[Dict] = []
+        self._resolution_cache: Dict[str, str] = {}  # "file:name" -> resolved_node_id
+        # Transient context set by callers before _find_target_node calls
+        self._resolve_context: Optional[Dict] = None  # {"source_id", "source_name", "edge_type"}
 
     @property
     def version(self) -> int:
@@ -102,6 +117,14 @@ class DeltaGraphBridge:
                 result = ext.extract(source, file_path)
                 if not result and shadow_fallback and source.strip() and file_path.endswith((".py", ".pyi")):
                     return self._shadow_extract(source)
+                # Dual extraction: SemanticPaths for Python files
+                if file_path.endswith((".py", ".pyi")) and result:
+                    try:
+                        from streamrag.v2.semantic_path import ScopeAwareExtractor
+                        sem_ext = ScopeAwareExtractor(file_path)
+                        self._semantic_paths[file_path] = sem_ext.extract(source, file_path)
+                    except (ImportError, Exception):
+                        pass
                 return result
         # Fallback to original Python extractor
         result = extract(source)
@@ -225,6 +248,7 @@ class DeltaGraphBridge:
                 keys_to_remove = list(self._file_contents.keys())[:excess]
                 for k in keys_to_remove:
                     del self._file_contents[k]
+                    self._tracked_files.discard(k)
             return []
 
         # 2. COMPUTE DELTA
@@ -242,6 +266,12 @@ class DeltaGraphBridge:
                 if src and src.file_path != file_path:
                     had_callers.append(src.name)
             self.graph.remove_node(node_id)
+            # V2: Record RemoveNode op
+            try:
+                from streamrag.v2.operations import RemoveNode as RemoveNodeOp
+                self._op_log.append(RemoveNodeOp(node_id=node_id))
+            except ImportError:
+                pass
             props = {"name": entity.name}
             if had_callers:
                 props["had_callers"] = had_callers
@@ -275,6 +305,12 @@ class DeltaGraphBridge:
                 },
             )
             self.graph.add_node(node)
+            # V2: Record AddNode op
+            try:
+                from streamrag.v2.operations import AddNode as AddNodeOp
+                self._op_log.append(AddNodeOp(node=node))
+            except ImportError:
+                pass
 
             # First-pass edge creation
             edges = self._create_first_pass_edges(entity, node_id, file_path)
@@ -327,6 +363,13 @@ class DeltaGraphBridge:
                     },
                 )
                 self.graph.add_node(new_node)
+                # V2: Record rename as RemoveNode + AddNode
+                try:
+                    from streamrag.v2.operations import RemoveNode as RemoveNodeOp, AddNode as AddNodeOp
+                    self._op_log.append(RemoveNodeOp(node_id=old_node_id))
+                    self._op_log.append(AddNodeOp(node=new_node))
+                except ImportError:
+                    pass
             else:
                 # Body change: update existing node
                 node_id = _generate_node_id(file_path, entity.entity_type, entity.name)
@@ -342,6 +385,15 @@ class DeltaGraphBridge:
                     existing.properties["type_refs"] = entity.type_refs
                     existing.properties["params"] = entity.params
                     existing.properties["decorators"] = entity.decorators
+                    # V2: Record UpdateNode op
+                    try:
+                        from streamrag.v2.operations import UpdateNode as UpdateNodeOp
+                        self._op_log.append(UpdateNodeOp(
+                            node_id=node_id,
+                            updates={"signature_hash": entity.signature_hash},
+                        ))
+                    except ImportError:
+                        pass
                     # Clear stale outgoing edges so re-resolution picks up changes
                     for edge in self.graph.get_outgoing_edges(node_id):
                         if edge.edge_type in ("calls", "inherits", "uses_type", "decorated_by"):
@@ -380,6 +432,13 @@ class DeltaGraphBridge:
                 },
             ))
 
+        # 5b. REBUILD SIMILARITY INDEXES (if graph structure changed)
+        if added or modified:
+            if self._similarity_scorer is None:
+                from streamrag.similarity import EntitySimilarityScorer
+                self._similarity_scorer = EntitySimilarityScorer(self.graph)
+            self._similarity_scorer.build_indexes()
+
         # 6. TWO-PASS EDGE RESOLUTION
         all_changed = added + modified
         for entity in all_changed:
@@ -395,8 +454,23 @@ class DeltaGraphBridge:
             keys_to_remove = list(self._file_contents.keys())[:excess]
             for k in keys_to_remove:
                 del self._file_contents[k]
+                self._tracked_files.discard(k)
         self._update_dependency_index(file_path)
         self._update_module_file_index(file_path)
+
+        # Wrap V2 ops in OperationBatch for atomic record
+        try:
+            from streamrag.v2.operations import OperationBatch
+            if self._op_log:
+                # Create batch from ops accumulated this call
+                batch_start = getattr(self, '_op_log_mark', 0)
+                new_ops = self._op_log[batch_start:]
+                if new_ops:
+                    self._last_batch = OperationBatch(list(new_ops))
+                self._op_log = self._op_log[self._op_log_mark:]
+                self._op_log_mark = 0
+        except ImportError:
+            pass
 
         # 8. RECORD IN VERSIONED GRAPH (if enabled)
         if self._versioned:
@@ -451,11 +525,13 @@ class DeltaGraphBridge:
         edges: List[Tuple[str, str]] = []
 
         for called_name in entity.calls:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "calls"}
             target = self._find_target_node(called_name, file_path, "function")
             confidence = self._last_confidence
             if target is None:
                 target = self._find_target_node(called_name, file_path, "class")
                 confidence = self._last_confidence
+            self._resolve_context = None
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "calls"):
                     self.graph.add_edge(GraphEdge(
@@ -467,8 +543,10 @@ class DeltaGraphBridge:
                     edges.append((target.id, "calls"))
 
         for base_name in entity.inherits:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "inherits"}
             target = self._find_target_node(base_name, file_path, "class")
             confidence = self._last_confidence
+            self._resolve_context = None
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "inherits"):
                     self.graph.add_edge(GraphEdge(
@@ -499,8 +577,10 @@ class DeltaGraphBridge:
 
         # Type reference edges: link type annotations to class definitions
         for type_name in entity.type_refs:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "uses_type"}
             target = self._find_target_node(type_name, file_path, "class")
             confidence = self._last_confidence
+            self._resolve_context = None
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "uses_type"):
                     self.graph.add_edge(GraphEdge(
@@ -513,11 +593,13 @@ class DeltaGraphBridge:
 
         # Decorator edges: link decorated entities to decorator definitions
         for dec_name in entity.decorators:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "decorated_by"}
             target = self._find_target_node(dec_name, file_path, "function")
             confidence = self._last_confidence
             if target is None:
                 target = self._find_target_node(dec_name, file_path, "class")
                 confidence = self._last_confidence
+            self._resolve_context = None
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "decorated_by"):
                     self.graph.add_edge(GraphEdge(
@@ -536,8 +618,10 @@ class DeltaGraphBridge:
         """Two-pass edge resolution: prefer cross-file matches."""
         # Resolve inherits edges
         for base_name in entity.inherits:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "inherits"}
             target = self._find_target_node(base_name, file_path, "class")
             confidence = self._last_confidence
+            self._resolve_context = None
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "inherits"):
                     self.graph.add_edge(GraphEdge(
@@ -549,11 +633,13 @@ class DeltaGraphBridge:
 
         # Resolve calls edges (uses import-context-aware _find_target_node)
         for called_name in entity.calls:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "calls"}
             target = self._find_target_node(called_name, file_path, "function")
             confidence = self._last_confidence
             if target is None:
                 target = self._find_target_node(called_name, file_path, "class")
                 confidence = self._last_confidence
+            self._resolve_context = None
 
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "calls"):
@@ -596,8 +682,10 @@ class DeltaGraphBridge:
 
         # Resolve type reference edges
         for type_name in entity.type_refs:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "uses_type"}
             target = self._find_target_node(type_name, file_path, "class")
             confidence = self._last_confidence
+            self._resolve_context = None
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "uses_type"):
                     self.graph.add_edge(GraphEdge(
@@ -609,11 +697,13 @@ class DeltaGraphBridge:
 
         # Resolve decorator edges
         for dec_name in entity.decorators:
+            self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "decorated_by"}
             target = self._find_target_node(dec_name, file_path, "function")
             confidence = self._last_confidence
             if target is None:
                 target = self._find_target_node(dec_name, file_path, "class")
                 confidence = self._last_confidence
+            self._resolve_context = None
             if target and target.id != source_id:
                 if not self._edge_exists(source_id, target.id, "decorated_by"):
                     self.graph.add_edge(GraphEdge(
@@ -808,6 +898,16 @@ class DeltaGraphBridge:
         # Bare names from ast.Name calls (e.g. run()) are legitimate function
         # calls. Qualified names (Type.method) are precise from type context.
 
+        # Check resolution cache (from LLM-guided resolution)
+        cache_key = f"{current_file}:{name}"
+        if cache_key in self._resolution_cache:
+            cached_id = self._resolution_cache[cache_key]
+            node = self.graph.get_node(cached_id)
+            if node:
+                self._last_confidence = "high"
+                self._resolution_stats["resolved"] += 1
+                return node
+
         # Qualified name resolution: "receiver.method" → find method in receiver's file
         if "." in name:
             parts = name.split(".", 1)
@@ -847,22 +947,43 @@ class DeltaGraphBridge:
                                 self._resolution_stats["to_test_file"] += 1
                             return node
 
+        # Enhanced resolution via SemanticPath (if available)
+        if self._semantic_paths:
+            try:
+                from streamrag.v2.semantic_path import resolve_name as sp_resolve
+                # Get scope chain for current file
+                current_paths = self._semantic_paths.get(current_file, [])
+                if current_paths:
+                    resolved = sp_resolve(name, (), current_paths)
+                    if resolved:
+                        # Find the graph node matching the resolved SemanticPath
+                        for node in self.graph._nodes.values():
+                            if (node.type == expected_type
+                                    and node.name == resolved.name
+                                    and node.file_path == resolved.file_path):
+                                self._last_confidence = "high"
+                                self._resolution_stats["resolved"] += 1
+                                return node
+            except (ImportError, Exception):
+                pass
+
         imported_files = self._get_imported_file_paths(current_file)
 
         cross_file_imported: Optional[GraphNode] = None
         cross_file_any: Optional[GraphNode] = None
-        cross_file_any_score: int = -1
+        cross_file_any_score: float = float("-inf")
         same_file: Optional[GraphNode] = None
 
         suffix_cross_imported: Optional[GraphNode] = None
         suffix_cross_any: Optional[GraphNode] = None
-        suffix_cross_any_score: int = -1
+        suffix_cross_any_score: float = float("-inf")
         suffix_same_file: Optional[GraphNode] = None
 
         suffix = f".{name}"
 
         caller_is_test = _is_test_file(current_file)
         candidate_count = 0
+        all_candidates: List[GraphNode] = []
 
         for node in self.graph._nodes.values():
             if node.type != expected_type:
@@ -873,33 +994,57 @@ class DeltaGraphBridge:
 
             if node.name == name:
                 candidate_count += 1
+                all_candidates.append(node)
                 if node.file_path == current_file:
                     same_file = node
                 elif node.file_path in imported_files:
                     cross_file_imported = node
                 else:
-                    score = _path_similarity(current_file, node.file_path)
+                    if self._similarity_scorer:
+                        score = self._similarity_scorer.score(current_file, node)
+                    else:
+                        score = _path_similarity(current_file, node.file_path)
                     if test_penalty:
-                        score -= 1000
+                        score = float("-inf")
                     if score > cross_file_any_score:
                         cross_file_any = node
                         cross_file_any_score = score
             elif node.name.endswith(suffix):
                 candidate_count += 1
+                all_candidates.append(node)
                 if node.file_path == current_file:
                     suffix_same_file = node
                 elif node.file_path in imported_files:
                     suffix_cross_imported = node
                 else:
-                    score = _path_similarity(current_file, node.file_path)
+                    if self._similarity_scorer:
+                        score = self._similarity_scorer.score(current_file, node)
+                    else:
+                        score = _path_similarity(current_file, node.file_path)
                     if test_penalty:
-                        score -= 1000
+                        score = float("-inf")
                     if score > suffix_cross_any_score:
                         suffix_cross_any = node
                         suffix_cross_any_score = score
 
         if candidate_count > 1:
             self._resolution_stats["ambiguous"] += 1
+            # Record ambiguous edge for LLM-guided resolution
+            if len(self._ambiguous_edges) >= 100:
+                self._ambiguous_edges.pop(0)
+            ctx = self._resolve_context or {}
+            self._ambiguous_edges.append({
+                "source_id": ctx.get("source_id", ""),
+                "source_name": ctx.get("source_name", ""),
+                "source_file": current_file,
+                "target_name": name,
+                "edge_type": ctx.get("edge_type", "calls"),
+                "candidates": [
+                    {"node_id": c.id, "name": c.name, "file": c.file_path}
+                    for c in all_candidates
+                ],
+                "resolved_id": None,
+            })
 
         # Determine result and confidence
         if cross_file_imported:
@@ -928,6 +1073,15 @@ class DeltaGraphBridge:
             if _is_test_file(result.file_path):
                 self._resolution_stats["to_test_file"] += 1
             return result
+
+        # Convention-based cross-language resolution
+        conv_result, conv_confidence = self._find_target_via_convention(name, current_file)
+        if conv_result:
+            self._last_confidence = conv_confidence
+            self._resolution_stats["resolved"] += 1
+            if _is_test_file(conv_result.file_path):
+                self._resolution_stats["to_test_file"] += 1
+            return conv_result
 
         # Inheritance chain traversal: if "ClassName.method", check parent classes
         if "." in name and expected_type == "function":
@@ -964,7 +1118,10 @@ class DeltaGraphBridge:
                         if _is_test_file(c.file_path):
                             self._resolution_stats["to_test_file"] += 1
                         return c
-                best = max(candidates, key=lambda c: _path_similarity(current_file, c.file_path))
+                if self._similarity_scorer:
+                    best = max(candidates, key=lambda c: self._similarity_scorer.score(current_file, c))
+                else:
+                    best = max(candidates, key=lambda c: _path_similarity(current_file, c.file_path))
                 self._last_confidence = "low"
                 self._resolution_stats["resolved"] += 1
                 if _is_test_file(best.file_path):
@@ -994,6 +1151,53 @@ class DeltaGraphBridge:
             return best
         return None
 
+    def get_ambiguous_edges(self) -> List[Dict]:
+        """Return unresolved ambiguous edges for LLM-guided resolution."""
+        return [e for e in self._ambiguous_edges if e["resolved_id"] is None]
+
+    def resolve_ambiguous_edge(
+        self, source_file: str, target_name: str, resolved_target_id: str
+    ) -> bool:
+        """Resolve an ambiguous edge by specifying the correct target.
+
+        Updates the graph edge to point to the resolved target, caches the
+        resolution for future lookups, and marks the ambiguous entry as resolved.
+        Returns True if the resolution was applied, False if edge/node not found.
+        """
+        resolved_node = self.graph.get_node(resolved_target_id)
+        if resolved_node is None:
+            return False
+
+        # Update resolution cache
+        cache_key = f"{source_file}:{target_name}"
+        self._resolution_cache[cache_key] = resolved_target_id
+
+        # Find and update ALL matching ambiguous entries, and fix their graph edges
+        for i, entry in enumerate(self._ambiguous_edges):
+            if entry["source_file"] == source_file and entry["target_name"] == target_name:
+                source_id = entry.get("source_id", "")
+                edge_type = entry.get("edge_type", "calls")
+
+                # Update the graph edge: remove the wrong one, add the correct one
+                if source_id:
+                    for edge in self.graph.get_outgoing_edges(source_id):
+                        if edge.edge_type == edge_type and edge.target_id != resolved_target_id:
+                            candidate_ids = {c["node_id"] for c in entry["candidates"]}
+                            if edge.target_id in candidate_ids:
+                                self.graph.remove_edge(source_id, edge.target_id, edge_type)
+                                if not self._edge_exists(source_id, resolved_target_id, edge_type):
+                                    self.graph.add_edge(GraphEdge(
+                                        source_id=source_id,
+                                        target_id=resolved_target_id,
+                                        edge_type=edge_type,
+                                        properties={"confidence": "high"},
+                                    ))
+                                break
+
+                self._ambiguous_edges[i]["resolved_id"] = resolved_target_id
+
+        return True
+
     def _find_in_parent_classes(self, qualified_name: str) -> Optional[GraphNode]:
         """Walk inheritance chain to find a method defined in a parent class.
 
@@ -1001,30 +1205,67 @@ class DeltaGraphBridge:
         and look for "ParentClass.method" in each ancestor.
         """
         class_name, method = qualified_name.rsplit(".", 1)
-        # Find the class node
-        for node in self.graph._nodes.values():
-            if node.type == "class" and node.name == class_name:
-                # BFS up inheritance chain (max 5 levels)
-                visited = {node.id}
-                queue = [node.id]
-                for _ in range(5):
-                    if not queue:
-                        break
-                    next_queue = []
-                    for nid in queue:
-                        for edge in self.graph.get_outgoing_edges(nid):
-                            if edge.edge_type == "inherits" and edge.target_id not in visited:
-                                visited.add(edge.target_id)
-                                parent = self.graph.get_node(edge.target_id)
-                                if parent:
-                                    next_queue.append(edge.target_id)
-                                    # Look for "ParentClass.method"
-                                    target_name = f"{parent.name}.{method}"
-                                    for fn in self.graph._nodes.values():
-                                        if fn.type == "function" and fn.name == target_name:
-                                            return fn
-                    queue = next_queue
+        # Collect all class nodes matching the name
+        class_nodes = [n for n in self.graph._nodes.values()
+                       if n.type == "class" and n.name == class_name]
+        for class_node in class_nodes:
+            # BFS up inheritance chain (max 5 levels)
+            visited = {class_node.id}
+            queue = [class_node.id]
+            for _ in range(5):
+                if not queue:
+                    break
+                next_queue = []
+                for nid in queue:
+                    for edge in self.graph.get_outgoing_edges(nid):
+                        if edge.edge_type == "inherits" and edge.target_id not in visited:
+                            visited.add(edge.target_id)
+                            parent = self.graph.get_node(edge.target_id)
+                            if parent:
+                                next_queue.append(edge.target_id)
+                                # Look for "ParentClass.method"
+                                target_name = f"{parent.name}.{method}"
+                                for fn in self.graph._nodes.values():
+                                    if fn.type == "function" and fn.name == target_name:
+                                        return fn
+                queue = next_queue
         return None
+
+    def _find_target_via_convention(
+        self, name: str, current_file: str,
+    ) -> Tuple[Optional[GraphNode], str]:
+        """Try convention-based resolution for cross-language calls.
+
+        Uses the ConventionResolverRegistry to match framework conventions
+        like Tauri invoke → Rust #[command] functions.
+
+        Returns (node, confidence) tuple.
+        """
+        if self._convention_registry is None:
+            try:
+                from streamrag.convention_resolvers import create_default_convention_registry
+                self._convention_registry = create_default_convention_registry()
+            except ImportError:
+                return None, "none"
+
+        match = self._convention_registry.resolve(
+            source_file=current_file,
+            called_name=name,
+            graph_nodes=self.graph._nodes,
+            nodes_by_name=self.graph._nodes_by_name,
+        )
+
+        if match is None:
+            return None, "none"
+
+        # Find the actual GraphNode for the matched target
+        target_ids = self.graph._nodes_by_name.get(match.target_name, set())
+        for nid in target_ids:
+            node = self.graph._nodes.get(nid)
+            if node and node.file_path == match.target_file:
+                return node, match.confidence
+
+        return None, "none"
 
     def _edge_exists(self, source_id: str, target_id: str, edge_type: str) -> bool:
         """Check if an edge already exists."""
@@ -1067,24 +1308,26 @@ class DeltaGraphBridge:
             elif self._module_file_index[suffix] != file_path:
                 self._module_file_collisions.add(suffix)
 
-    def get_affected_files(
+    def _collect_direct_dependents(
         self, changed_file: str, changed_entity_name: str,
-        max_depth: int = 3,
-    ) -> List[str]:
-        """Find files affected by a change using BFS.
+    ) -> Tuple[Set[str], deque]:
+        """Phase 1+2: collect direct dependents and initialize BFS queue.
 
         Phase 1: Direct dependency index lookup
         Phase 2: Cross-file edges pointing TO entities in the changed file
-        Phase 3: Transitive BFS following graph edges (capped at max_depth)
+
+        Returns (direct_set, queue) where queue is pre-seeded with
+        (file_path, depth=1) tuples ready for _transitive_bfs(). The queue
+        entries correspond exactly to the files in direct_set.
         """
-        affected: Set[str] = set()
+        direct_set: Set[str] = set()
         queue: deque = deque()
 
         # Phase 1: Direct dependencies from index
         direct = self._dependency_index.get(changed_entity_name, set())
         for f in direct:
             if f != changed_file:
-                affected.add(f)
+                direct_set.add(f)
                 queue.append((f, 1))
 
         # Phase 2: Cross-file edges pointing TO entities in the changed file
@@ -1093,12 +1336,17 @@ class DeltaGraphBridge:
             for edge in self.graph.get_incoming_edges(node.id):
                 source_node = self.graph.get_node(edge.source_id)
                 if source_node and source_node.file_path != changed_file:
-                    if source_node.file_path not in affected:
-                        affected.add(source_node.file_path)
+                    if source_node.file_path not in direct_set:
+                        direct_set.add(source_node.file_path)
                         queue.append((source_node.file_path, 1))
 
-        # Phase 3: Transitive BFS following INCOMING edges (callers of callers)
-        visited: Set[str] = set(affected)
+        return direct_set, queue
+
+    def _transitive_bfs(
+        self, changed_file: str, visited: Set[str], queue: deque, max_depth: int,
+    ) -> Set[str]:
+        """Phase 3: Transitive BFS following INCOMING edges (callers of callers)."""
+        transitive_set: Set[str] = set()
         while queue:
             current_file, depth = queue.popleft()
             if depth >= max_depth:
@@ -1111,10 +1359,51 @@ class DeltaGraphBridge:
                         if source_node and source_node.file_path != changed_file:
                             if source_node.file_path not in visited:
                                 visited.add(source_node.file_path)
-                                affected.add(source_node.file_path)
+                                transitive_set.add(source_node.file_path)
                                 queue.append((source_node.file_path, depth + 1))
+        return transitive_set
 
-        return list(affected)
+    def get_affected_files(
+        self, changed_file: str, changed_entity_name: str,
+        max_depth: int = 3,
+        direct_only: bool = False,
+    ) -> List[str]:
+        """Find files affected by a change using BFS.
+
+        Phase 1: Direct dependency index lookup
+        Phase 2: Cross-file edges pointing TO entities in the changed file
+        Phase 3: Transitive BFS following graph edges (capped at max_depth)
+
+        When direct_only=True, skip Phase 3 and return only direct dependents.
+        """
+        direct_set, queue = self._collect_direct_dependents(changed_file, changed_entity_name)
+
+        if direct_only:
+            return list(direct_set)
+
+        visited = set(direct_set)
+        transitive = self._transitive_bfs(changed_file, visited, queue, max_depth)
+        return list(direct_set | transitive)
+
+    def get_affected_files_structured(
+        self, changed_file: str, changed_entity_name: str,
+        max_depth: int = 3,
+    ) -> Dict[str, List[str]]:
+        """Find affected files, separated into direct and transitive.
+
+        Returns {"direct": [...], "transitive": [...]}.
+        Phase 1+2 results go into "direct".
+        Phase 3 results (excluding direct) go into "transitive".
+        """
+        direct_set, queue = self._collect_direct_dependents(changed_file, changed_entity_name)
+
+        visited = set(direct_set)
+        transitive_set = self._transitive_bfs(changed_file, visited, queue, max_depth)
+
+        return {
+            "direct": list(direct_set),
+            "transitive": list(transitive_set),
+        }
 
     def remove_file(self, file_path: str) -> List[GraphOperation]:
         """Remove all nodes and edges for a file. Returns list of removal operations."""
@@ -1156,7 +1445,11 @@ class DeltaGraphBridge:
                 and n.name != "__all__"]
 
     def check_new_cycles(self, file_path: str) -> List[List[str]]:
-        """Check for new circular dependencies involving the changed file."""
+        """Check for new circular dependencies involving the changed file.
+
+        Uses default min_confidence="medium" to filter false positives from
+        low-confidence edges (name coincidences).
+        """
         all_cycles = self.graph.find_cycles(exclude_tests=True)
         return [c for c in all_cycles if file_path in c]
 
@@ -1178,6 +1471,9 @@ class DeltaGraphBridge:
         new_bridge._module_file_collisions = set(self._module_file_collisions)
         new_bridge._resolution_stats = dict(self._resolution_stats)
         new_bridge._last_confidence = self._last_confidence
+        new_bridge._ambiguous_edges = list(self._ambiguous_edges)
+        new_bridge._resolution_cache = dict(self._resolution_cache)
+        new_bridge._convention_registry = self._convention_registry
         return new_bridge
 
     @staticmethod

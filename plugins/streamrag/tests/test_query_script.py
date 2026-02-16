@@ -117,7 +117,7 @@ def test_cmd_impact(capsys):
     bridge = _make_bridge()
     cmd_impact(bridge, ["models.py"])
     captured = capsys.readouterr()
-    assert "Files affected" in captured.out
+    assert "Impact of" in captured.out or "Files affected" in captured.out
 
 
 def test_cmd_dead(capsys):

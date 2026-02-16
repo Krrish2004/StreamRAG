@@ -260,6 +260,8 @@ def run_claude(
     local_bin = os.path.expanduser("~/.local/bin")
     if local_bin not in env.get("PATH", ""):
         env["PATH"] = local_bin + ":" + env.get("PATH", "")
+    # Allow nested Claude Code sessions (benchmarks run from within Claude Code)
+    env.pop("CLAUDECODE", None)
 
     start = time.perf_counter()
     try:

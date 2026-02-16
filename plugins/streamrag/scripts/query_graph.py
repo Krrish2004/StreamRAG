@@ -279,48 +279,162 @@ def cmd_entity(bridge, args):
 def cmd_impact(bridge, args):
     """Impact analysis: what files are affected by a change?"""
     if not args:
-        print("Usage: query_graph.py impact <file> [name]")
+        print("Usage: query_graph.py impact <file> [name] [--direct-only] [--max-depth N]")
         return
-    file_path = args[0]
-    entity_name = args[1] if len(args) > 1 else ""
 
-    if not entity_name:
-        # Use all entity names in the file
-        nodes = bridge.graph.get_nodes_by_file(file_path)
-        if not nodes:
-            for fp in set(n.file_path for n in bridge.graph._nodes.values()):
-                if fp.endswith(file_path) or file_path in fp:
-                    nodes = bridge.graph.get_nodes_by_file(fp)
-                    file_path = fp
-                    break
-        all_affected = set()
-        for node in nodes:
-            affected = bridge.get_affected_files(file_path, node.name)
-            all_affected.update(affected)
+    # Parse flags
+    direct_only = "--direct-only" in args or "--direct" in args
+    max_depth = 3
+    positional = []
+    i = 0
+    while i < len(args):
+        if args[i] in ("--direct-only", "--direct"):
+            i += 1
+        elif args[i] == "--max-depth" and i + 1 < len(args):
+            try:
+                max_depth = int(args[i + 1])
+            except ValueError:
+                pass
+            i += 2
+        else:
+            positional.append(args[i])
+            i += 1
+
+    if not positional:
+        print("Usage: query_graph.py impact <file> [name] [--direct-only] [--max-depth N]")
+        return
+
+    file_path = positional[0]
+    entity_name = positional[1] if len(positional) > 1 else ""
+
+    # Resolve file path
+    nodes = bridge.graph.get_nodes_by_file(file_path)
+    if not nodes:
+        for fp in set(n.file_path for n in bridge.graph._nodes.values()):
+            if fp.endswith(file_path) or file_path in fp:
+                nodes = bridge.graph.get_nodes_by_file(fp)
+                file_path = fp
+                break
+
+    if direct_only and max_depth != 3:
+        print("Note: --max-depth is ignored with --direct-only (direct-only returns only immediate dependents).")
+
+    if direct_only:
+        # Use direct_only mode
+        if entity_name:
+            all_affected = set(bridge.get_affected_files(file_path, entity_name, max_depth=max_depth, direct_only=True))
+        else:
+            all_affected = set()
+            for node in nodes:
+                affected = bridge.get_affected_files(file_path, node.name, max_depth=max_depth, direct_only=True)
+                all_affected.update(affected)
+
+        print(f"\nDirect impact of {file_path}" +
+              (f":{entity_name}" if entity_name else "") + f" ({len(all_affected)} files):")
+        if not all_affected:
+            print("  (none)")
+        for f in sorted(all_affected):
+            print(f"  {f}")
     else:
-        all_affected = set(bridge.get_affected_files(file_path, entity_name))
+        # Use structured output
+        if entity_name:
+            result = bridge.get_affected_files_structured(file_path, entity_name, max_depth=max_depth)
+        else:
+            direct_all = set()
+            transitive_all = set()
+            for node in nodes:
+                result = bridge.get_affected_files_structured(file_path, node.name, max_depth=max_depth)
+                direct_all.update(result["direct"])
+                transitive_all.update(result["transitive"])
+            # Remove any transitive that ended up in direct from another entity
+            transitive_all -= direct_all
+            result = {"direct": list(direct_all), "transitive": list(transitive_all)}
 
-    print(f"\nFiles affected by changes to {file_path}" +
-          (f":{entity_name}" if entity_name else "") + ":")
-    if not all_affected:
-        print("  (none)")
-    for f in sorted(all_affected):
-        print(f"  {f}")
+        direct = result["direct"]
+        transitive = result["transitive"]
+
+        print(f"\nImpact of {file_path}" +
+              (f":{entity_name}" if entity_name else "") + ":")
+
+        print(f"\nDirect impact ({len(direct)} files):")
+        if not direct:
+            print("  (none)")
+        for f in sorted(direct):
+            print(f"  {f}")
+
+        print(f"\nTransitive impact ({len(transitive)} files, depth {max_depth}):")
+        if not transitive:
+            print("  (none)")
+        for f in sorted(transitive):
+            print(f"  {f}")
 
 
 def cmd_dead(bridge, args):
     """Dead code detection."""
     show_all = "--all" in args
-    dead = bridge.graph.find_dead_code(
-        exclude_tests=not show_all,
-        exclude_framework=not show_all,
-    )
+
+    # Parse --exclude flags
+    exclude_patterns = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--exclude" and i + 1 < len(args):
+            exclude_patterns.append(args[i + 1])
+            i += 2
+        else:
+            i += 1
+
+    # Auto-detect workspaces
+    workspace_map = None
+    all_files = list(set(n.file_path for n in bridge.graph._nodes.values()))
+
+    try:
+        from streamrag.workspace import detect_workspaces, group_by_workspace
+        project_root = os.getcwd()
+        workspace_map = detect_workspaces(all_files, project_root)
+        workspaces = group_by_workspace(all_files, project_root)
+        multi_workspace = len(workspaces) > 1
+    except (ImportError, OSError):
+        multi_workspace = False
+        workspaces = {}
+
+    if multi_workspace and workspace_map:
+        # Per-workspace dead code analysis for proper boundary enforcement
+        dead = []
+        for ws_root in workspaces:
+            ws_dead = bridge.graph.find_dead_code(
+                exclude_tests=not show_all,
+                exclude_framework=not show_all,
+                exclude_patterns=exclude_patterns if exclude_patterns else None,
+                workspace_root=ws_root,
+                workspace_map=workspace_map,
+            )
+            dead.extend(ws_dead)
+    else:
+        dead = bridge.graph.find_dead_code(
+            exclude_tests=not show_all,
+            exclude_framework=not show_all,
+            exclude_patterns=exclude_patterns if exclude_patterns else None,
+        )
+
     label = "all" if show_all else "source-only"
     print(f"\nPotentially dead code ({len(dead)} entities, {label}):")
     if not dead:
         print("  (none found)")
-    for node in sorted(dead, key=lambda n: (n.file_path, n.line_start)):
-        print(f"  {_format_node(node)}")
+        return
+
+    if multi_workspace and workspace_map:
+        # Group output by workspace
+        ws_dead = {}
+        for node in dead:
+            ws = workspace_map.get(node.file_path, ".")
+            ws_dead.setdefault(ws, []).append(node)
+        for ws in sorted(ws_dead.keys()):
+            print(f"\n  Workspace: {ws} ({len(ws_dead[ws])} entities)")
+            for node in sorted(ws_dead[ws], key=lambda n: (n.file_path, n.line_start)):
+                print(f"    {_format_node(node)}")
+    else:
+        for node in sorted(dead, key=lambda n: (n.file_path, n.line_start)):
+            print(f"  {_format_node(node)}")
 
 
 def cmd_path(bridge, args):
@@ -378,8 +492,33 @@ def cmd_search(bridge, args):
 def cmd_cycles(bridge, args):
     """Find circular file dependencies."""
     include_tests = "--include-tests" in args
-    cycles = bridge.graph.find_cycles(exclude_tests=not include_tests)
+    strict = "--strict" in args
+    min_confidence = "medium"  # default filters out low/none
+    import_backed_only = False
+
+    if strict:
+        min_confidence = "high"
+        import_backed_only = True
+
+    # Parse --min-confidence flag
+    has_explicit_min_confidence = False
+    for i, a in enumerate(args):
+        if a == "--min-confidence" and i + 1 < len(args):
+            min_confidence = args[i + 1]
+            has_explicit_min_confidence = True
+            break
+
+    if strict and has_explicit_min_confidence:
+        print("Note: --strict overrides --min-confidence to 'high' with import_backed_only=True.")
+
+    cycles = bridge.graph.find_cycles(
+        exclude_tests=not include_tests,
+        min_confidence=min_confidence,
+        import_backed_only=import_backed_only,
+    )
     label = "all" if include_tests else "source-only"
+    if strict:
+        label += ", strict"
     print(f"\nCircular file dependencies ({len(cycles)}, {label}):")
     if not cycles:
         print("  (none found)")
@@ -715,6 +854,28 @@ def cmd_summary(bridge, args):
             print(f"  {os.path.basename(fp)}: {count} cross-file edges")
 
 
+def cmd_rescan(bridge, args):
+    """Force a full project re-scan via the daemon."""
+    project_path = os.getcwd()
+    if args:
+        project_path = args[0]
+    project_path = os.path.abspath(project_path)
+
+    try:
+        from streamrag.daemon_client import send_request, _is_daemon_alive
+        if not _is_daemon_alive(project_path):
+            print("Daemon is not running. Start it with: query_graph.py daemon-start")
+            return
+        resp = send_request(project_path, {"cmd": "rescan"}, timeout=30.0)
+        if resp:
+            count = resp.get("files_updated", 0)
+            print(f"Rescan complete: {count} files updated")
+        else:
+            print("Rescan: no response from daemon")
+    except Exception as e:
+        print(f"Rescan failed: {e}")
+
+
 def cmd_daemon_start(bridge, args):
     """Start the StreamRAG daemon for the current project."""
     project_path = os.getcwd()
@@ -798,13 +959,14 @@ COMMANDS = {
     "ask": cmd_ask,
     "visualize": cmd_visualize,
     "summary": cmd_summary,
+    "rescan": cmd_rescan,
     "daemon-start": cmd_daemon_start,
     "daemon-stop": cmd_daemon_stop,
     "daemon-status": cmd_daemon_status,
 }
 
 # Commands that don't need a graph loaded
-NO_GRAPH_COMMANDS = {"daemon-start", "daemon-stop", "daemon-status"}
+NO_GRAPH_COMMANDS = {"daemon-start", "daemon-stop", "daemon-status", "rescan"}
 
 
 def main():

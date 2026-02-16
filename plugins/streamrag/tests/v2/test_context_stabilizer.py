@@ -1,6 +1,7 @@
 """Tests for V2 context stabilizer."""
 
 import time
+from unittest.mock import patch
 
 from streamrag.v2.context_stabilizer import (
     assess_token_confidence,
@@ -63,15 +64,15 @@ def test_context_stabilizer_fresh_context():
 
 def test_context_stabilizer_within_window():
     cs = ContextStabilizer(stability_window_ms=10000)  # Long window
-    # First call: fresh
-    ctx1 = cs.get_context("test.py", 10, 5, "self")
-    assert ctx1.is_within_stability_window is False
+    with patch("streamrag.v2.context_stabilizer.time") as mock_time:
+        mock_time.monotonic.return_value = 1.0  # 1000ms
+        ctx1 = cs.get_context("test.py", 10, 5, "self")
+        assert ctx1.is_within_stability_window is False
 
-    # Immediate second call: within window
-    ctx2 = cs.get_context("test.py", 11, 3, "foo")
-    assert ctx2.is_within_stability_window is True
-    # Confidence should be halved during window
-    assert ctx2.volatile.token_confidence == assess_token_confidence("foo") * 0.5
+        mock_time.monotonic.return_value = 1.005  # 1005ms, 5ms later
+        ctx2 = cs.get_context("test.py", 11, 3, "foo")
+        assert ctx2.is_within_stability_window is True
+        assert ctx2.volatile.token_confidence == assess_token_confidence("foo") * 0.5
 
 
 def test_context_stabilizer_invalidate():

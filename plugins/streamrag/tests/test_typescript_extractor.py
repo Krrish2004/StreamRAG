@@ -14,8 +14,9 @@ def ext():
 
 def test_can_handle_ts_extensions(ext):
     assert ext.can_handle("app.ts") is True
-    assert ext.can_handle("component.tsx") is True
     assert ext.can_handle("src/utils/helpers.ts") is True
+    # .tsx is now handled by ReactExtractor
+    assert ext.can_handle("component.tsx") is False
 
 
 def test_can_handle_rejects_other_extensions(ext):

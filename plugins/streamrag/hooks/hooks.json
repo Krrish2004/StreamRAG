@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre_read_context.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook pre-read-context",
             "timeout": 2
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre_explore_redirect.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook pre-explore-redirect",
             "timeout": 3
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre_explore_redirect.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook pre-explore-redirect",
             "timeout": 3
           }
         ]
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/on_file_change.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook on-file-change",
             "timeout": 10
           }
         ]
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre_user_prompt.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook pre-user-prompt",
             "timeout": 2
           }
         ]
@@ -61,7 +61,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre_compact.py",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook pre-compact",
             "timeout": 10
           }
         ]

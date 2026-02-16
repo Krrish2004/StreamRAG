@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["CommentChild","InlineCommandStyle","ParameterDirection"],"struct":["BlockCommand","Comment","HtmlStartTag","InlineCommand","ParamCommand","TParamCommand"]};
