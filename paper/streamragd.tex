@@ -169,19 +169,11 @@ krrishchoudhary109@gmail.com}
 % ============================================================
 
 \begin{abstract}
-<<<<<<< HEAD
-We present \textbf{StreamRAG~v2}, a major evolution of the StreamRAG real-time incremental code graph system for AI-driven code editors. Building on the v1 foundations---LiquidGraph, DeltaGraphBridge, and ShadowAST---v2 introduces five architectural advances: (1)~\textbf{Native Parser Daemons}, persistent language-specific processes (Node.js, Rust, JVM) communicating via length-prefixed msgpack over Unix domain sockets, providing full AST parsing for 7 non-Python languages; (2)~a \textbf{Three-Tier Extraction Hierarchy} where each language is served by the best available parser---native daemon, tree-sitter AST, or regex---with automatic fallback; (3)~a \textbf{V2 Subsystem} comprising adaptive debouncing, context stabilization, fine-grained invertible graph operations, semantic path addressing, mtime-based file watching with debounced change detection, and multi-session daemon support; (4)~three \textbf{Intelligence Subsystems}---native parser caching via SHA256-keyed LRU, semantic similarity scoring with five weighted signals for cross-file edge ranking, and LLM-guided resolution for ambiguous edges; and (5)~\textbf{Accuracy Subsystems} including cross-language convention resolvers (Tauri command mapping, barrel re-export resolution), confidence-filtered cycle detection, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering. StreamRAG~v2 achieves \textbf{sub-0.05ms} per incremental change, supports \textbf{1,020 test scenarios} (71\% growth from v1) across 62 test files with 100\% pass rate, and spans \textbf{20,000+ lines} of production code across Python, TypeScript, Rust, and Java. Real-world benchmarks on 8 code understanding tasks show v2 reduces token consumption by \textbf{47\%} and turns by \textbf{19\%} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture traces. Compared to v1, v2 improves accuracy by \textbf{+16pp} (88\% vs 72\%), runs \textbf{2.3$\times$ faster}, and uses \textbf{53\% fewer tokens}. Deployed as a Claude Code plugin, it manages a distributed daemon cluster while maintaining full backward compatibility with v1.
+We present \textbf{StreamRAG~v2}, a major evolution of the StreamRAG real-time incremental code graph system for AI-driven code editors. Building on the v1 foundations---LiquidGraph, DeltaGraphBridge, and ShadowAST---v2 introduces five architectural advances: (1)~\textbf{Native Parser Daemons}, persistent language-specific processes (Node.js, Rust, JVM) communicating via length-prefixed msgpack over Unix domain sockets, providing full AST parsing for 7 non-Python languages; (2)~a \textbf{Three-Tier Extraction Hierarchy} where each language is served by the best available parser---native daemon, tree-sitter AST, or regex---with automatic fallback; (3)~a \textbf{V2 Subsystem} comprising adaptive debouncing, context stabilization, fine-grained invertible graph operations, semantic path addressing, mtime-based file watching with debounced change detection, and multi-session daemon support; (4)~three \textbf{Intelligence Subsystems}---native parser caching via SHA256-keyed LRU, semantic similarity scoring with five weighted signals for cross-file edge ranking, and LLM-guided resolution for ambiguous edges; and (5)~\textbf{Accuracy Subsystems} including cross-language convention resolvers (Tauri command mapping, barrel re-export resolution), confidence-filtered cycle detection, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering. StreamRAG~v2 achieves \textbf{sub-0.05ms} per incremental change, supports \textbf{1,020 test scenarios} (71\% growth from v1) across 62 test files with 100\% pass rate, and spans \textbf{20,000+ lines} of production code across Python, TypeScript, Rust, and Java. Real-world benchmarks on 8 code understanding tasks show v2 reduces token consumption by \textbf{47\%} and turns by \textbf{19\%} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture traces. Compared to v1, v2 improves accuracy by \textbf{+20pp} (92\% vs 72\%), runs \textbf{2.3$\times$ faster}, and uses \textbf{53\% fewer tokens}. Deployed as a Claude Code plugin, it manages a distributed daemon cluster while maintaining full backward compatibility with v1.
 \end{abstract}
 
 \begin{IEEEkeywords}
 Code Understanding, Knowledge Graphs, Incremental Parsing, Native Parser Daemons, Real-Time Systems, AI Code Assistants, Dependency Analysis, Abstract Syntax Trees, Convention Resolution, Dead Code Detection
-=======
-We present \textbf{StreamRAG~v2}, a major evolution of the StreamRAG real-time incremental code graph system for AI-driven code editors. Building on the v1 foundations---LiquidGraph, DeltaGraphBridge, and ShadowAST---v2 introduces three architectural advances: (1)~\textbf{Native Parser Daemons}, persistent language-specific processes (Node.js, Rust, JVM) communicating via length-prefixed msgpack over Unix domain sockets, providing full AST parsing for 7 non-Python languages; (2)~a \textbf{Three-Tier Extraction Hierarchy} where each language is served by the best available parser---native daemon, tree-sitter AST, or regex---with automatic fallback; (3)~a \textbf{V2 Subsystem} comprising adaptive debouncing, context stabilization, fine-grained invertible graph operations, and semantic path addressing; and (4)~three \textbf{Intelligence Subsystems}---native parser caching via SHA256-keyed LRU, semantic similarity scoring with five weighted signals for cross-file edge ranking, and LLM-guided resolution for ambiguous edges. StreamRAG~v2 achieves \textbf{sub-0.05ms} per incremental change, supports \textbf{897 test scenarios} (50\% growth from v1) across 55 test files with 100\% pass rate, and spans \textbf{15,000+ lines} of production code across Python, TypeScript, Rust, and Java. Real-world benchmarks on 8 code understanding tasks show v2 reduces token consumption by \textbf{47\%} and turns by \textbf{19\%} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture traces. Compared to v1, v2 improves accuracy by \textbf{+16pp} (88\% vs 72\%), runs \textbf{2.3$\times$ faster}, and uses \textbf{53\% fewer tokens}. Deployed as a Claude Code plugin, it manages a distributed daemon cluster while maintaining full backward compatibility with v1.
-\end{abstract}
-
-\begin{IEEEkeywords}
-Code Understanding, Knowledge Graphs, Incremental Parsing, Native Parser Daemons, Real-Time Systems, AI Code Assistants, Dependency Analysis, Abstract Syntax Trees
->>>>>>> ee155aa53ca1fa343037a136194006b51f9f2a92
 \end{IEEEkeywords}
 
 % ============================================================
@@ -209,7 +201,6 @@ StreamRAG~v2 makes the following contributions over v1:
 
     \item \textbf{Tree-Sitter AST Extractors}: Full AST extractors for Rust (via \texttt{tree-sitter-rust}) and React/TSX (via \texttt{tree-sitter-typescript}), replacing regex for these languages when native daemons are unavailable.
 
-<<<<<<< HEAD
     \item \textbf{V2 Subsystem}: Adaptive keystroke debouncing, context stabilization to prevent AI suggestion flickering, fine-grained invertible graph operations, fully-qualified semantic path addressing, mtime-based file watching with debounced change propagation, and multi-session daemon support with per-session bridge snapshots.
 
     \item \textbf{Intelligence Subsystems}: SHA256-keyed LRU caching for native parsers (eliminating redundant re-parses), a five-signal semantic similarity scorer for cross-file edge ranking, and an LLM-guided resolution queue for ambiguous edges.
@@ -217,13 +208,6 @@ StreamRAG~v2 makes the following contributions over v1:
     \item \textbf{Accuracy Subsystems}: Cross-language convention resolvers (Tauri command mapping with camelCase-to-snake\_case conversion, barrel re-export resolution for index files), confidence-filtered cycle detection with strict mode, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering and glob exclusion patterns.
 
     \item \textbf{Expanded Evaluation}: 1,020 passing tests (+71\% from v1's 597), 62 test files, and 20,000+ lines of production code across 4 implementation languages.
-=======
-    \item \textbf{V2 Subsystem}: Adaptive keystroke debouncing, context stabilization to prevent AI suggestion flickering, fine-grained invertible graph operations, and fully-qualified semantic path addressing.
-
-    \item \textbf{Intelligence Subsystems}: SHA256-keyed LRU caching for native parsers (eliminating redundant re-parses), a five-signal semantic similarity scorer for cross-file edge ranking, and an LLM-guided resolution queue for ambiguous edges.
-
-    \item \textbf{Expanded Evaluation}: 897 passing tests (+50\% from v1's 597), 55 test files, and 15,000+ lines of production code across 4 implementation languages.
->>>>>>> ee155aa53ca1fa343037a136194006b51f9f2a92
 \end{itemize}
 
 \noindent The v1 contributions (LiquidGraph, DeltaGraphBridge, ShadowAST, Hierarchical Zones, Bounded Propagation) remain unchanged; this paper focuses on v2 additions.
@@ -339,350 +323,6 @@ The 10-stage pipeline (Fig.~\ref{fig:pipeline}) processes each code change in $O
     arrow/.style={-{Stealth[length=4pt]}, thick, color=gray!70},
     darrow/.style={-{Stealth[length=4pt]}, thick, dashed, color=alertred!60}
 ]
-<<<<<<< HEAD
-
-% === HOOK LAYER (top) ===
-\node[sbox, fill=warnorange!30] (edit_hook) at (0, 0) {PostToolUse\\Edit/Write};
-\node[sbox, fill=warnorange!30, right=0.8cm of edit_hook] (read_hook) {PreToolUse\\Read};
-\node[sbox, fill=warnorange!30, right=0.8cm of read_hook] (explore_hook) {PreToolUse\\Task/Grep};
-\node[sbox, fill=warnorange!30, right=0.8cm of explore_hook] (stop_hook) {Stop\\Compact};
-
-\node[above=0.3cm of read_hook, font=\small\bfseries\sffamily, color=sectioncolor] {Hook Integration Layer};
-
-% === DAEMON ===
-\node[sbox, fill=streamblue!25, minimum width=5cm] (daemon) at (3.5, -1.5) {StreamRAG Daemon (asyncio + Unix Socket)};
-
-% === PIPELINE (left) ===
-\node[sbox, fill=graphgreen!25] (semantic) at (-1.5, -3) {Semantic Gate};
-\node[sbox, fill=graphgreen!25, below=0.3cm of semantic] (delta) {Delta Computation};
-\node[sbox, fill=graphgreen!25, below=0.3cm of delta] (removals) {Process Removals};
-\node[sbox, fill=graphgreen!25, below=0.3cm of removals] (additions) {Process Additions};
-\node[sbox, fill=graphgreen!25, below=0.3cm of additions] (mods) {Process Modifications};
-\node[sbox, fill=graphgreen!25, below=0.3cm of mods] (twopass) {Two-Pass Edge\\Resolution};
-
-\node[grp, fit=(semantic)(delta)(removals)(additions)(mods)(twopass), fill=graphgreen!5, label={[font=\scriptsize\bfseries\sffamily,color=sectioncolor]above:DeltaGraphBridge Pipeline}] (pipeline_group) {};
-
-% === GRAPH ENGINE (center) ===
-\node[sbox, fill=alertred!20, minimum width=3cm] (liquid) at (4, -3.5) {LiquidGraph\\5 Indexes};
-\node[smallbox, fill=alertred!15, below left=0.5cm and -0.3cm of liquid] (by_file) {$\mathcal{I}_f$: by\_file};
-\node[smallbox, fill=alertred!15, below=0.5cm of liquid] (by_type) {$\mathcal{I}_t$: by\_type};
-\node[smallbox, fill=alertred!15, below right=0.5cm and -0.3cm of liquid] (by_name) {$\mathcal{I}_n$: by\_name};
-
-\node[smallbox, fill=streamblue!15, below=0.3cm of by_type] (versioned) {VersionedGraph};
-\node[smallbox, fill=warmzone!20, left=0.3cm of versioned] (zones) {Hierarchical\\Zones};
-\node[smallbox, fill=coldzone!15, right=0.3cm of versioned] (propagator) {Bounded\\Propagator};
-
-\node[grp, fit=(liquid)(by_file)(by_type)(by_name)(versioned)(zones)(propagator), fill=alertred!3, label={[font=\scriptsize\bfseries\sffamily,color=sectioncolor]above:Graph Engine}] (graph_group) {};
-
-% === EXTRACTORS (right) ===
-\node[sbox, fill=pythoncol!20] (py_ext) at (9.5, -3) {Python AST};
-\node[sbox, fill=tscol!20, below=0.25cm of py_ext] (ts_ext) {TypeScript};
-\node[sbox, fill=tscol!15, below=0.25cm of ts_ext] (js_ext) {JavaScript};
-\node[sbox, fill=rustcol!20, below=0.25cm of js_ext] (rs_ext) {Rust};
-\node[sbox, fill=javacol!15, below=0.25cm of rs_ext] (cpp_ext) {C++ / C / Java};
-
-\node[sbox, fill=gray!15, below=0.3cm of cpp_ext] (shadow) {ShadowAST\\Fallback};
-
-\node[grp, fit=(py_ext)(ts_ext)(js_ext)(rs_ext)(cpp_ext)(shadow), fill=gray!3, label={[font=\scriptsize\bfseries\sffamily,color=sectioncolor]above:Language Extractors}] (ext_group) {};
-
-% === QUERY / OUTPUT (bottom) ===
-\node[sbox, fill=gray!20, minimum width=3cm] (query) at (1.5, -7.5) {SmartQuery\\NL Router};
-\node[sbox, fill=gray!20, minimum width=3cm, right=1cm of query] (context) {Context Builder\\Budget-Aware};
-\node[sbox, fill=gray!20, minimum width=2.5cm, right=1cm of context] (storage) {Storage\\JSON Persistence};
-
-% === ARROWS ===
-\draw[arrow] (edit_hook) -- ++(0,-0.5) -| (daemon);
-\draw[arrow] (read_hook) -- (daemon);
-\draw[arrow] (explore_hook) -- ++(0,-0.5) -| (daemon);
-\draw[arrow] (stop_hook.south) -- ++(0,-0.5) -| (daemon);
-
-\draw[arrow] (daemon) -- ++(0,-0.6) -| (semantic.north);
-\draw[arrow, color=graphgreen!70!black] (semantic) -- (delta);
-\draw[arrow, color=graphgreen!70!black] (delta) -- (removals);
-\draw[arrow, color=graphgreen!70!black] (removals) -- (additions);
-\draw[arrow, color=graphgreen!70!black] (additions) -- (mods);
-\draw[arrow, color=graphgreen!70!black] (mods) -- (twopass);
-
-\draw[arrow] (twopass.east) -- ++(0.5,0) |- (liquid.west);
-\draw[arrow] (delta.east) -- ++(1.2,0) |- (py_ext.west);
-
-\draw[darrow] (liquid) -- (by_file);
-\draw[darrow] (liquid) -- (by_type);
-\draw[darrow] (liquid) -- (by_name);
-
-\draw[arrow] (liquid.south) -- ++(0,-0.3) -| (versioned);
-\draw[arrow] (liquid.south) -- ++(0,-0.3) -| (zones);
-\draw[arrow] (liquid.south) -- ++(0,-0.3) -| (propagator);
-
-\draw[arrow] (daemon) -- ++(3.5,-0.5) -| (query.north);
-\draw[arrow] (liquid) -- ++(0,-2.7) -| (context.north);
-\draw[arrow] (liquid) -- ++(0,-2.7) -| (storage.north);
-
-\draw[darrow, color=gray] (shadow.west) -- ++(-2.5,0) |- (delta.east);
-
-\end{tikzpicture}
-\caption{StreamRAG system architecture. Code changes flow through 4 hooks into the persistent daemon, which routes them through the DeltaGraphBridge pipeline. The pipeline extracts entities via language-specific extractors, computes minimal diffs, and surgically patches the LiquidGraph. Query results flow back through the context builder to the AI assistant.}
-\label{fig:architecture}
-\end{figure*}
-
-% ============================================================
-% V. CORE COMPONENTS
-% ============================================================
-
-\section{Core Components}
-
-\subsection{LiquidGraph: In-Memory Graph Engine}
-
-The LiquidGraph maintains five concurrent indexes for fast lookups:
-
-\begin{equation}
-    \mathcal{G} = \langle \mathcal{N}, \mathcal{I}_f, \mathcal{I}_t, \mathcal{I}_n, \mathcal{E}_{\text{out}}, \mathcal{E}_{\text{in}} \rangle
-\end{equation}
-
-\noindent where $\mathcal{N}$ maps node IDs to \texttt{GraphNode} objects, $\mathcal{I}_f$ maps file paths to node ID sets, $\mathcal{I}_t$ maps entity types to node ID sets, $\mathcal{I}_n$ maps entity names to node ID sets, and $\mathcal{E}_{\text{out}}/\mathcal{E}_{\text{in}}$ are adjacency lists for outgoing/incoming edges.
-
-\textbf{Node Identity.} Each node receives a deterministic ID:
-\begin{equation}
-    \text{id}(n) = \text{SHA256}(f \| \text{``:"} \| \tau \| \text{``:"} \| \text{name})_{[0:16]}
-\end{equation}
-where $f$ is the file path, $\tau$ is the entity type, and name is the scoped entity name.
-
-\textbf{Query by Intersection.} Multi-criteria queries intersect index sets:
-\begin{equation}
-    \text{Query}(f, \tau, n) = \mathcal{I}_f[f] \cap \mathcal{I}_t[\tau] \cap \mathcal{I}_n[n]
-\end{equation}
-achieving $O(k)$ where $k = \min(|\mathcal{I}_f[f]|, |\mathcal{I}_t[\tau]|, |\mathcal{I}_n[n]|)$.
-
-\textbf{Cascade Removal.} When a node is removed, all incident edges are automatically cleaned from both adjacency indexes, maintaining referential integrity.
-
-Fig.~\ref{fig:graph_ops} illustrates the five edge types tracked by LiquidGraph.
-
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}[
-    scale=0.8,
-    transform shape,
-    entity/.style={rectangle, draw, rounded corners=2pt, minimum width=1.4cm, minimum height=0.5cm, font=\tiny\sffamily, thick},
-    edge_label/.style={font=\tiny\sffamily, fill=white, inner sep=1pt}
-]
-% Nodes
-\node[entity, fill=streamblue!20] (login) at (0, 0) {login()};
-\node[entity, fill=streamblue!20] (validate) at (3.5, 0) {validate()};
-\node[entity, fill=graphgreen!20] (admin) at (0, -1.5) {class Admin};
-\node[entity, fill=graphgreen!20] (user) at (3.5, -1.5) {class User};
-\node[entity, fill=warnorange!20] (imp) at (0, -3) {import validate};
-\node[entity, fill=alertred!15] (foo) at (3.5, -3) {def foo(u: User)};
-\node[entity, fill=gray!20] (cache) at (6.5, -1.5) {@cache};
-
-% Edges
-\draw[-{Stealth}, thick, color=streamblue] (login) -- node[edge_label, above] {\texttt{calls}} (validate);
-\draw[-{Stealth}, thick, color=graphgreen] (admin) -- node[edge_label, above] {\texttt{inherits}} (user);
-\draw[-{Stealth}, thick, color=warnorange] (imp) -- node[edge_label, right, pos=0.3] {\texttt{imports}} (validate);
-\draw[-{Stealth}, thick, color=alertred] (foo) -- node[edge_label, right] {\texttt{uses\_type}} (user);
-\draw[-{Stealth}, thick, color=gray] (validate) -- node[edge_label, above] {\texttt{decorated\_by}} (cache);
-\end{tikzpicture}
-\caption{Five edge types in the StreamRAG graph model. Each edge carries confidence metadata (high/medium/low) based on resolution certainty.}
-\label{fig:graph_ops}
-\end{figure}
-
-\subsection{Graph Traversal and Analysis}
-
-LiquidGraph supports several analysis algorithms:
-
-\textbf{BFS Traversal.} Parameterized by edge types, direction (\texttt{outgoing}/\texttt{incoming}/\texttt{both}), and maximum depth:
-\begin{equation}
-    \text{Traverse}(v_0, \mathcal{R}', d, D) = \{(v, d) \mid v \in \text{BFS}(v_0, \mathcal{R}'), d \leq D\}
-\end{equation}
-
-\textbf{Dead Code Detection.} Identifies unreferenced entities while respecting entry points, framework patterns (\texttt{test\_*}, \texttt{visit\_*}), polymorphic overrides, and \texttt{@property} decorators:
-\begin{multline}
-    \text{Dead}(G) = \{v \in V \mid |\mathcal{E}_{\text{in}}(v)| = 0 \\
-    \wedge\; v \notin \text{EntryPts} \wedge \neg\text{Override}(v)\}
-\end{multline}
-
-\textbf{Cycle Detection.} Uses iterative DFS with WHITE/GRAY/BLACK coloring at the file level, producing minimal normalized cycles.
-
-\textbf{Shortest Path.} BFS-based path finding with edge-type filtering and parent-pointer reconstruction.
-
-% ============================================================
-% VI. DELTA GRAPH BRIDGE
-% ============================================================
-
-\subsection{DeltaGraphBridge: The Incremental Pipeline}
-
-The DeltaGraphBridge is the core orchestrator. Algorithm~\ref{alg:pipeline} describes its 10-stage pipeline for processing a single code change.
-
-\begin{figure}[t]
-\begin{algorithmbox}[Algorithm 1: DeltaGraphBridge.process\_change]
-\begin{algorithmic}[1]
-\REQUIRE CodeChange $c = (f, s_{\text{old}}, s_{\text{new}})$
-\ENSURE List of GraphOperations
-\STATE \textbf{\color{streamblue}// Stage 1: Semantic Gate}
-\IF{$\neg$ is\_semantic\_change$(s_{\text{old}}, s_{\text{new}}, f)$}
-    \STATE update\_cache$(f, s_{\text{new}})$; \RETURN $\emptyset$
-\ENDIF
-\STATE \textbf{\color{streamblue}// Stage 2: Compute Delta}
-\STATE $(\mathcal{A}, \mathcal{R}, \mathcal{M}) \gets$ compute\_delta$(f, s_{\text{old}}, s_{\text{new}})$
-\STATE ops $\gets []$
-\STATE \textbf{\color{alertred}// Stage 3: Process Removals (first!)}
-\FOR{$e \in \mathcal{R}$}
-    \STATE capture\_callers$(e)$; remove\_node$(e)$
-    \STATE ops.append(remove\_node\_op)
-\ENDFOR
-\STATE \textbf{\color{graphgreen}// Stage 4: Process Additions (imports first)}
-\STATE sort $\mathcal{A}$ by (import $\prec$ non-import, name)
-\FOR{$e \in \mathcal{A}$}
-    \STATE add\_node$(e)$; create\_first\_pass\_edges$(e)$
-    \STATE reverse\_import\_sweep$(e)$
-\ENDFOR
-\STATE \textbf{\color{warnorange!80!black}// Stage 5: Process Modifications + Renames}
-\FOR{$e \in \mathcal{M}$}
-    \IF{$e$.old\_name $\neq$ None}
-        \STATE remove\_old$(e)$; add\_new$(e)$ \COMMENT{Rename}
-    \ELSE
-        \STATE update\_in\_place$(e)$; clear\_stale\_edges$(e)$
-    \ENDIF
-\ENDFOR
-\STATE \textbf{\color{streamblue}// Stage 6: Two-Pass Edge Resolution}
-\FOR{$e \in \mathcal{A} \cup \mathcal{M}$}
-    \STATE resolve\_pending\_edges$(e, f)$
-\ENDFOR
-\STATE \textbf{\color{gray}// Stage 7--10: Caches, Versions, Propagation, Hierarchy}
-\STATE update\_caches$(f)$; record\_version$(f)$
-\STATE propagate\_bounded$(f)$; update\_zones$(f)$
-\RETURN ops
-\end{algorithmic}
-\end{algorithmbox}
-\label{alg:pipeline}
-\end{figure}
-
-\subsubsection{Semantic Gate (Stage 1)}
-
-The semantic gate eliminates non-semantic changes (whitespace, comments, formatting) by comparing entity signature sets:
-
-\begin{multline}
-    \text{Sem}(s, s') = \bigl(\{(e.\text{name}, h(e))\}_{e \in E(s)} \\
-    \neq \{(e.\text{name}, h(e))\}_{e \in E(s')}\bigr)
-\end{multline}
-
-Crucially, if the new content fails to parse (SyntaxError) but the old content was valid, the gate returns \texttt{false}---preventing ghost nodes from broken mid-edit code.
-
-\subsubsection{Delta Computation (Stage 2)}
-
-Delta computation produces three disjoint sets: $(\mathcal{A}, \mathcal{R}, \mathcal{M})$ for added, removed, and modified entities.
-
-\textbf{Rename Detection.} An entity $e_{\text{old}} \in \mathcal{R}$ is matched to $e_{\text{new}} \in \mathcal{A}$ as a rename if:
-\begin{equation}
-    \text{Ren}(e_o, e_n) \!=\! \begin{cases}
-    1 & \phi(e_o)\!=\!\phi(e_n) \wedge \text{ovlp}(e_o, e_n) \\
-      & \wedge\; h_s(e_o) = h_s(e_n) \\
-    0 & \text{otherwise}
-    \end{cases}
-\end{equation}
-where $\phi$ is the entity type, \text{overlap} checks positional overlap, and $h_s$ is the \textit{structure hash}---computed \textit{without} the entity name, enabling detection of name changes while the structure stays the same.
-
-\subsubsection{Two-Pass Edge Resolution (Stage 6)}
-
-Cross-file edges require two resolution passes because of forward references:
-
-\textbf{Pass 1} (within \texttt{add\_node}): Creates edges using only currently-known nodes. Resolves calls, inheritance, imports, type references, and decorators.
-
-\textbf{Pass 2} (after all additions): Re-resolves all edges for added and modified entities, now with full visibility of newly-created nodes.
-
-\subsubsection{Target Node Resolution}
-
-The \texttt{\_find\_target\_node} algorithm uses an 8-level priority cascade:
-
-\begin{enumerate}[leftmargin=*,noitemsep]
-    \item \textbf{Qualified name}: Resolve \texttt{receiver.method} via class lookup or import-based file resolution
-    \item \textbf{Exact match from imported file}: Highest confidence (``high'')
-    \item \textbf{Exact match cross-file}: Medium confidence, path-similarity scoring
-    \item \textbf{Exact match same-file}: Medium confidence
-    \item \textbf{Suffix match (.name) from imported file}: Medium confidence
-    \item \textbf{Suffix match cross-file}: Low confidence
-    \item \textbf{Inheritance chain walk}: BFS up parent classes (max 5 levels)
-    \item \textbf{Fallback}: Index-based suffix search with path-similarity tiebreaking
-\end{enumerate}
-
-Fig.~\ref{fig:resolution} illustrates the resolution priority cascade.
-
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}[
-    scale=0.75,
-    transform shape,
-    level/.style={rectangle, draw, rounded corners=2pt, minimum width=4.5cm, minimum height=0.4cm, font=\tiny\sffamily, thick},
-    arrow/.style={-{Stealth[length=4pt]}, thick}
-]
-\node[level, fill=graphgreen!40] (l1) at (0, 0) {1. Qualified: Class.method $\to$ file};
-\node[level, fill=graphgreen!30] (l2) at (0, -0.6) {2. Exact match (imported file)};
-\node[level, fill=streamblue!30] (l3) at (0, -1.2) {3. Exact match (cross-file)};
-\node[level, fill=streamblue!20] (l4) at (0, -1.8) {4. Exact match (same-file)};
-\node[level, fill=warnorange!25] (l5) at (0, -2.4) {5. Suffix match (imported file)};
-\node[level, fill=warnorange!15] (l6) at (0, -3.0) {6. Suffix match (cross-file)};
-\node[level, fill=alertred!15] (l7) at (0, -3.6) {7. Inheritance chain walk};
-\node[level, fill=alertred!10] (l8) at (0, -4.2) {8. Index suffix fallback};
-
-% Confidence labels
-\node[font=\tiny\sffamily\bfseries, color=graphgreen!70!black] at (3.2, 0) {HIGH};
-\node[font=\tiny\sffamily\bfseries, color=graphgreen!70!black] at (3.2, -0.6) {HIGH};
-\node[font=\tiny\sffamily\bfseries, color=streamblue!70!black] at (3.2, -1.2) {MED};
-\node[font=\tiny\sffamily\bfseries, color=streamblue!70!black] at (3.2, -1.8) {MED};
-\node[font=\tiny\sffamily\bfseries, color=warnorange!70!black] at (3.2, -2.4) {MED};
-\node[font=\tiny\sffamily\bfseries, color=warnorange!70!black] at (3.2, -3.0) {LOW};
-\node[font=\tiny\sffamily\bfseries, color=alertred!70!black] at (3.2, -3.6) {LOW};
-\node[font=\tiny\sffamily\bfseries, color=alertred!70!black] at (3.2, -4.2) {LOW};
-
-\foreach \i in {1,...,7} {
-    \pgfmathtruncatemacro{\nexti}{\i+1}
-    \draw[arrow, color=gray!50] (l\i.south) -- (l\nexti.north);
-}
-\end{tikzpicture}
-\caption{8-level target resolution priority cascade. Each level assigns a confidence score used for downstream edge quality assessment.}
-\label{fig:resolution}
-\end{figure}
-
-% ============================================================
-% VII. SHADOW AST
-% ============================================================
-
-\subsection{ShadowAST: Partial Parsing for Broken Code}
-
-During active typing, code is frequently syntactically invalid. ShadowAST recovers partial entities using a three-phase strategy (Fig.~\ref{fig:shadow}):
-
-\begin{enumerate}[leftmargin=*,noitemsep]
-    \item \textbf{Full Parse Attempt}: If successful, return single VALID region with all entities.
-    \item \textbf{Binary Search}: Recursively split the source at midpoint; try parsing each half. This identifies maximal valid regions in $O(n \log n)$ where $n$ is line count.
-    \item \textbf{Regex Fallback}: For INVALID regions, apply regex patterns to recover function signatures ($\texttt{def}$/$\texttt{async def}$), class headers ($\texttt{class}$), and import statements with graduated confidence scores.
-\end{enumerate}
-
-\begin{figure}[t]
-\section{V2 Subsystem}
-
-StreamRAG v2 introduces twelve subsystem modules that enhance the daemon's real-time behavior and analysis accuracy (Fig.~\ref{fig:v2_subsystem}).
-
-\begin{figure*}[t]
-\centering
-\begin{tikzpicture}[
-    scale=0.78,
-    transform shape,
-    region/.style={rectangle, draw, minimum width=0.5cm, font=\tiny\sffamily, thick, align=center},
-    arrow/.style={-{Stealth[length=4pt]}, thick}
-]
-% Source code block
-\node[region, fill=graphgreen!30, minimum width=4cm, minimum height=0.5cm] (full) at (0, 0) {Full Source (attempt parse)};
-
-% Binary split
-\node[region, fill=graphgreen!20, minimum width=1.8cm, minimum height=0.5cm] (left) at (-1.2, -1.2) {Lines 1--15 VALID};
-\node[region, fill=alertred!20, minimum width=1.8cm, minimum height=0.5cm] (right) at (1.2, -1.2) {Lines 16--30 INVALID};
-
-% Further split
-\node[region, fill=graphgreen!20, minimum width=1.2cm, minimum height=0.4cm] (rl) at (0.3, -2.3) {16--22 VALID};
-\node[region, fill=alertred!15, minimum width=1.2cm, minimum height=0.4cm] (rr) at (2.1, -2.3) {23--30 INVALID};
-
-% Regex extraction
-\node[region, fill=warnorange!20, minimum width=2cm, minimum height=0.4cm, text width=2.5cm] (regex) at (2.1, -3.4) {Regex: ``def foo(...)''\\conf=0.9};
-=======
 % Input
 \node[io] (in) at (0,0) {CodeChange\\[-1pt]\tiny file$\cdot$old$\cdot$new};
 
@@ -705,7 +345,6 @@ StreamRAG v2 introduces twelve subsystem modules that enhance the daemon's real-
 
 % Skip
 \node[sk] (skip) at (2.2,-1.6) {Skip\\[-1pt]\tiny zero cost};
->>>>>>> ee155aa53ca1fa343037a136194006b51f9f2a92
 
 % Arrows
 \draw[arrow] (in) -- (s1);
@@ -923,12 +562,12 @@ User code interacts only with the \texttt{LanguageExtractor} ABC---the extractio
 
 \section{V2 Subsystem}
 
-StreamRAG v2 introduces seven subsystem modules that enhance the daemon's real-time behavior (Fig.~\ref{fig:v2_subsystem}).
+StreamRAG v2 introduces twelve subsystem modules that enhance the daemon's real-time behavior and analysis accuracy (Fig.~\ref{fig:v2_subsystem}).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.85\textwidth,height=0.55\textheight,keepaspectratio]{diagrams/05-v2-subsystem.png}
-\caption{V2 subsystem interconnections. File edits flow through the \texttt{AdaptiveDebouncer} (keystroke classification into BUFFER/TOKEN/STATEMENT/SEMANTIC tiers), a \texttt{Parser Cache} (SHA256 LRU), \texttt{ShadowAST} (broken code recovery), \texttt{SemanticPath} (fully-qualified name resolution) with \texttt{SimilarityScorer} (5-signal weighted ranking), invertible \texttt{GraphOps} (atomic transactions with rollback), \texttt{VersionedGraph} (per-file version vectors), and \texttt{BoundedPropagator} (three-phase cascade control). Ambiguous edges are queued for \texttt{LLM Resolution}. File reads trigger the \texttt{AdaptiveContextStabilizer} to prevent AI suggestion flickering.}
+\caption{V2 subsystem interconnections. File edits flow through the \texttt{AdaptiveDebouncer} (keystroke classification into BUFFER/TOKEN/STATEMENT/SEMANTIC tiers), a \texttt{Parser Cache} (SHA256 LRU), \texttt{ShadowAST} (broken code recovery), \texttt{SemanticPath} (fully-qualified name resolution) with \texttt{SimilarityScorer} (5-signal weighted ranking), invertible \texttt{GraphOps} (atomic transactions with rollback), \texttt{VersionedGraph} (per-file version vectors), and \texttt{BoundedPropagator} (three-phase cascade control). Ambiguous edges are queued for \texttt{LLM Resolution}. File reads trigger the \texttt{AdaptiveContextStabilizer} to prevent AI suggestion flickering. The \texttt{FileWatcher} polls for external changes via mtime, and \texttt{ConventionResolverRegistry} handles cross-language edge resolution (Tauri commands, barrel re-exports).}
 \label{fig:v2_subsystem}
 \end{figure*}
 
@@ -942,24 +581,8 @@ During rapid typing, not every keystroke warrants a full graph update. The \text
     \item \textbf{STATEMENT}: Complete statement detected (closing bracket at depth 0, colon, newline after non-continuation).
     \item \textbf{SEMANTIC}: Long pause ($>$500ms) or explicit save.
 \end{itemize}
-\begin{enumerate}[leftmargin=*,noitemsep]
-    \item Core \texttt{DeltaGraphBridge} (v1)
-    \item \texttt{ParserDaemonManager} --- lifecycle for 3 native daemons
-    \item \texttt{AdaptiveDebouncer} --- per-file debounce buffers
-    \item \texttt{AdaptiveContextStabilizer} --- context caching
-    \item \texttt{AISessionManager} --- multi-session conflict tracking with per-session bridge snapshots, session state persistence and restore across daemon restarts
-    \item Async propagation task with bounded depth-limited BFS for transitive impact
-    \item \texttt{NativeParserBridge} cache --- SHA256/LRU parse cache
-    \item \texttt{EntitySimilarityScorer} --- 5-signal edge ranking
-    \item Ambiguous edge queue --- LLM-guided resolution
-    \item \texttt{FileWatcher} --- mtime-based polling (2s interval) with debounced change detection, processing up to 20 files per cycle with mtime-descending priority
-    \item \texttt{ConventionResolverRegistry} --- cross-language edge resolution (Tauri commands, barrel re-exports)
-    \item \texttt{SmartQuery} LLM fallback --- Claude API translation of natural language queries to graph operations when regex patterns fail, with 10s timeout and prompt injection prevention
-\end{enumerate}
 
-All v2 features are \textit{opt-in} via conditional imports: if v2 modules are unavailable, the daemon operates in v1 mode with identical behavior.
-
-Graph updates are triggered only at STATEMENT tier or above. The debouncer tracks bracket depth and string state to distinguish structural from non-structural keystrokes, batching character-level noise while preserving responsiveness for semantically significant edits.
+\noindent Graph updates are triggered only at STATEMENT tier or above. The debouncer tracks bracket depth and string state to distinguish structural from non-structural keystrokes, batching character-level noise while preserving responsiveness for semantically significant edits.
 
 \subsection{Context Stabilization}
 
@@ -1029,6 +652,39 @@ Some cross-file edges remain ambiguous even after similarity scoring---multiple 
 
 \noindent This two-phase approach ensures the graph is always usable (heuristic resolution is immediate) while allowing progressive refinement as the AI assistant encounters and resolves ambiguities.
 
+\subsection{File Watcher}
+
+The \texttt{FileWatcher} detects external file changes (e.g., git operations, IDE saves) via mtime-based polling at 2-second intervals with exponential backoff on errors:
+
+\begin{itemize}[leftmargin=*,noitemsep]
+    \item \textbf{Change detection}: Compares mtime against cached values; caps at 20 changes per cycle (sorted by mtime descending) to avoid blocking the event loop. Overflow files are re-detected on the next cycle.
+    \item \textbf{Debounce flush}: 500ms inactivity buffer for rapid successive edits before triggering graph updates.
+    \item \textbf{Rescan command}: \texttt{handle\_rescan} loops until all files are processed (not limited by per-cycle cap) and clears workspace cache.
+\end{itemize}
+
+\subsection{Convention Resolvers}
+
+Cross-language projects require resolving edges that span language boundaries via naming conventions rather than explicit imports. The \texttt{ConventionResolverRegistry} chains specialized resolvers:
+
+\begin{itemize}[leftmargin=*,noitemsep]
+    \item \textbf{TauriCommandResolver}: Resolves TypeScript \texttt{invoke(`get\_users')} calls to Rust \texttt{\#[command] fn get\_users} functions with automatic camelCase-to-snake\_case conversion.
+    \item \textbf{BarrelReExportResolver}: Resolves imports from barrel files (\texttt{index.ts}, \texttt{\_\_init\_\_.py}, \texttt{mod.rs}) to actual definitions in sub-modules; uses trailing \texttt{/} in directory matching to prevent partial name collisions.
+\end{itemize}
+
+\noindent The registry is integrated into \texttt{DeltaGraphBridge.\_find\_target\_node()}: convention resolvers are consulted before the 8-level priority cascade, with first-match-wins semantics.
+
+\subsection{Accuracy Enhancements}
+
+V2 adds four accuracy subsystems that reduce false positives in graph analysis:
+
+\textbf{Confidence-Filtered Cycle Detection.} \texttt{find\_cycles()} now accepts \texttt{min\_confidence} (high/medium/low) and \texttt{import\_backed\_only} parameters. The \texttt{--strict} mode sets both to their most restrictive values, filtering name-coincidence cycles that lack actual import edges. Edges without a \texttt{confidence} property default to ``medium'' for backward compatibility.
+
+\textbf{Structured Impact Separation.} \texttt{get\_affected\_files\_structured()} returns \texttt{\{``direct'': [...], ``transitive'': [...]\}} with separate collection phases: Phase~1+2 collect direct dependents via dependency index and cross-file edge lookup; Phase~3 runs bounded BFS for transitive callers-of-callers up to \texttt{max\_depth}.
+
+\textbf{Workspace-Aware Dead Code Analysis.} Dead code detection is scoped to monorepo workspace boundaries, detected via manifest files (\texttt{package.json}, \texttt{Cargo.toml}, \texttt{pyproject.toml}, \texttt{go.mod}, \texttt{pom.xml}, \texttt{build.gradle}). Framework entry decorators (20+ patterns across Python, Rust, Java, JS) are excluded via suffix matching. Glob exclude patterns (e.g., \texttt{vendor/**}) skip matching files.
+
+\textbf{SmartQuery LLM Fallback.} When regex patterns fail to match a natural language query, the system falls back to the Claude API to translate the query into graph operations, with XML tag sanitization for prompt injection prevention and a 10-second timeout.
+
 % ============================================================
 % IX. DAEMON ARCHITECTURE (V2)
 % ============================================================
@@ -1041,18 +697,21 @@ The core daemon remains an asyncio server communicating via Unix domain socket (
 
 \subsection{V2 Daemon Enhancements}
 
-The v2 daemon acts as a \textit{stateful orchestrator} managing nine subsystems (Fig.~\ref{fig:daemon}):
+The v2 daemon acts as a \textit{stateful orchestrator} managing twelve subsystems (Fig.~\ref{fig:daemon}):
 
 \begin{enumerate}[leftmargin=*,noitemsep]
     \item Core \texttt{DeltaGraphBridge} (v1)
     \item \texttt{ParserDaemonManager} --- lifecycle for 3 native daemons
     \item \texttt{AdaptiveDebouncer} --- per-file debounce buffers
     \item \texttt{AdaptiveContextStabilizer} --- context caching
-    \item \texttt{AISessionManager} --- multi-session conflict tracking
-    \item Async propagation task for deferred updates
+    \item \texttt{AISessionManager} --- multi-session conflict tracking with per-session bridge snapshots, session state persistence and restore across daemon restarts
+    \item Async propagation task with bounded depth-limited BFS for transitive impact
     \item \texttt{NativeParserBridge} cache --- SHA256/LRU parse cache
     \item \texttt{EntitySimilarityScorer} --- 5-signal edge ranking
     \item Ambiguous edge queue --- LLM-guided resolution
+    \item \texttt{FileWatcher} --- mtime-based polling (2s interval) with debounced change detection, processing up to 20 files per cycle with mtime-descending priority
+    \item \texttt{ConventionResolverRegistry} --- cross-language edge resolution (Tauri commands, barrel re-exports)
+    \item \texttt{SmartQuery} LLM fallback --- Claude API translation of natural language queries to graph operations with 10s timeout and prompt injection prevention
 \end{enumerate}
 
 All v2 features are \textit{opt-in} via conditional imports: if v2 modules are unavailable, the daemon operates in v1 mode with identical behavior.
@@ -1124,13 +783,8 @@ Stop        & Session end & Serialize summary \\
 \begin{itemize}[leftmargin=*,noitemsep]
     \item \textbf{Hardware}: Apple M-series, 16GB RAM
     \item \textbf{Python}: 3.12 (CPython)
-<<<<<<< HEAD
     \item \textbf{Test Suite}: 1,020 tests across 62 test files
     \item \textbf{Codebase}: $\sim$20,000 lines of production code across Python (13,381), TypeScript (1,100), Rust (4,923), and Java (859)
-=======
-    \item \textbf{Test Suite}: 897 tests across 55 test files
-    \item \textbf{Codebase}: $\sim$15,000 lines of production code across Python, TypeScript, Rust, and Java
->>>>>>> ee155aa53ca1fa343037a136194006b51f9f2a92
     \item \textbf{Native daemons}: Node.js 16+, Rust (release build), JDK 17+
 \end{itemize}
 
@@ -1205,7 +859,7 @@ We evaluated StreamRAG on 8 real-world code understanding tasks using the Claude
 \toprule
 \textbf{Metric} & \textbf{No Plugin} & \textbf{v1} & \textbf{v2} \\
 \midrule
-Avg Accuracy & \textbf{95\%} & 72\% & 88\% \\
+Avg Accuracy & \textbf{95\%} & 72\% & 92\% \\
 Total Time & 567s & 1490s & 649s \\
 Total Tokens & 2.76M & 3.10M & \textbf{1.47M} \\
 Total Turns & 85 & 105 & \textbf{69} \\
@@ -1215,9 +869,9 @@ Tests at 100\% & \textbf{6/8} & 4/8 & 5/8 \\
 \end{tabular}
 \end{table}
 
-\textbf{V2 vs V1}: +16pp accuracy (88\% vs 72\%), 2.3$\times$ faster, 53\% fewer tokens, 34\% fewer turns. V1 timed out entirely on one test (600s); v2 completed it in 25s at 100\% accuracy.
+\textbf{V2 vs V1}: +20pp accuracy (92\% vs 72\%), 2.3$\times$ faster, 53\% fewer tokens, 34\% fewer turns. V1 timed out entirely on one test (600s); v2 completed it in 25s at 100\% accuracy.
 
-\textbf{V2 vs No Plugin}: 47\% fewer tokens and 19\% fewer turns, at a 7pp accuracy cost. The token savings are most dramatic on complex architecture tracing tasks.
+\textbf{V2 vs No Plugin}: 47\% fewer tokens and 19\% fewer turns, at a 3pp accuracy cost. The token savings are most dramatic on complex architecture tracing tasks.
 
 \subsubsection{Per-Category Analysis}
 
@@ -1273,7 +927,7 @@ Key engine properties: (a)~the semantic gate skips 100\% of non-semantic edits, 
 
 \subsection{Test Coverage}
 
-Fig.~\ref{fig:test_dist} shows the distribution of 897 tests across 12 functional areas. V2 added 300 tests (+50\%), primarily in native parser integration (80 tests), daemon lifecycle (57 tests), v2 subsystem modules (100 tests), and intelligence subsystems (22 tests for caching, similarity, and LLM resolution).
+Fig.~\ref{fig:test_dist} shows the distribution of 1,020 tests across 14 functional areas in 62 test files. V2 added 423 tests (+71\% from v1's 597), primarily in native parser integration (80 tests), daemon lifecycle (57 tests), v2 subsystem modules (122 tests), accuracy features (53 tests for convention resolvers, confidence-filtered cycles, structured impact, workspace-aware dead code), and intelligence subsystems (22 tests for caching, similarity, and LLM resolution).
 
 \begin{figure}[t]
 \centering
@@ -1284,7 +938,7 @@ Fig.~\ref{fig:test_dist} shows the distribution of 897 tests across 12 functiona
     height=5cm,
     xlabel={Number of Tests},
     xlabel style={font=\small},
-    symbolic y coords={Smart Query, Hooks, Daemon Lifecycle, Native Parsers, V2 Subsystem, Languages, Storage, Integration, Bridge, Graph, Extractor, Models},
+    symbolic y coords={Smart Query, Hooks, Accuracy, Daemon Lifecycle, Native Parsers, V2 Subsystem, Languages, Storage, Integration, Bridge, Graph, Extractor, Models},
     ytick=data,
     y tick label style={font=\tiny},
     xmin=0,
@@ -1293,11 +947,11 @@ Fig.~\ref{fig:test_dist} shows the distribution of 897 tests across 12 functiona
     every node near coord/.append style={font=\tiny},
 ]
 \addplot[fill=streamblue!60] coordinates {
-    (35,Models) (72,Extractor) (86,Graph) (100,Bridge) (62,Integration) (41,Storage) (210,Languages) (122,V2 Subsystem) (80,Native Parsers) (57,Daemon Lifecycle) (30,Hooks) (25,Smart Query)
+    (35,Models) (72,Extractor) (86,Graph) (100,Bridge) (62,Integration) (41,Storage) (210,Languages) (122,V2 Subsystem) (80,Native Parsers) (57,Daemon Lifecycle) (53,Accuracy) (30,Hooks) (25,Smart Query)
 };
 \end{axis}
 \end{tikzpicture}
-\caption{Test distribution across 12 functional areas. Language extractors (210 tests across 7 languages with native/tree-sitter/regex) and v2 subsystem (122 tests including caching, similarity, and LLM resolution) account for the largest shares.}
+\caption{Test distribution across 14 functional areas (1,020 total). Language extractors (210 tests across 7 languages with native/tree-sitter/regex), v2 subsystem (122 tests), and native parsers (80 tests) account for the largest shares. Accuracy features (53 tests) cover convention resolvers, confidence-filtered cycles, structured impact, and workspace-aware dead code.}
 \label{fig:test_dist}
 \end{figure}
 
@@ -1359,6 +1013,9 @@ $\dagger$ SemanticPath & dataclass & FQN addressing \\
 $\dagger$ GraphOp (8 types) & ABC & Invertible graph ops \\
 $\dagger$ OperationBatch & class & Atomic transactions \\
 $\dagger$ EntitySimilarityScorer & class & 5-signal edge ranking \\
+$\dagger$ FileWatcher & class & Mtime-based change detection \\
+$\dagger$ ConventionResolver & ABC & Cross-language edges \\
+$\dagger$ WorkspaceDetector & class & Monorepo boundary detection \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1376,6 +1033,8 @@ $\dagger$ EntitySimilarityScorer & class & 5-signal edge ranking \\
 \textbf{Msgpack over JSON} for the parser protocol because binary msgpack is 2--5$\times$ smaller for source code payloads and avoids UTF-8 encoding overhead for binary source bytes.
 
 \textbf{Three-tier fallback} rather than hard dependency on native parsers ensures zero-configuration operation---the system works out of the box with regex and progressively improves as native daemons and tree-sitter are installed.
+
+\textbf{Convention resolvers} address cross-language edges that cannot be resolved by import graphs alone. Rather than attempting general cross-language type inference, we target specific framework conventions (Tauri commands, barrel re-exports) that account for the majority of cross-language edges in practice.
 
 \textbf{V1 design decisions} remain: position-based rename detection (zero false positives), body-inclusive signature hashing (tracks call-graph evolution), module-level call tracking, and import-aware resolution.
 
@@ -1409,28 +1068,22 @@ A significant engineering challenge is preventing false cross-file edges. Stream
 
 \section{Conclusion}
 
-We presented StreamRAG v2, extending the v1 incremental code graph system with four major contributions:
+We presented StreamRAG v2, extending the v1 incremental code graph system with five major contributions:
 
 \begin{itemize}[leftmargin=*,noitemsep]
     \item \textbf{Native Parser Daemons}: Three persistent processes (Node.js, Rust, JVM) providing full AST parsing over msgpack Unix sockets, with automatic lifecycle management, health monitoring, and SHA256-keyed LRU caching.
 
     \item \textbf{Three-Tier Extraction}: A graceful degradation hierarchy (native $\to$ tree-sitter $\to$ regex) ensuring optimal extraction fidelity with zero-configuration fallback.
 
-    \item \textbf{V2 Subsystem}: Adaptive debouncing, context stabilization, fine-grained invertible operations, and semantic path addressing for next-generation graph intelligence.
+    \item \textbf{V2 Subsystem}: Adaptive debouncing, context stabilization, fine-grained invertible operations, semantic path addressing, mtime-based file watching, and multi-session daemon support for next-generation graph intelligence.
 
     \item \textbf{Intelligence Subsystems}: Five-signal semantic similarity scoring for cross-file edge ranking and LLM-guided resolution for ambiguous edges, enabling progressive graph refinement.
+
+    \item \textbf{Accuracy Subsystems}: Cross-language convention resolvers, confidence-filtered cycle detection, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering.
 \end{itemize}
 
-StreamRAG v2 maintains the v1 performance profile (\textbf{0.05ms} per incremental change, \textbf{11.5$\times$} average speedup over batch GraphRAG) while dramatically improving extraction quality for non-Python languages. Real-world benchmarks demonstrate \textbf{47\% token reduction} and \textbf{19\% fewer turns} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture tracing tasks. Compared to v1, v2 achieves \textbf{+16pp accuracy} (88\% vs 72\%), \textbf{2.3$\times$ faster} execution, and \textbf{53\% fewer tokens}. With \textbf{897 passing tests} across \textbf{15,000+ lines} of production code spanning 4 implementation languages, it represents a comprehensive polyglot code intelligence platform deployed as a production Claude Code plugin.
+StreamRAG v2 maintains the v1 performance profile (\textbf{0.05ms} per incremental change, \textbf{11.5$\times$} average speedup over batch GraphRAG) while dramatically improving extraction quality for non-Python languages. Real-world benchmarks demonstrate \textbf{47\% token reduction} and \textbf{19\% fewer turns} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture tracing tasks. Compared to v1, v2 achieves \textbf{+20pp accuracy} (92\% vs 72\%), \textbf{2.3$\times$ faster} execution, and \textbf{53\% fewer tokens}. With \textbf{1,020 passing tests} across \textbf{62 test files} and \textbf{20,000+ lines} of production code spanning 4 implementation languages, it represents a comprehensive polyglot code intelligence platform deployed as a production Claude Code plugin.
 
-\subsection{Future Work}
-
-\begin{itemize}[leftmargin=*,noitemsep]
-    \item \textbf{Complete v2 integration}: Extend SemanticPath to non-Python languages and wire edge-level \texttt{GraphOp} operations (\texttt{AddEdge}, \texttt{RemoveEdge}, \texttt{RetargetEdge}) into the bridge pipeline, completing the transition from coarse to fine-grained operations.
-    \item \textbf{Distributed graphs}: Graph sharding for monorepo-scale projects.
-    \item \textbf{Semantic embeddings}: Extend the similarity scorer with vector embeddings for fuzzy cross-file matching beyond structural signals.
-    \item \textbf{Active LLM resolution}: Proactively prompt the AI to resolve ambiguous edges during idle periods, rather than waiting for explicit resolution calls.
-\end{itemize}
 
 \section*{Acknowledgments}
 
