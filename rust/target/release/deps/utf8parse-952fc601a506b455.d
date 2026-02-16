@@ -1,0 +1,8 @@
+/Users/krrish/StreamRAG/rust/target/release/deps/utf8parse-952fc601a506b455.d: /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/lib.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/types.rs
+
+/Users/krrish/StreamRAG/rust/target/release/deps/libutf8parse-952fc601a506b455.rlib: /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/lib.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/types.rs
+
+/Users/krrish/StreamRAG/rust/target/release/deps/libutf8parse-952fc601a506b455.rmeta: /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/lib.rs /Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/types.rs
+
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/lib.rs:
+/Users/krrish/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/utf8parse-0.2.2/src/types.rs:

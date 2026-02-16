@@ -47,7 +47,7 @@ class CExtractor(RegexExtractor):
     _FUNC_PATTERN = re.compile(
         r'(?:(?:static|inline|extern)\s+)*'
         r'(?:[\w*]+\s+)+?'
-        r'(?P<name>[a-z_]\w*)\s*\([^)]*\)\s*\{',
+        r'(?P<name>[A-Za-z_]\w*)\s*\([^)]*\)\s*\{',
         re.MULTILINE,
     )
 

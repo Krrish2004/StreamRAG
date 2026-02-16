@@ -6,7 +6,7 @@ from streamrag.v2.bounded_propagator import BoundedPropagator, PropagatorConfig
 
 
 def _make_chain_graph():
-    """Create a chain: a.py -> b.py -> c.py -> d.py."""
+    """Create a chain: b calls a, c calls b, d calls c."""
     g = LiquidGraph()
     files = ["a.py", "b.py", "c.py", "d.py"]
     for i, fp in enumerate(files):
@@ -14,7 +14,7 @@ def _make_chain_graph():
             id=f"n{i}", type="function", name=f"func_{fp[0]}",
             file_path=fp, line_start=1, line_end=5,
         ))
-    # a calls b, b calls c, c calls d
+    # b calls a, c calls b, d calls c
     for i in range(len(files) - 1):
         g.add_edge(GraphEdge(source_id=f"n{i+1}", target_id=f"n{i}", edge_type="calls"))
     return g
@@ -77,9 +77,8 @@ def test_propagate_async_queue():
     bp = BoundedPropagator(graph=g, config=config)
 
     result = bp.propagate("a.py")
-    assert bp.async_queue_size >= 0
-    if result.total_affected > 1:
-        assert len(result.async_queued) > 0 or len(result.sync_processed) > 0
+    assert result.total_affected > 0
+    assert len(result.async_queued) > 0 or len(result.sync_processed) > 0
 
 
 def test_process_async_queue():
@@ -88,9 +87,9 @@ def test_process_async_queue():
     bp = BoundedPropagator(graph=g, config=config)
 
     bp.propagate("a.py")
-    if bp.async_queue_size > 0:
-        processed = bp.process_async_queue(max_items=5)
-        assert len(processed) > 0
+    assert bp.async_queue_size > 0
+    processed = bp.process_async_queue(max_items=5)
+    assert len(processed) > 0
 
 
 def test_propagate_no_affected():

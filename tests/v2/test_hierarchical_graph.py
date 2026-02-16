@@ -48,12 +48,13 @@ def test_hot_eviction():
 
     hg.open_file("file_foo.py")
     hg.open_file("file_bar.py")
-    hg.open_file("file_baz.py")  # Exceeds max_hot=2
+    hg.close_file("file_foo.py")  # foo is now WARM, not open
+    hg.open_file("file_baz.py")  # Exceeds max_hot=2, foo should be evicted
 
-    # One of the non-open files should have been evicted
     hot_files = hg.get_files_by_zone(Zone.HOT)
-    assert len(hot_files) <= 3  # All open so no eviction possible
-    # (all are marked open so eviction can't happen)
+    assert "file_foo.py" not in hot_files
+    assert hg.get_zone("file_foo.py") == Zone.WARM
+    assert len(hot_files) == config.max_hot_files
 
 
 def test_hot_eviction_with_close():

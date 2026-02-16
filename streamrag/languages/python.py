@@ -25,4 +25,4 @@ class PythonExtractor(LanguageExtractor):
         return any(file_path.endswith(ext) for ext in self.supported_extensions)
 
     def extract(self, source: str, file_path: str = "") -> List[ASTEntity]:
-        return self._extractor.extract(source)
+        return self._extractor.extract(source, file_path=file_path)

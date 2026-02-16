@@ -1,0 +1,226 @@
+"""Framework convention resolvers for cross-language edge resolution.
+
+Handles patterns like Tauri invoke('cmd') → Rust #[command] fn cmd,
+and barrel re-exports via index.ts / mod.rs.
+"""
+
+import os
+import re
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Set
+
+from streamrag.models import GraphNode
+
+
+@dataclass
+class ConventionMatch:
+    """Result of a convention-based resolution."""
+    source_name: str
+    target_name: str
+    target_file: str
+    confidence: str  # "high" / "medium" / "low"
+    convention: str  # e.g. "tauri_invoke_to_command"
+
+
+class ConventionResolver(ABC):
+    """Base class for framework convention resolvers."""
+
+    @abstractmethod
+    def name(self) -> str:
+        """Short name identifying this resolver."""
+        ...
+
+    @abstractmethod
+    def can_resolve(
+        self,
+        source_file: str,
+        called_name: str,
+        graph_nodes: Dict[str, GraphNode],
+        nodes_by_name: Dict[str, Set[str]],
+    ) -> bool:
+        """Check if this resolver might handle this call."""
+        ...
+
+    @abstractmethod
+    def resolve(
+        self,
+        source_file: str,
+        called_name: str,
+        graph_nodes: Dict[str, GraphNode],
+        nodes_by_name: Dict[str, Set[str]],
+    ) -> Optional[ConventionMatch]:
+        """Try to resolve the called name using framework conventions."""
+        ...
+
+
+class TauriCommandResolver(ConventionResolver):
+    """Resolve TS/JS calls to Rust #[command] / #[tauri::command] functions.
+
+    Handles patterns:
+    - invoke('get_users') in TS → #[command] fn get_users in Rust
+    - Direct function name matching from TS to decorated Rust functions
+    - camelCase to snake_case conversion (e.g. getUsers → get_users)
+    """
+
+    _TS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+    _RUST_EXTENSIONS = (".rs",)
+    _COMMAND_DECORATORS = {"command", "tauri::command"}
+
+    def name(self) -> str:
+        return "tauri_command"
+
+    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+        # Source must be TS/JS
+        return any(source_file.endswith(ext) for ext in self._TS_EXTENSIONS)
+
+    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+        # Generate candidate names: original + snake_case conversion
+        candidates = {called_name}
+        snake = self._camel_to_snake(called_name)
+        if snake != called_name:
+            candidates.add(snake)
+
+        # Search for Rust functions with command decorator
+        for candidate in candidates:
+            node_ids = nodes_by_name.get(candidate, set())
+            for nid in node_ids:
+                node = graph_nodes.get(nid)
+                if node is None:
+                    continue
+                if not any(node.file_path.endswith(ext) for ext in self._RUST_EXTENSIONS):
+                    continue
+                if node.type != "function":
+                    continue
+                decorators = set(node.properties.get("decorators", []))
+                if decorators & self._COMMAND_DECORATORS:
+                    return ConventionMatch(
+                        source_name=called_name,
+                        target_name=node.name,
+                        target_file=node.file_path,
+                        confidence="medium",
+                        convention="tauri_invoke_to_command",
+                    )
+
+        return None
+
+    @staticmethod
+    def _camel_to_snake(name: str) -> str:
+        """Convert camelCase to snake_case."""
+        s1 = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', name)
+        return re.sub(r'([a-z\d])([A-Z])', r'\1_\2', s1).lower()
+
+
+class BarrelReExportResolver(ConventionResolver):
+    """Follow barrel re-export chains (index.ts, mod.rs) to find actual definitions.
+
+    Handles patterns:
+    - import { Foo } from './components' → components/index.ts re-exports Foo
+    - mod.rs re-exports from submodules
+    """
+
+    _BARREL_FILES = {"index.ts", "index.tsx", "index.js", "index.jsx", "mod.rs", "__init__.py"}
+
+    def name(self) -> str:
+        return "barrel_reexport"
+
+    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+        # Only activate when a barrel file actually imports this name
+        for node in graph_nodes.values():
+            if node.type == "import" and node.name == called_name:
+                base = os.path.basename(node.file_path)
+                if base in self._BARREL_FILES:
+                    return True
+        return False
+
+    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+        # Find barrel files that re-export this name
+        barrel_files = set()
+        for node in graph_nodes.values():
+            if node.type == "import" and node.name == called_name:
+                base = os.path.basename(node.file_path)
+                if base in self._BARREL_FILES:
+                    barrel_files.add(os.path.dirname(node.file_path))
+
+        if not barrel_files:
+            return None
+
+        # Find the actual definition in a non-barrel file within a barrel's directory tree
+        node_ids = nodes_by_name.get(called_name, set())
+        definitions = []
+        for nid in node_ids:
+            node = graph_nodes.get(nid)
+            if node and node.type in ("function", "class", "variable"):
+                base = os.path.basename(node.file_path)
+                if base not in self._BARREL_FILES:
+                    # Only include definitions reachable from a barrel file's directory
+                    def_dir = node.file_path.replace("\\", "/")
+                    for barrel_dir in barrel_files:
+                        norm_barrel = barrel_dir.replace("\\", "/")
+                        def_parent = os.path.dirname(def_dir)
+                        if (def_dir.startswith(norm_barrel + "/") or def_dir == norm_barrel or
+                                norm_barrel.startswith(def_parent + "/") or norm_barrel == def_parent):
+                            definitions.append(node)
+                            break
+
+        if not definitions:
+            return None
+
+        # Pick the definition closest in directory structure to source file
+        source_parts = source_file.replace("\\", "/").split("/")
+        best = None
+        best_score = -1
+        for defn in definitions:
+            def_parts = defn.file_path.replace("\\", "/").split("/")
+            shared = 0
+            for a, b in zip(source_parts, def_parts):
+                if a == b:
+                    shared += 1
+                else:
+                    break
+            if shared > best_score:
+                best_score = shared
+                best = defn
+
+        if best:
+            return ConventionMatch(
+                source_name=called_name,
+                target_name=best.name,
+                target_file=best.file_path,
+                confidence="low",
+                convention="barrel_reexport",
+            )
+        return None
+
+
+class ConventionResolverRegistry:
+    """Registry that chains convention resolvers, first match wins."""
+
+    def __init__(self) -> None:
+        self._resolvers: List[ConventionResolver] = []
+
+    def register(self, resolver: ConventionResolver) -> None:
+        self._resolvers.append(resolver)
+
+    def resolve(
+        self,
+        source_file: str,
+        called_name: str,
+        graph_nodes: Dict[str, GraphNode],
+        nodes_by_name: Dict[str, Set[str]],
+    ) -> Optional[ConventionMatch]:
+        """Try each resolver in order, return first match."""
+        for resolver in self._resolvers:
+            if resolver.can_resolve(source_file, called_name, graph_nodes, nodes_by_name):
+                match = resolver.resolve(source_file, called_name, graph_nodes, nodes_by_name)
+                if match is not None:
+                    return match
+        return None
+
+
+def create_default_convention_registry() -> ConventionResolverRegistry:
+    """Create the default convention resolver registry with all built-in resolvers."""
+    registry = ConventionResolverRegistry()
+    registry.register(TauriCommandResolver())
+    registry.register(BarrelReExportResolver())
+    return registry

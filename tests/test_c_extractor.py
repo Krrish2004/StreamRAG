@@ -1,5 +1,7 @@
 """Tests for CExtractor (C language regex-based extractor)."""
 
+import pytest
+
 from streamrag.languages.c import CExtractor
 
 
@@ -148,6 +150,14 @@ def test_local_include_pattern_and_parse():
     assert len(matches) == 2
     assert ext._parse_import_match(matches[0]) == [(".", "utils.h")]
     assert ext._parse_import_match(matches[1]) == [(".", "parser.h")]
+
+
+def test_local_include_end_to_end():
+    src = '#include "file.h"\n'
+    entities = _ext().extract(src, "main.c")
+    imports = [e for e in entities if e.entity_type == "import"]
+    import_names = [e.name for e in imports]
+    assert "file.h" in import_names
 
 
 # ── 10. #include <system> import extraction ──────────────────────────────

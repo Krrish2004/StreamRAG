@@ -369,18 +369,16 @@ def test_extract_type_refs(ext):
     code = (
         "public class Processor {\n"
         "    private int state;\n"
-        "    public void handle(<UserRequest req, <AppConfig cfg) {\n"
+        "    public void handle(UserRequest req, AppConfig cfg) {\n"
         "        int x = 1;\n"
         "    }\n"
         "}\n"
     )
     entities = ext.extract(code, "Processor.java")
-    # The type ref pattern matches `: Type`, `< Type`, or `, Type` patterns.
-    # Check the method entity for type_refs.
     methods = [e for e in entities if e.entity_type == "function" and "handle" in e.name]
     assert len(methods) == 1
     type_refs = methods[0].type_refs
-    assert "UserRequest" in type_refs or "AppConfig" in type_refs
+    assert "UserRequest" in type_refs and "AppConfig" in type_refs
 
 
 def test_type_refs_exclude_java_builtins(ext):
@@ -388,7 +386,7 @@ def test_type_refs_exclude_java_builtins(ext):
     code = (
         "public class Mapper {\n"
         "    private int state;\n"
-        "    public void convert(<String input, <Integer count) {\n"
+        "    public void convert(String input, Integer count) {\n"
         "        int x = 1;\n"
         "    }\n"
         "}\n"
