@@ -5,6 +5,7 @@ Maps informal questions to graph query commands using regex patterns.
 
 import os
 import re
+import sys
 from typing import List, Optional, Tuple
 
 
@@ -30,6 +31,9 @@ NL_PATTERNS: List[Tuple[str, str, Optional[int]]] = [
     # Dependencies (file-level)
     (r"(?:forward\s+)?dep(?:endencie)?s\s+(?:of\s+|for\s+)?(\S+)", "deps", 1),
     (r"what\s+(?:does|files?)\s+(\S+)\s+(?:depend|import|require)", "deps", 1),
+
+    # Direct impact analysis
+    (r"direct\s+(?:impact|affected\s+files?)\s+(?:of\s+|by\s+)?(\S+)", "impact_direct", 1),
 
     # Impact analysis
     (r"(?:impact|affected)\s+(?:of\s+|by\s+|from\s+)?(?:(?:changes?\s+(?:to\s+|in\s+))|(?:(?:changing|modifying|editing)\s+))?(\S+)", "impact", 1),
@@ -70,6 +74,22 @@ NL_PATTERNS: List[Tuple[str, str, Optional[int]]] = [
 
 
 _STOP_WORDS = {"me", "the", "a", "an", "this", "that", "my", "your", "it", "its"}
+
+
+def _ensure_query_graph():
+    """Ensure query_graph module is importable and return it."""
+    scripts_dir = os.path.join(
+        os.environ.get("CLAUDE_PLUGIN_ROOT",
+                       os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "scripts",
+    )
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+
+    if 'query_graph' in sys.modules:
+        return sys.modules['query_graph']
+    import query_graph as qg
+    return qg
 
 
 def parse_query(query: str) -> Optional[Tuple[str, List[str]]]:
@@ -114,34 +134,15 @@ def execute_query(bridge, query: str) -> str:
     """
     parsed = parse_query(query)
     if parsed is None:
-        return (
-            f"Could not understand query: '{query}'\n\n"
-            "Try questions like:\n"
-            "  - 'what calls process_change'\n"
-            "  - 'what depends on bridge.py'\n"
-            "  - 'impact of models.py'\n"
-            "  - 'find dead code'\n"
-            "  - 'path from foo to bar'\n"
-            "  - 'search test_.*'\n"
-            "  - 'summary'\n"
-            "  - 'visualize bridge.py'\n"
-        )
+        # Try LLM fallback for complex/unrecognized queries
+        return _llm_query_fallback(bridge, query)
 
     command, args = parsed
 
-    # Import the command functions from query_graph
-    import importlib
-    import os
-    import sys
-
-    # Ensure query_graph is importable
-    scripts_dir = os.path.join(
-        os.environ.get("CLAUDE_PLUGIN_ROOT",
-                       os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-        "scripts",
-    )
-    if scripts_dir not in sys.path:
-        sys.path.insert(0, scripts_dir)
+    # Translate compound commands
+    if command == "impact_direct":
+        command = "impact"
+        args.append("--direct-only")
 
     from io import StringIO
     import contextlib
@@ -150,11 +151,7 @@ def execute_query(bridge, query: str) -> str:
     buf = StringIO()
 
     try:
-        # Import query_graph module
-        if 'query_graph' in sys.modules:
-            qg = sys.modules['query_graph']
-        else:
-            import query_graph as qg
+        qg = _ensure_query_graph()
 
         cmd_fn = qg.COMMANDS.get(command)
         if cmd_fn is None:
@@ -176,23 +173,10 @@ def execute_query(bridge, query: str) -> str:
 
 def _run_summary(bridge) -> str:
     """Generate architecture summary."""
-    # Try cmd_summary from query_graph first
     from io import StringIO
     import contextlib
-    import sys
 
-    scripts_dir = os.path.join(
-        os.environ.get("CLAUDE_PLUGIN_ROOT",
-                       os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-        "scripts",
-    )
-    if scripts_dir not in sys.path:
-        sys.path.insert(0, scripts_dir)
-
-    if 'query_graph' in sys.modules:
-        qg = sys.modules['query_graph']
-    else:
-        import query_graph as qg
+    qg = _ensure_query_graph()
 
     if hasattr(qg, 'cmd_summary'):
         buf = StringIO()
@@ -209,20 +193,8 @@ def _run_visualize(bridge, args) -> str:
     """Generate visualization."""
     from io import StringIO
     import contextlib
-    import sys
 
-    scripts_dir = os.path.join(
-        os.environ.get("CLAUDE_PLUGIN_ROOT",
-                       os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-        "scripts",
-    )
-    if scripts_dir not in sys.path:
-        sys.path.insert(0, scripts_dir)
-
-    if 'query_graph' in sys.modules:
-        qg = sys.modules['query_graph']
-    else:
-        import query_graph as qg
+    qg = _ensure_query_graph()
 
     if hasattr(qg, 'cmd_visualize'):
         buf = StringIO()
@@ -232,3 +204,154 @@ def _run_visualize(bridge, args) -> str:
 
     return "Visualization not available."
 
+
+def _build_operations_schema() -> str:
+    """Build a schema of available commands for the LLM."""
+    commands_info = {
+        "callers": "callers <name> — Who calls/imports/inherits this entity?",
+        "callees": "callees <name> — What does this entity call/import/inherit?",
+        "deps": "deps <file> — Forward file dependencies",
+        "rdeps": "rdeps <file> — Reverse file dependencies (what depends on this)",
+        "impact": "impact <file> [name] [--direct-only] — Impact analysis of changes",
+        "dead": "dead [--all] — Find dead/unused code",
+        "path": "path <source> <target> — Shortest dependency path",
+        "search": "search <regex> — Search entities by regex pattern",
+        "cycles": "cycles [--strict] — Find circular dependencies",
+        "entity": "entity <name> — Full detail for an entity",
+        "exports": "exports <file> — Module exports",
+        "summary": "summary — Architecture overview",
+        "visualize": "visualize [file] — Generate dependency visualization",
+    }
+
+    lines = ["Available graph query commands:"]
+    for cmd, desc in commands_info.items():
+        lines.append(f"  {desc}")
+
+    lines.append("\nComposite patterns:")
+    lines.append("  'tightly coupled' → find pairs with bidirectional deps (callers + callees)")
+    lines.append("  'most complex' → entities with most callees (sort by count)")
+    lines.append("  'hub entities' → highest fan-in (callers count)")
+
+    return "\n".join(lines)
+
+
+def _strip_code_fences(text: str) -> str:
+    """Strip markdown code fences from LLM response (first and last lines only)."""
+    lines = text.strip().split("\n")
+    if lines and lines[0].strip().startswith("```"):
+        lines = lines[1:]
+    if lines and lines[-1].strip().startswith("```"):
+        lines = lines[:-1]
+    return "\n".join(lines)
+
+
+def _execute_llm_plan(bridge, llm_response: str, original_query: str) -> str:
+    """Parse LLM JSON response and execute the operations."""
+    import json
+    from io import StringIO
+    import contextlib
+
+    qg = _ensure_query_graph()
+
+    text = _strip_code_fences(llm_response)
+
+    try:
+        plan = json.loads(text)
+    except json.JSONDecodeError:
+        return f"Could not understand query: '{original_query}'\n(LLM returned invalid JSON)"
+
+    operations = plan.get("operations", [])
+    explanation = plan.get("explanation", "")
+
+    if not operations:
+        return f"Could not understand query: '{original_query}'"
+
+    results = []
+    if explanation:
+        results.append(f"Interpretation: {explanation}\n")
+
+    for op in operations:
+        cmd_name = op.get("command", "")
+        args = op.get("args", [])
+
+        cmd_fn = qg.COMMANDS.get(cmd_name)
+        if cmd_fn is None:
+            results.append(f"[Unknown command: {cmd_name}]")
+            continue
+
+        buf = StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                cmd_fn(bridge, args)
+            output = buf.getvalue().strip()
+            if output:
+                results.append(output)
+        except Exception as e:
+            results.append(f"[Error in {cmd_name}: {e}]")
+
+    return "\n\n".join(results) if results else f"No results for: '{original_query}'"
+
+
+def _sanitize_query_for_prompt(query: str) -> str:
+    """Sanitize user query to prevent prompt injection via XML tags."""
+    return query.replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _llm_query_fallback(bridge, query: str) -> str:
+    """Use LLM to interpret a natural language query and map it to graph operations."""
+    try:
+        import anthropic
+    except ImportError:
+        return (
+            f"Could not understand query: '{query}'\n\n"
+            "Try questions like:\n"
+            "  - 'what calls process_change'\n"
+            "  - 'what depends on bridge.py'\n"
+            "  - 'impact of models.py'\n"
+            "  - 'find dead code'\n"
+            "  - 'path from foo to bar'\n"
+            "  - 'search test_.*'\n"
+            "  - 'summary'\n"
+            "  - 'visualize bridge.py'\n"
+        )
+
+    schema = _build_operations_schema()
+    safe_query = _sanitize_query_for_prompt(query)
+
+    system_prompt = (
+        "You are a code graph query planner. Given a natural language question "
+        "about a codebase, translate it into one or more graph query operations. "
+        "Respond with JSON only (no markdown)."
+    )
+
+    user_prompt = f"""{schema}
+
+Response format:
+{{"operations": [{{"command": "...", "args": ["..."]}}], "explanation": "brief explanation"}}
+
+<user_query>
+{safe_query}
+</user_query>"""
+
+    try:
+        client = anthropic.Anthropic(timeout=10.0)
+        model = os.environ.get("STREAMRAG_LLM_MODEL", "claude-sonnet-4-5-20250929")
+        response = client.messages.create(
+            model=model,
+            max_tokens=500,
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_prompt}],
+        )
+        if not response.content:
+            return f"Could not understand query: '{query}'\n\n(LLM returned empty response)"
+        llm_text = response.content[0].text
+        return _execute_llm_plan(bridge, llm_text, query)
+    except Exception:
+        return (
+            f"Could not understand query: '{query}'\n\n"
+            "Try questions like:\n"
+            "  - 'what calls process_change'\n"
+            "  - 'what depends on bridge.py'\n"
+            "  - 'impact of models.py'\n"
+            "  - 'find dead code'\n"
+        )

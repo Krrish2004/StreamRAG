@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Cold-start: initialize a StreamRAG graph from a project directory."""
 
+import logging
 import os
 import sys
+
+logger = logging.getLogger(__name__)
 
 PLUGIN_ROOT = os.environ.get("CLAUDE_PLUGIN_ROOT", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 parent_dir = os.path.dirname(PLUGIN_ROOT)
@@ -54,6 +57,26 @@ def init_graph(project_dir: str, session_id: str = "default") -> DeltaGraphBridg
     return bridge
 
 
+def _try_daemon_rescan(project_dir: str) -> bool:
+    """Try daemon-based rescan first. Returns True if successful."""
+    try:
+        from streamrag.daemon_client import send_request, _is_daemon_alive
+        if not _is_daemon_alive(project_dir):
+            return False
+        resp = send_request(project_dir, {"cmd": "rescan"}, timeout=30.0)
+        if resp and "files_updated" in resp:
+            print(f"Daemon rescan: {resp['files_updated']} files updated")
+            # Get current stats
+            ping = send_request(project_dir, {"cmd": "ping"}, timeout=2.0)
+            if ping:
+                print(f"  Nodes: {ping.get('nodes', 0)}")
+                print(f"  Edges: {ping.get('edges', 0)}")
+            return True
+    except Exception as e:
+        logger.debug("Daemon rescan failed: %s", e)
+    return False
+
+
 def main():
     if len(sys.argv) < 2:
         print("Usage: init_graph.py <project_directory> [session_id]")
@@ -66,6 +89,11 @@ def main():
         print(f"Error: {project_dir} is not a directory")
         sys.exit(1)
 
+    # Try daemon-based rescan first
+    if _try_daemon_rescan(project_dir):
+        return
+
+    # Fall back to full walk
     bridge = init_graph(project_dir, session_id)
     print(f"StreamRAG graph initialized:")
     print(f"  Nodes: {bridge.graph.node_count}")

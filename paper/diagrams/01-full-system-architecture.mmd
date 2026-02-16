@@ -1,0 +1,104 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F1F5F9', 'primaryTextColor': '#1E293B', 'primaryBorderColor': '#94A3B8', 'lineColor': '#475569', 'secondaryColor': '#F8FAFC', 'tertiaryColor': '#EFF6FF', 'fontSize': '22px', 'fontFamily': 'Helvetica, Arial, sans-serif'}}}%%
+
+graph TD
+    subgraph HOOKS["Claude Code Hooks"]
+        direction LR
+        H1["PostToolUse\nEdit · Write"]
+        H2["PreToolUse\nRead · Grep"]
+        H3["Stop\nSession End"]
+    end
+
+    H1 & H2 & H3 --> CLIENT["Daemon Client\nstdin → Unix socket"]
+
+    CLIENT <-->|"JSON-RPC\nUnix socket"| DAEMON
+
+    subgraph DAEMON["StreamRAG Daemon"]
+        direction LR
+        SD["StreamRAGDaemon\nasyncio server"]
+        BRIDGE["DeltaGraphBridge\n10-stage pipeline"]
+        GRAPH["LiquidGraph\n5-indexed graph"]
+        QUERY["SmartQuery\n30+ NL patterns"]
+        SD --> BRIDGE
+        BRIDGE <--> GRAPH
+        SD --> QUERY
+    end
+
+    BRIDGE --> REG
+
+    subgraph EXTRACT["Three-Tier Extraction"]
+        direction TB
+        REG["ExtractorRegistry"]
+
+        subgraph T1["Tier 1 · Native"]
+            direction LR
+            NE["NativeExtractor"] --> NPB["ParserBridge\nmsgpack socket"]
+        end
+
+        subgraph T2["Tier 2 · AST"]
+            direction LR
+            PY["Python\nstdlib ast"]
+            RAST["Rust\ntree-sitter"]
+            XAST["React\ntree-sitter"]
+        end
+
+        subgraph T3["Tier 3 · Regex"]
+            direction LR
+            R1["TS · JS"]
+            R2["Rust · C/C++"]
+            R3["Java"]
+        end
+
+        REG --> NE
+        REG --> PY & RAST & XAST
+        REG --> R1 & R2 & R3
+        NE -.->|"fallback"| T2
+        NE -.->|"fallback"| T3
+    end
+
+    NPB <-->|"msgpack\nUnix socket"| DAEMONS
+
+    subgraph DAEMONS["Native Parser Daemons"]
+        direction LR
+        MGR["DaemonManager\nlifecycle · PID · health"]
+        TS["Node.js\nTS · JSX"]
+        RS["Rust Binary\nRS · C · C++"]
+        JV["JVM\nJava"]
+        MGR --> TS & RS & JV
+    end
+
+    SD --> MGR
+
+    BRIDGE --> V2
+
+    subgraph V2["V2 Subsystem"]
+        direction LR
+        DEB["Debouncer\nkeystroke tiers"]
+        STAB["Stabilizer\nflicker prevention"]
+        VER["VersionedGraph\nconflict detect"]
+        PROP["Propagator\nbounded BFS"]
+        OPS["GraphOp\n8 invertible ops"]
+        SPATH["SemanticPath\nFQN addressing"]
+        SIM["SimilarityScorer\n5-signal ranking"]
+        LLM["LLM Resolution\nambiguous edges"]
+        CACHE["Parser Cache\nSHA256 LRU"]
+    end
+
+    classDef hook fill:#DBEAFE,stroke:#2563EB,color:#1E3A5F,stroke-width:2px,font-weight:bold
+    classDef core fill:#D1FAE5,stroke:#059669,color:#064E3B,stroke-width:2px,font-weight:bold
+    classDef tier1 fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,font-weight:bold
+    classDef tier2 fill:#DBEAFE,stroke:#3B82F6,color:#1E3A5F,stroke-width:1.5px
+    classDef tier3 fill:#FEF9C3,stroke:#CA8A04,color:#713F12,stroke-width:1.5px
+    classDef daemon fill:#DDD6FE,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,font-weight:bold
+    classDef v2mod fill:#E0E7FF,stroke:#4F46E5,color:#312E81,stroke-width:1.5px
+    classDef registry fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px,font-weight:bold
+    classDef client fill:#F1F5F9,stroke:#475569,color:#1E293B,stroke-width:1.5px
+
+    class H1,H2,H3 hook
+    class SD,BRIDGE,GRAPH,QUERY core
+    class NE,NPB tier1
+    class PY,RAST,XAST tier2
+    class R1,R2,R3 tier3
+    class MGR,TS,RS,JV daemon
+    class DEB,STAB,VER,PROP,OPS,SPATH,SIM,LLM,CACHE v2mod
+    class REG registry
+    class CLIENT client

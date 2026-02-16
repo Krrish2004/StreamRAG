@@ -1,0 +1,63 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F1F5F9', 'primaryTextColor': '#1E293B', 'primaryBorderColor': '#94A3B8', 'lineColor': '#475569', 'secondaryColor': '#F8FAFC', 'tertiaryColor': '#EFF6FF', 'fontSize': '22px', 'fontFamily': 'Helvetica, Arial, sans-serif'}}}%%
+
+graph TD
+    FILE["Source File"] --> REG["ExtractorRegistry\nextension-based lookup"]
+
+    REG -->|"*.py"| PY["PythonExtractor\nstdlib ast module"]
+    REG -->|"all others"| NE["NativeExtractor\nparsers/wrapper.py"]
+
+    NE -->|"1. try daemon"| NPB["NativeParserBridge\nasync socket client"]
+
+    NPB --> SOCK{"Unix\nSocket"}
+
+    SOCK --> TS["Node.js daemon\nTS · TSX · JSX · JS"]
+    SOCK --> RS["Rust daemon\nRS · C · C++ · H"]
+    SOCK --> JV["JVM daemon\nJava"]
+
+    NE -.->|"2. daemon fails"| FB{"Fallback?"}
+
+    FB -->|"tree-sitter\navailable"| T2
+    FB -->|"not\navailable"| T3
+
+    subgraph T2["Tier 2 · Tree-sitter AST"]
+        direction LR
+        RAST["RustAST\n387 LOC"]
+        XAST["ReactAST\n1,063 LOC"]
+    end
+
+    subgraph T3["Tier 3 · Regex"]
+        direction LR
+        RTS["TS"]
+        RJS["JS"]
+        RRU["Rust"]
+        RCP["C/C++"]
+        RJA["Java"]
+        RRE["React"]
+    end
+
+    PY --> OUT["List of ASTEntity\nuniform schema across all tiers"]
+    TS & RS & JV --> OUT
+    T2 --> OUT
+    T3 --> OUT
+
+    OUT --> BRIDGE["DeltaGraphBridge"]
+
+    classDef file fill:#F1F5F9,stroke:#475569,color:#1E293B,stroke-width:2px,font-weight:bold
+    classDef registry fill:#DBEAFE,stroke:#2563EB,color:#1E3A5F,stroke-width:2px,font-weight:bold
+    classDef python fill:#BFDBFE,stroke:#2563EB,color:#1E3A5F,stroke-width:1.5px,font-weight:bold
+    classDef native fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,font-weight:bold
+    classDef daemon fill:#DDD6FE,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px
+    classDef ts fill:#DBEAFE,stroke:#3B82F6,color:#1E3A5F,stroke-width:1.5px
+    classDef regex fill:#FEF9C3,stroke:#CA8A04,color:#713F12,stroke-width:1.5px
+    classDef output fill:#D1FAE5,stroke:#059669,color:#064E3B,stroke-width:2px,font-weight:bold
+    classDef decision fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px
+
+    class FILE file
+    class REG registry
+    class PY python
+    class NE,NPB native
+    class TS,RS,JV daemon
+    class RAST,XAST ts
+    class RTS,RJS,RRU,RCP,RJA,RRE regex
+    class OUT,BRIDGE output
+    class SOCK,FB decision

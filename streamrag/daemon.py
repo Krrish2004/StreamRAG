@@ -89,6 +89,11 @@ class StreamRAGDaemon:
         self._session_manager = None  # Set in _load_or_create_bridge
         self._propagation_task: Optional[asyncio.Task] = None
 
+        # File watcher state
+        self._file_mtimes: Dict[str, float] = {}  # file_path -> last mtime
+        self._file_watch_task: Optional[asyncio.Task] = None
+        self._file_watch_initialized: bool = False
+
     # ---- lifecycle --------------------------------------------------------
 
     def _load_or_create_bridge(self) -> DeltaGraphBridge:
@@ -737,6 +742,129 @@ class StreamRAGDaemon:
             except Exception as e:
                 logger.debug("Propagation queue error: %s", e)
 
+    async def _file_watch_loop(self) -> None:
+        """Poll filesystem for new, modified, and deleted files every 2 seconds."""
+        consecutive_errors = 0
+        while True:
+            interval = min(2.0 * (2 ** consecutive_errors), 60.0)
+            await asyncio.sleep(interval)
+            try:
+                self._scan_for_file_changes()
+                consecutive_errors = 0
+            except Exception as e:
+                consecutive_errors += 1
+                logger.debug("File watch error (attempt %d): %s", consecutive_errors, e)
+
+    def _scan_for_file_changes(self) -> int:
+        """Scan project for file changes. Returns number of files processed."""
+        if not os.path.isdir(self.project_path):
+            return 0
+
+        bridge = self._ensure_bridge()
+        current_files: Dict[str, float] = {}
+        changes_processed = 0
+
+        for root, dirs, files in os.walk(self.project_path):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
+            for fname in files:
+                if not self.registry.can_handle(fname):
+                    continue
+                fpath = os.path.join(root, fname)
+                rel_path = os.path.relpath(fpath, self.project_path)
+                try:
+                    mtime = os.path.getmtime(fpath)
+                except OSError:
+                    continue
+                current_files[rel_path] = mtime
+
+        if not self._file_watch_initialized:
+            # First scan: just populate the mtime cache, don't process
+            self._file_mtimes = current_files
+            self._file_watch_initialized = True
+            return 0
+
+        # Detect new and modified files
+        changed_files: List[str] = []
+        for rel_path, mtime in current_files.items():
+            old_mtime = self._file_mtimes.get(rel_path)
+            if old_mtime is None or mtime > old_mtime:
+                changed_files.append(rel_path)
+
+        # Detect deleted files
+        deleted_files = set(self._file_mtimes.keys()) - set(current_files.keys())
+
+        # Sort by mtime descending so most recently changed files are processed first
+        changed_files.sort(key=lambda p: current_files.get(p, 0), reverse=True)
+
+        # Cap at 20 file changes per cycle to avoid blocking
+        capped_changes = changed_files[:20]
+        capped_deletes = list(deleted_files)[:20]
+
+        # Process modifications and additions
+        for rel_path in capped_changes:
+            fpath = os.path.join(self.project_path, rel_path)
+            try:
+                with open(fpath, "r") as f:
+                    new_content = f.read()
+            except (IOError, UnicodeDecodeError):
+                continue
+
+            old_content = bridge._file_contents.get(rel_path, "")
+            change = CodeChange(
+                file_path=rel_path,
+                old_content=old_content,
+                new_content=new_content,
+            )
+            bridge.process_change(change)
+            changes_processed += 1
+            self._dirty = True
+
+        # Process deletions (capped)
+        for rel_path in capped_deletes:
+            bridge.remove_file(rel_path)
+            changes_processed += 1
+            self._dirty = True
+
+        # Update mtime cache: only update processed files so overflow files
+        # are re-detected on the next cycle
+        processed_set = set(capped_changes)
+        for rel_path in processed_set:
+            if rel_path in current_files:
+                self._file_mtimes[rel_path] = current_files[rel_path]
+        for rel_path in capped_deletes:
+            self._file_mtimes.pop(rel_path, None)
+        # Add mtimes for unchanged files (new files not in changed list)
+        for rel_path, mtime in current_files.items():
+            if rel_path not in self._file_mtimes and rel_path not in changed_files:
+                self._file_mtimes[rel_path] = mtime
+
+        if changes_processed > 0:
+            logger.info("File watcher: processed %d changes", changes_processed)
+
+        return changes_processed
+
+    def handle_rescan(self, _req: dict) -> dict:
+        """Force a full project re-scan and return file count.
+
+        Loops until all files are processed (the per-cycle cap of 20 means
+        a single _scan_for_file_changes call may not cover the whole project).
+        """
+        if not self._file_watch_initialized:
+            # First-time: run init scan so subsequent scan detects changes
+            self._scan_for_file_changes()
+        # Clear workspace cache so workspace changes are picked up
+        from streamrag.workspace import clear_cache as clear_workspace_cache
+        clear_workspace_cache()
+        # Clear mtimes so all files appear "changed" on next scan
+        self._file_mtimes = {}
+        total = 0
+        while True:
+            count = self._scan_for_file_changes()
+            total += count
+            if count == 0:
+                break
+        return {"files_updated": total}
+
     async def _debounce_flush_loop(self) -> None:
         """Flush stale debounce buffers after 500ms of inactivity."""
         while True:
@@ -774,6 +902,7 @@ class StreamRAGDaemon:
         "get_compact_summary": "handle_get_compact_summary",
         "start_session": "handle_start_session",
         "complete_session": "handle_complete_session",
+        "rescan": "handle_rescan",
     }
 
     def dispatch(self, request: dict) -> dict:
@@ -846,6 +975,7 @@ class StreamRAGDaemon:
         self._save_task = asyncio.create_task(self._periodic_save_loop())
         self._propagation_task = asyncio.create_task(self._periodic_propagation_loop())
         self._debounce_task = asyncio.create_task(self._debounce_flush_loop())
+        self._file_watch_task = asyncio.create_task(self._file_watch_loop())
 
         logger.info("Daemon started: pid=%d socket=%s nodes=%d edges=%d",
                      os.getpid(), sock_path,
@@ -880,7 +1010,7 @@ class StreamRAGDaemon:
             except asyncio.CancelledError:
                 pass
 
-        for task_attr in ('_propagation_task', '_debounce_task'):
+        for task_attr in ('_propagation_task', '_debounce_task', '_file_watch_task'):
             task = getattr(self, task_attr, None)
             if task:
                 task.cancel()
