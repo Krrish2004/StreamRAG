@@ -13,7 +13,8 @@ def _ext():
 def test_can_handle_js_extensions():
     ext = _ext()
     assert ext.can_handle("app.js") is True
-    assert ext.can_handle("Component.jsx") is True
+    # .jsx is now handled by ReactExtractor
+    assert ext.can_handle("Component.jsx") is False
     assert ext.can_handle("utils.mjs") is True
     assert ext.can_handle("config.cjs") is True
     assert ext.can_handle("/path/to/deep/module.js") is True

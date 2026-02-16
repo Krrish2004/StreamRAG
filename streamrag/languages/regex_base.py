@@ -141,8 +141,11 @@ class RegexExtractor(LanguageExtractor):
                 parent_name = scope_stack[-1][0]
                 entity.name = f"{parent_name}.{entity.name}"
 
-            # Push classes as scope containers
+            # Push classes and modules as scope containers
+            # Only push module_code if it has a body (multi-line)
             if entity.entity_type == "class":
+                scope_stack.append((entity.name, entity.line_end))
+            elif entity.entity_type == "module_code" and entity.line_end > entity.line_start:
                 scope_stack.append((entity.name, entity.line_end))
 
             result.append(entity)
@@ -238,14 +241,14 @@ class RegexExtractor(LanguageExtractor):
         return entities
 
     def _extract_imports(
-        self, stripped: str, stripped_lines: List[str]
+        self, source: str, source_lines: List[str]
     ) -> List[ASTEntity]:
         """Extract import entities using language-specific patterns."""
         entities = []
         for pattern in self._get_import_patterns():
-            for m in pattern.finditer(stripped):
-                line_num = stripped[:m.start()].count("\n") + 1
-                end_line = stripped[:m.end()].count("\n") + 1
+            for m in pattern.finditer(source):
+                line_num = source[:m.start()].count("\n") + 1
+                end_line = source[:m.end()].count("\n") + 1
                 import_pairs = self._parse_import_match(m)
                 for module, name in import_pairs:
                     sig = f"import:{module}:{name}"
@@ -278,14 +281,19 @@ class RegexExtractor(LanguageExtractor):
                     line_start = stripped[:m.start()].count("\n") + 1
                     decl_line_idx = line_start - 1  # 0-indexed
 
-                    # Find body end via brace counting
-                    line_end = self._find_body_end(stripped_lines, decl_line_idx) + 1
+                    # For bodyless declarations (e.g., mod foo;), use match end
+                    match_text = m.group(0)
+                    if entity_type == "module_code" and match_text.rstrip().endswith(";"):
+                        line_end = stripped[:m.end()].count("\n") + 1
+                    else:
+                        # Find body end via brace counting
+                        line_end = self._find_body_end(stripped_lines, decl_line_idx) + 1
 
-                    # If no braces found on this line, check if it's a one-liner
-                    if line_end == line_start:
-                        # For variables/type aliases, just use the match end
-                        if entity_type == "variable":
-                            line_end = stripped[:m.end()].count("\n") + 1
+                        # If no braces found on this line, check if it's a one-liner
+                        if line_end == line_start:
+                            # For variables/type aliases, just use the match end
+                            if entity_type == "variable":
+                                line_end = stripped[:m.end()].count("\n") + 1
 
                     # Extract raw body text for call extraction
                     body_lines = lines[decl_line_idx:line_end]
@@ -326,7 +334,23 @@ class RegexExtractor(LanguageExtractor):
                         decorators=decorators,
                     ))
 
-        return entities
+        # Deduplicate by (name, line_start), keeping the most specific match
+        _type_priority = {"class": 0, "module_code": 1, "variable": 2, "function": 3}
+        seen: Dict[Tuple[str, int], ASTEntity] = {}
+        for entity in entities:
+            key = (entity.name, entity.line_start)
+            if key in seen:
+                existing = seen[key]
+                e_span = entity.line_end - entity.line_start
+                x_span = existing.line_end - existing.line_start
+                e_prio = _type_priority.get(entity.entity_type, 9)
+                x_prio = _type_priority.get(existing.entity_type, 9)
+                # Keep the one with the smaller span, or higher-priority type
+                if e_span < x_span or (e_span == x_span and e_prio < x_prio):
+                    seen[key] = entity
+            else:
+                seen[key] = entity
+        return list(seen.values())
 
     # ── Abstract hooks for subclasses ───────────────────────────────────
 

@@ -12,6 +12,19 @@ def _sha256_short(text: str, length: int = 12) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:length]
 
 
+def _walk_excluding_nested(node):
+    """Walk AST nodes but skip bodies of nested functions/classes."""
+    from collections import deque
+    queue = deque([node])
+    while queue:
+        current = queue.popleft()
+        yield current
+        for child in ast.iter_child_nodes(current):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            queue.append(child)
+
+
 class ASTExtractor(ast.NodeVisitor):
     """Extract code entities from Python source using the AST.
 
@@ -24,8 +37,9 @@ class ASTExtractor(ast.NodeVisitor):
         self._entities: List[ASTEntity] = []
         self._stdlib_names: set = set()
         self._type_context: dict = {}
+        self._enclosing_class: Optional[str] = None
 
-    def extract(self, source: str) -> List[ASTEntity]:
+    def extract(self, source: str, file_path: str = "") -> List[ASTEntity]:
         """Extract all entities from Python source code.
 
         Returns empty list on empty content or SyntaxError.
@@ -182,9 +196,12 @@ class ASTExtractor(ast.NodeVisitor):
             decorators=self._extract_decorators(node),
         ))
         # Visit nested definitions
+        old_class = self._enclosing_class
+        self._enclosing_class = node.name
         self._current_scope.append(node.name)
         self.generic_visit(node)
         self._current_scope.pop()
+        self._enclosing_class = old_class
 
     def visit_Assign(self, node: ast.Assign) -> None:
         """Only extract module-level assignments."""
@@ -452,7 +469,7 @@ class ASTExtractor(ast.NodeVisitor):
                     if arg.arg not in ("self", "cls"):
                         type_map[arg.arg] = arg.annotation.attr
         # Constructor assignments: x = SomeClass()
-        for child in ast.walk(node):
+        for child in _walk_excluding_nested(node):
             if isinstance(child, ast.Assign):
                 if (isinstance(child.value, ast.Call)
                         and isinstance(child.value.func, ast.Name)):
@@ -475,10 +492,10 @@ class ASTExtractor(ast.NodeVisitor):
         Uses type context to emit qualified names for typed receivers.
         """
         calls = []
-        # Enclosing class for self/cls resolution (last scope element)
-        enclosing_class = self._current_scope[-1] if self._current_scope else None
+        # Enclosing class for self/cls resolution
+        enclosing_class = self._enclosing_class
 
-        for child in ast.walk(node):
+        for child in _walk_excluding_nested(node):
             if isinstance(child, ast.Call):
                 if isinstance(child.func, ast.Name):
                     name = child.func.id
@@ -528,6 +545,6 @@ class ASTExtractor(ast.NodeVisitor):
         return uses
 
 
-def extract(source: str) -> List[ASTEntity]:
+def extract(source: str, file_path: str = "") -> List[ASTEntity]:
     """Module-level convenience function for extraction."""
-    return ASTExtractor().extract(source)
+    return ASTExtractor().extract(source, file_path)

@@ -113,12 +113,21 @@ class RenameNode(GraphOp):
                 del graph._nodes_by_name[self.old_name]
 
         graph._nodes_by_name[self.new_name].add(self.node_id)
+        self._prev_renamed_from = node.properties.get("renamed_from")
         node.name = self.new_name
-        node.properties["renamed_from"] = self.old_name
+        if hasattr(self, '_restore_renamed_from'):
+            if self._restore_renamed_from is None:
+                node.properties.pop("renamed_from", None)
+            else:
+                node.properties["renamed_from"] = self._restore_renamed_from
+        else:
+            node.properties["renamed_from"] = self.old_name
         return True
 
     def inverse(self) -> "RenameNode":
-        return RenameNode(node_id=self.node_id, old_name=self.new_name, new_name=self.old_name)
+        inv = RenameNode(node_id=self.node_id, old_name=self.new_name, new_name=self.old_name)
+        inv._restore_renamed_from = getattr(self, '_prev_renamed_from', None)
+        return inv
 
 
 @dataclass

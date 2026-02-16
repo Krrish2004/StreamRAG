@@ -118,7 +118,7 @@ class BoundedPropagator:
 
             nodes = g.get_nodes_by_file(current_file)
             for node in nodes:
-                for edge in self.graph.get_incoming_edges(node.id):
+                for edge in g.get_incoming_edges(node.id):
                     source = g.get_node(edge.source_id)
                     if source and source.file_path not in visited:
                         visited.add(source.file_path)

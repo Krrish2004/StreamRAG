@@ -40,6 +40,7 @@ from streamrag.storage.memory import (
     deserialize_graph,
 )
 from streamrag.languages.registry import create_default_registry
+from streamrag.parsers.manager import ParserDaemonManager
 
 logger = logging.getLogger("streamrag.daemon")
 
@@ -81,6 +82,17 @@ class StreamRAGDaemon:
         self._save_task: Optional[asyncio.Task] = None
         self._server: Optional[asyncio.AbstractServer] = None
         self._cleanup_counter = 0
+        self._parser_manager = ParserDaemonManager(project_root=_PLUGIN_ROOT)
+        # V2 integration
+        self._debounce_buffers: Dict[str, dict] = {}  # file -> {content, timestamp}
+        self._context_stabilizer = None  # Set in _load_or_create_bridge
+        self._session_manager = None  # Set in _load_or_create_bridge
+        self._propagation_task: Optional[asyncio.Task] = None
+
+        # File watcher state
+        self._file_mtimes: Dict[str, float] = {}  # file_path -> last mtime
+        self._file_watch_task: Optional[asyncio.Task] = None
+        self._file_watch_initialized: bool = False
 
     # ---- lifecycle --------------------------------------------------------
 
@@ -90,7 +102,9 @@ class StreamRAGDaemon:
         if not is_state_stale(self.project_path):
             bridge = load_project_state(self.project_path)
         if bridge is None:
-            bridge = DeltaGraphBridge()
+            bridge = DeltaGraphBridge(extractor_registry=self.registry)
+        if bridge._registry is None:
+            bridge._registry = self.registry
 
         # Enable versioned graph
         if bridge._versioned is None:
@@ -108,8 +122,25 @@ class StreamRAGDaemon:
                 bridge._hierarchical = HierarchicalGraph(graph=bridge.graph)
             if bridge._propagator is None:
                 bridge._propagator = BoundedPropagator(graph=bridge.graph)
+            else:
+                bridge._propagator.graph = bridge.graph
         except ImportError:
             pass
+
+        # Enable context stabilizer
+        try:
+            from streamrag.v2.context_stabilizer import AdaptiveContextStabilizer
+            self._context_stabilizer = AdaptiveContextStabilizer()
+        except ImportError:
+            pass
+
+        # Enable session manager (requires versioned graph)
+        if bridge._versioned:
+            try:
+                from streamrag.v2.versioned_graph import AISessionManager
+                self._session_manager = AISessionManager(bridge._versioned)
+            except ImportError:
+                pass
 
         return bridge
 
@@ -187,6 +218,52 @@ class StreamRAGDaemon:
                 bridge.remove_file(file_path)
                 self._dirty = True
 
+    def _classify_change_tier(self, old_content: str, new_content: str) -> int:
+        """Classify a file change into a debounce tier based on diff size.
+
+        Returns a DebounceTier-compatible int:
+          SEMANTIC (3): multi-line diff or large change
+          STATEMENT (2): single-line multi-char change
+          TOKEN (1): single-char change
+          BUFFER_ONLY (-1): identical content
+        """
+        try:
+            from streamrag.v2.debouncer import DebounceTier
+        except ImportError:
+            return 3  # SEMANTIC fallback — always process
+
+        if old_content == new_content:
+            return DebounceTier.BUFFER_ONLY
+
+        old_lines = old_content.splitlines(keepends=True)
+        new_lines = new_content.splitlines(keepends=True)
+
+        # Count changed lines
+        changed_lines = 0
+        total_char_diff = abs(len(new_content) - len(old_content))
+
+        max_lines = max(len(old_lines), len(new_lines))
+        min_lines = min(len(old_lines), len(new_lines))
+
+        # Different line counts = multi-line change
+        if abs(len(old_lines) - len(new_lines)) > 1:
+            return DebounceTier.SEMANTIC
+
+        for i in range(min_lines):
+            if old_lines[i] != new_lines[i]:
+                changed_lines += 1
+
+        changed_lines += max_lines - min_lines
+
+        if changed_lines > 1:
+            return DebounceTier.SEMANTIC
+        elif changed_lines == 1 and total_char_diff > 1:
+            return DebounceTier.STATEMENT
+        elif total_char_diff <= 1:
+            return DebounceTier.TOKEN
+        else:
+            return DebounceTier.STATEMENT
+
     def _save_if_dirty(self) -> None:
         """Save project state if dirty."""
         if self._dirty and self.bridge is not None:
@@ -214,14 +291,8 @@ class StreamRAGDaemon:
 
     def handle_shutdown(self, _req: dict) -> dict:
         self._save_if_dirty()
-        # Schedule server stop
         if self._server:
             self._server.close()
-        try:
-            loop = asyncio.get_running_loop()
-            loop.call_soon(loop.stop)
-        except RuntimeError:
-            pass  # No running loop (unit test context)
         return {"ok": True}
 
     def handle_process_change(self, req: dict) -> dict:
@@ -264,6 +335,27 @@ class StreamRAGDaemon:
                 new_content = f.read()
         except (IOError, OSError):
             return {}
+
+        # Debounce: classify change tier
+        try:
+            from streamrag.v2.debouncer import DebounceTier
+            tier = self._classify_change_tier(old_content, new_content)
+            now = time.time()
+            if tier < DebounceTier.STATEMENT:
+                # Buffer this change
+                self._debounce_buffers[file_path] = {
+                    "new_content": new_content,
+                    "old_content": old_content,
+                    "timestamp": now,
+                    "abs_file_path": abs_file_path,
+                    "project_path": project_path,
+                }
+                return {}
+            else:
+                # Clear buffer for this file if any
+                self._debounce_buffers.pop(file_path, None)
+        except ImportError:
+            pass  # Debouncer not available, process immediately
 
         change = CodeChange(
             file_path=file_path,
@@ -310,6 +402,10 @@ class StreamRAGDaemon:
             if warnings:
                 msg += " | WARNINGS: " + "; ".join(warnings)
 
+        # Invalidate context stabilizer cache
+        if self._context_stabilizer:
+            self._context_stabilizer.invalidate()
+
         return {"systemMessage": msg}
 
     def handle_get_read_context(self, req: dict) -> dict:
@@ -345,6 +441,27 @@ class StreamRAGDaemon:
         if bridge._hierarchical:
             bridge._hierarchical.access_file(file_path)
 
+        # Use context stabilizer if available
+        if self._context_stabilizer:
+            def _build_stable_context(fp):
+                from streamrag.v2.context_stabilizer import StableContext
+                file_nodes = bridge.graph.get_nodes_by_file(fp)
+                entities = [n.name for n in file_nodes if n.type in ("function", "class")]
+                imports = [n.name for n in file_nodes if n.type == "import"]
+                return StableContext(
+                    file_path=fp,
+                    imports=imports,
+                    available_symbols=entities,
+                )
+            ctx = self._context_stabilizer.get_context(
+                file_path, line=0, column=0, current_token="",
+                stable_builder=_build_stable_context,
+            )
+            if ctx.is_within_stability_window:
+                # Return cached result — skip expensive context rebuild
+                if hasattr(self, '_last_read_context') and self._last_read_context.get("file") == file_path:
+                    return self._last_read_context.get("result", {})
+
         budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", "1000"))
         try:
             from streamrag.agent.context_builder import get_context_for_file, format_rich_context
@@ -355,7 +472,10 @@ class StreamRAGDaemon:
             entity_count = len([n for n in nodes if n.type in ("function", "class")])
             msg = f"[StreamRAG] {basename}: {entity_count} entities"
 
-        return {"systemMessage": msg}
+        result = {"systemMessage": msg}
+        if self._context_stabilizer:
+            self._last_read_context = {"file": file_path, "result": result}
+        return result
 
     def handle_classify_query(self, req: dict) -> dict:
         """Classify and optionally execute a relationship query (Explore/Grep redirect)."""
@@ -575,6 +695,201 @@ class StreamRAGDaemon:
         except Exception:
             return None
 
+    def handle_start_session(self, _req: dict) -> dict:
+        """Start an AI session for conflict detection."""
+        if not self._session_manager:
+            return {"error": "Session manager not available"}
+        session = self._session_manager.start_session()
+        return {
+            "session_id": session.session_id,
+            "base_version": session.base_version,
+        }
+
+    def handle_complete_session(self, req: dict) -> dict:
+        """Complete an AI session and check for conflicts."""
+        if not self._session_manager:
+            return {"error": "Session manager not available"}
+        session_id = req.get("session_id", "")
+        if not session_id:
+            return {"error": "session_id required"}
+        result = self._session_manager.complete_session(session_id)
+        return {
+            "status": result.status,
+            "drift": result.drift,
+            "can_apply": result.can_apply,
+            "conflicts": [
+                {
+                    "type": c.conflict_type.value,
+                    "severity": c.severity.value,
+                    "node_id": c.node_id,
+                    "description": c.description,
+                }
+                for c in result.conflicts
+            ],
+        }
+
+    async def _periodic_propagation_loop(self) -> None:
+        """Drain async propagation queue every 200ms."""
+        while True:
+            await asyncio.sleep(0.2)
+            try:
+                if self.bridge and self.bridge._propagator:
+                    if self.bridge._propagator.async_queue_size > 0:
+                        self.bridge._propagator.process_async_queue(
+                            max_items=5, update_fn=self.bridge._re_parse_file
+                        )
+                        self._dirty = True
+            except Exception as e:
+                logger.debug("Propagation queue error: %s", e)
+
+    async def _file_watch_loop(self) -> None:
+        """Poll filesystem for new, modified, and deleted files every 2 seconds."""
+        consecutive_errors = 0
+        while True:
+            interval = min(2.0 * (2 ** consecutive_errors), 60.0)
+            await asyncio.sleep(interval)
+            try:
+                self._scan_for_file_changes()
+                consecutive_errors = 0
+            except Exception as e:
+                consecutive_errors += 1
+                logger.debug("File watch error (attempt %d): %s", consecutive_errors, e)
+
+    def _scan_for_file_changes(self) -> int:
+        """Scan project for file changes. Returns number of files processed."""
+        if not os.path.isdir(self.project_path):
+            return 0
+
+        bridge = self._ensure_bridge()
+        current_files: Dict[str, float] = {}
+        changes_processed = 0
+
+        for root, dirs, files in os.walk(self.project_path):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
+            for fname in files:
+                if not self.registry.can_handle(fname):
+                    continue
+                fpath = os.path.join(root, fname)
+                rel_path = os.path.relpath(fpath, self.project_path)
+                try:
+                    mtime = os.path.getmtime(fpath)
+                except OSError:
+                    continue
+                current_files[rel_path] = mtime
+
+        if not self._file_watch_initialized:
+            # First scan: just populate the mtime cache, don't process
+            self._file_mtimes = current_files
+            self._file_watch_initialized = True
+            return 0
+
+        # Detect new and modified files
+        changed_files: List[str] = []
+        for rel_path, mtime in current_files.items():
+            old_mtime = self._file_mtimes.get(rel_path)
+            if old_mtime is None or mtime > old_mtime:
+                changed_files.append(rel_path)
+
+        # Detect deleted files
+        deleted_files = set(self._file_mtimes.keys()) - set(current_files.keys())
+
+        # Sort by mtime descending so most recently changed files are processed first
+        changed_files.sort(key=lambda p: current_files.get(p, 0), reverse=True)
+
+        # Cap at 20 file changes per cycle to avoid blocking
+        capped_changes = changed_files[:20]
+        capped_deletes = list(deleted_files)[:20]
+
+        # Process modifications and additions
+        for rel_path in capped_changes:
+            fpath = os.path.join(self.project_path, rel_path)
+            try:
+                with open(fpath, "r") as f:
+                    new_content = f.read()
+            except (IOError, UnicodeDecodeError):
+                continue
+
+            old_content = bridge._file_contents.get(rel_path, "")
+            change = CodeChange(
+                file_path=rel_path,
+                old_content=old_content,
+                new_content=new_content,
+            )
+            bridge.process_change(change)
+            changes_processed += 1
+            self._dirty = True
+
+        # Process deletions (capped)
+        for rel_path in capped_deletes:
+            bridge.remove_file(rel_path)
+            changes_processed += 1
+            self._dirty = True
+
+        # Update mtime cache: only update processed files so overflow files
+        # are re-detected on the next cycle
+        processed_set = set(capped_changes)
+        for rel_path in processed_set:
+            if rel_path in current_files:
+                self._file_mtimes[rel_path] = current_files[rel_path]
+        for rel_path in capped_deletes:
+            self._file_mtimes.pop(rel_path, None)
+        # Add mtimes for unchanged files (new files not in changed list)
+        for rel_path, mtime in current_files.items():
+            if rel_path not in self._file_mtimes and rel_path not in changed_files:
+                self._file_mtimes[rel_path] = mtime
+
+        if changes_processed > 0:
+            logger.info("File watcher: processed %d changes", changes_processed)
+
+        return changes_processed
+
+    def handle_rescan(self, _req: dict) -> dict:
+        """Force a full project re-scan and return file count.
+
+        Loops until all files are processed (the per-cycle cap of 20 means
+        a single _scan_for_file_changes call may not cover the whole project).
+        """
+        if not self._file_watch_initialized:
+            # First-time: run init scan so subsequent scan detects changes
+            self._scan_for_file_changes()
+        # Clear workspace cache so workspace changes are picked up
+        from streamrag.workspace import clear_cache as clear_workspace_cache
+        clear_workspace_cache()
+        # Clear mtimes so all files appear "changed" on next scan
+        self._file_mtimes = {}
+        total = 0
+        while True:
+            count = self._scan_for_file_changes()
+            total += count
+            if count == 0:
+                break
+        return {"files_updated": total}
+
+    async def _debounce_flush_loop(self) -> None:
+        """Flush stale debounce buffers after 500ms of inactivity."""
+        while True:
+            await asyncio.sleep(0.5)
+            now = time.time()
+            stale = [
+                fp for fp, buf in self._debounce_buffers.items()
+                if now - buf["timestamp"] > 0.5
+            ]
+            for fp in stale:
+                buf = self._debounce_buffers.pop(fp, None)
+                if buf:
+                    try:
+                        bridge = self._ensure_bridge()
+                        old_content = bridge._file_contents.get(fp, buf["old_content"])
+                        change = CodeChange(
+                            file_path=fp,
+                            old_content=old_content,
+                            new_content=buf["new_content"],
+                        )
+                        bridge.process_change(change)
+                        self._dirty = True
+                    except Exception as e:
+                        logger.debug("Debounce flush error: %s", e)
+
     # ---- dispatch ---------------------------------------------------------
 
     HANDLERS = {
@@ -585,6 +900,9 @@ class StreamRAGDaemon:
         "classify_query": "handle_classify_query",
         "classify_user_prompt": "handle_classify_user_prompt",
         "get_compact_summary": "handle_get_compact_summary",
+        "start_session": "handle_start_session",
+        "complete_session": "handle_complete_session",
+        "rescan": "handle_rescan",
     }
 
     def dispatch(self, request: dict) -> dict:
@@ -646,8 +964,18 @@ class StreamRAGDaemon:
         self._ensure_bridge()
         self._maybe_auto_init()
 
+        # Start native parser daemons
+        for lang in ("typescript", "rust", "java"):
+            try:
+                self._parser_manager.ensure_running(lang)
+            except Exception as exc:
+                logger.debug("Failed to start %s daemon: %s", lang, exc)
+
         self._server = await asyncio.start_unix_server(self._handle_client, path=sock_path)
         self._save_task = asyncio.create_task(self._periodic_save_loop())
+        self._propagation_task = asyncio.create_task(self._periodic_propagation_loop())
+        self._debounce_task = asyncio.create_task(self._debounce_flush_loop())
+        self._file_watch_task = asyncio.create_task(self._file_watch_loop())
 
         logger.info("Daemon started: pid=%d socket=%s nodes=%d edges=%d",
                      os.getpid(), sock_path,
@@ -669,6 +997,7 @@ class StreamRAGDaemon:
     async def _shutdown(self) -> None:
         """Graceful shutdown."""
         self._save_if_dirty()
+        self._parser_manager.stop_all()
         if self._server:
             self._server.close()
 
@@ -680,6 +1009,15 @@ class StreamRAGDaemon:
                 await self._save_task
             except asyncio.CancelledError:
                 pass
+
+        for task_attr in ('_propagation_task', '_debounce_task', '_file_watch_task'):
+            task = getattr(self, task_attr, None)
+            if task:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
         self._save_if_dirty()
 

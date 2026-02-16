@@ -26,8 +26,8 @@ class SemanticPath:
     @property
     def fqn(self) -> str:
         """Fully qualified name."""
-        scope = "::".join(self.scope_chain) if self.scope_chain else ""
-        return f"{self.file_path}::{scope}::{self.entity_type}::{self.name}"
+        parts = [self.file_path] + list(self.scope_chain) + [self.entity_type, self.name]
+        return "::".join(parts)
 
     @property
     def unique_id(self) -> str:

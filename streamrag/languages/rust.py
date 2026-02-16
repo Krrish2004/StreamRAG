@@ -27,7 +27,7 @@ class RustExtractor(RegexExtractor):
         r'(?:'
         r'//[^\n]*'                   # line comment
         r'|/\*[\s\S]*?\*/'            # block comment
-        r'|r#+"[\s\S]*?"#+\s'         # raw string r#"..."#
+        r'|r(#+)"[\s\S]*?"\1'         # raw string r#"..."#
         r'|r"[^"]*"'                  # raw string r"..."
         r"|b?'(?:[^'\\]|\\.)*'"       # char literal / byte char
         r'|b?"(?:[^"\\]|\\.)*"'       # string / byte string

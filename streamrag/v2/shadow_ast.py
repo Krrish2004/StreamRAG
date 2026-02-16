@@ -188,16 +188,28 @@ class IncrementalShadowAST(ShadowAST):
 
         lines = source.splitlines(keepends=True)
         total_lines = len(lines)
+        old_total = len(self._last_source.splitlines(keepends=True)) if self._last_source else total_lines
 
         # Find regions that overlap with changed lines
         affected_start = changed_lines.start + 1  # Convert to 1-indexed
-        affected_end = min(changed_lines.stop, total_lines)
+        affected_end = min(changed_lines.stop, old_total)
 
-        # Keep unaffected cached regions
+        # Calculate line delta from insertion/deletion
+        line_delta = total_lines - old_total
+
+        # Keep unaffected cached regions, adjusting line numbers for regions after the change
         new_regions: List[ParseRegion] = []
         for (start, end), region in sorted(self._region_cache.items()):
-            if end < affected_start or start > affected_end:
-                # No overlap, keep cached
+            if end < affected_start:
+                # Before the change, keep as-is
+                new_regions.append(region)
+            elif start > affected_end:
+                # After the change, shift line numbers
+                region.start_line += line_delta
+                region.end_line += line_delta
+                for e in region.entities:
+                    e.line_start += line_delta
+                    e.line_end += line_delta
                 new_regions.append(region)
 
         # Re-parse affected range

@@ -41,7 +41,7 @@ class GraphEdge:
     """A directed edge in the code graph."""
     source_id: str
     target_id: str
-    edge_type: str  # 'calls' | 'imports' | 'inherits' | 'uses' | 'uses_type' | 'defines' | 'decorated_by'
+    edge_type: str  # 'calls' | 'imports' | 'inherits' | 'uses_type' | 'decorated_by'
     properties: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -206,6 +206,35 @@ KNOWN_EXTERNAL_PACKAGES: frozenset = frozenset({
 
 # Patterns for framework/test methods that should be excluded from dead code detection.
 FRAMEWORK_DEAD_CODE_PATTERNS = ("test_", "visit_", "setUp", "tearDown")
+
+# Decorators that mark framework entry points (suffix-matched).
+# Functions/methods with these decorators are NOT dead code.
+FRAMEWORK_ENTRY_DECORATORS: frozenset = frozenset({
+    # Python web frameworks
+    "app.route", "app.get", "app.post", "app.put", "app.delete", "app.patch",
+    "router.get", "router.post", "router.put", "router.delete", "router.patch",
+    "api_view",
+    # Task queues / background
+    "task", "shared_task",
+    # Testing
+    "pytest.fixture", "fixture",
+    # CLI
+    "click.command", "click.group",
+    # Django signals
+    "receiver",
+    # Event handlers
+    "listener", "on_event", "subscriber", "handler",
+    # Rust / Tauri
+    "command", "tauri::command",
+    # General
+    "main",
+})
+
+# Manifest files that identify workspace roots.
+WORKSPACE_MANIFEST_FILES: frozenset = frozenset({
+    "package.json", "Cargo.toml", "setup.py", "pyproject.toml",
+    "go.mod", "pom.xml", "build.gradle",
+})
 
 # All file extensions supported by the extractor registry.
 # Single source of truth — used by hooks, bridge, and scripts.

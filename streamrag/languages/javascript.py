@@ -19,7 +19,7 @@ class JavaScriptExtractor(TypeScriptExtractor):
 
     @property
     def supported_extensions(self) -> List[str]:
-        return [".js", ".jsx", ".mjs", ".cjs"]
+        return [".js", ".mjs", ".cjs"]
 
     def can_handle(self, file_path: str) -> bool:
         return any(file_path.endswith(ext) for ext in self.supported_extensions)
