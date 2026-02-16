@@ -157,9 +157,14 @@ class VersionedGraph:
                     ))
 
             # Check if proposed op references a renamed entity's old_name
+            seen_pairs: set = set()
             for _, _, op in recent_ops:
+                pair = (proposed.node_id, op.node_id)
+                if pair in seen_pairs:
+                    continue
                 old_name = op.properties.get("renamed_from")
-                if old_name and old_name in str(proposed.properties.get("calls", [])):
+                if old_name and old_name in proposed.properties.get("calls", []):
+                    seen_pairs.add(pair)
                     conflicts.append(Conflict(
                         conflict_type=ConflictType.RENAME,
                         severity=ConflictSeverity.WARNING,
@@ -228,21 +233,23 @@ class AISessionManager:
         self._max_age = max_age_seconds
         self._max_active = max_active
         self._next_id: int = 0
+        self._lock = threading.Lock()
 
     def start_session(self) -> AISession:
         """Start a new AI session capturing current state."""
-        self._cleanup_stale()
-        session_id = f"session_{self._next_id}"
-        self._next_id += 1
+        with self._lock:
+            self._cleanup_stale()
+            session_id = f"session_{self._next_id}"
+            self._next_id += 1
 
-        session = AISession(
-            session_id=session_id,
-            base_version=self._vg.version,
-            snapshot=self._vg.graph.snapshot(),
-            created_at=time.time(),
-        )
-        self._sessions[session_id] = session
-        return session
+            session = AISession(
+                session_id=session_id,
+                base_version=self._vg.version,
+                snapshot=self._vg.graph.snapshot(),
+                created_at=time.time(),
+            )
+            self._sessions[session_id] = session
+            return session
 
     def complete_session(
         self,
@@ -250,30 +257,33 @@ class AISessionManager:
         proposed_changes: Optional[List[GraphOperation]] = None,
     ) -> SessionResult:
         """Complete a session and check for conflicts."""
-        session = self._sessions.get(session_id)
-        if session is None:
-            return SessionResult(status="error", can_apply=False)
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if session is None:
+                return SessionResult(status="error", can_apply=False)
 
-        session.completed = True
-        drift = self._vg.version - session.base_version
+            session.completed = True
+            session.snapshot = None
+            drift = self._vg.version - session.base_version
 
-        if drift == 0:
-            return SessionResult(status="clean", drift=0)
+            if drift == 0:
+                return SessionResult(status="clean", drift=0)
 
-        if not proposed_changes:
+            if not proposed_changes:
+                return SessionResult(status="clean_with_drift", drift=drift)
+
+            conflicts = self._vg.detect_conflicts(session.base_version, proposed_changes)
+            if conflicts:
+                return SessionResult(
+                    status="conflicts", drift=drift,
+                    conflicts=conflicts, can_apply=False,
+                )
+
             return SessionResult(status="clean_with_drift", drift=drift)
 
-        conflicts = self._vg.detect_conflicts(session.base_version, proposed_changes)
-        if conflicts:
-            return SessionResult(
-                status="conflicts", drift=drift,
-                conflicts=conflicts, can_apply=False,
-            )
-
-        return SessionResult(status="clean_with_drift", drift=drift)
-
     def get_session(self, session_id: str) -> Optional[AISession]:
-        return self._sessions.get(session_id)
+        with self._lock:
+            return self._sessions.get(session_id)
 
     def _cleanup_stale(self) -> None:
         """Remove expired sessions and enforce max_active limit."""

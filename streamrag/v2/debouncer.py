@@ -90,10 +90,10 @@ class AdaptiveDebouncer:
         else:
             self._current_line += char
 
-        self.tier_triggers[tier] += 1
-
         if force_flush and tier == DebounceTier.BUFFER_ONLY:
             tier = DebounceTier.TOKEN
+
+        self.tier_triggers[tier] += 1
 
         return tier
 

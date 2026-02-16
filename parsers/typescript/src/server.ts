@@ -95,10 +95,12 @@ function main() {
                     socket.write(frameResponse(Buffer.from(responseBytes)));
 
                     if (request.action === 'shutdown') {
-                        socket.end();
-                        server.close();
-                        cleanup();
-                        process.exit(0);
+                        socket.end(() => {
+                            server.close();
+                            cleanup();
+                            process.exit(0);
+                        });
+                        return;
                     }
                 } catch (err) {
                     const errResponse = encode({ ok: false, error: String(err) });

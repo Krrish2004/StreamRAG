@@ -5,10 +5,12 @@ Falls back to a regex-based extractor when the daemon is unavailable.
 """
 
 import asyncio
+import concurrent.futures
 import logging
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import List
+from typing import List, Optional
 
 from streamrag.languages.base import LanguageExtractor
 from streamrag.models import ASTEntity
@@ -17,20 +19,40 @@ from streamrag.parsers.bridge import NativeParserBridge
 logger = logging.getLogger(__name__)
 
 # Shared executor for running async bridge calls from synchronous code.
-_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="native-parser")
+_executor: Optional[ThreadPoolExecutor] = None
+_executor_lock = threading.Lock()
+_executor_is_shutdown = True
+
+
+def _get_executor() -> ThreadPoolExecutor:
+    global _executor, _executor_is_shutdown
+    with _executor_lock:
+        if _executor is None or _executor_is_shutdown:
+            _executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="native-parser")
+            _executor_is_shutdown = False
+        return _executor
 
 
 def _run_async(coro, timeout: float = 10.0):
     """Run an async coroutine from synchronous code, safe even inside an event loop."""
     # Always run in a fresh event loop on a separate thread to avoid
     # conflicts with any running loop (e.g., inside an async daemon).
-    future = _executor.submit(asyncio.run, coro)
-    return future.result(timeout=timeout)
+    future = _get_executor().submit(asyncio.run, coro)
+    try:
+        return future.result(timeout=timeout)
+    except concurrent.futures.TimeoutError:
+        future.cancel()
+        raise
 
 
 def shutdown_executor() -> None:
     """Shut down the shared thread pool. Called during daemon teardown."""
-    _executor.shutdown(wait=False)
+    global _executor, _executor_is_shutdown
+    with _executor_lock:
+        if _executor is not None:
+            _executor.shutdown(wait=False)
+            _executor = None
+            _executor_is_shutdown = True
 
 
 class NativeExtractor(LanguageExtractor):

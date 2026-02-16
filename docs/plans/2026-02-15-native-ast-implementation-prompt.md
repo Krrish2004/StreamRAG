@@ -457,3 +457,22 @@ When dispatching reviewer subagents:
 - Check that tests actually test behavior (not just mock behavior)
 - Verify naming is clear and matches existing codebase conventions
 - Flag any code that looks fragile or hard to maintain
+
+
+
+
+
+
+
+
+
+
+
+Task 12: Java Parser - Maven Project + Server
+  ◻ Task 13: Java Entity Extraction                                                                                                                                                                                  
+  ◻ Task 14: Java Integration Test                                                   
+  ◻ Phase 4 Gateway Review                     
+  ◻ Task 15: Update Registry with Native Extractors                                                                                                                                                                  
+  ◻ Task 16: Update StreamRAGDaemon Integration 
+  ◻ Task 17: Full Regression + Deploy                                                                                                                                                                                
+  ◻ Phase 5 Gateway + Final Comprehensive Review  

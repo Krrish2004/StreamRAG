@@ -133,7 +133,7 @@ class ReactExtractor(TypeScriptExtractor):
                         entity.decorators.append("hook")
         return entities
 
-    _RETURNS_JSX = re.compile(r'return\s*\(?.*<[A-Z]', re.DOTALL)
+    _RETURNS_JSX = re.compile(r'return\s*\(?.*?<[A-Z]', re.DOTALL)
 
     def _classify_components(
         self, entities: List[ASTEntity], source: str

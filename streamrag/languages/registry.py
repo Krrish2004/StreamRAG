@@ -35,9 +35,9 @@ class ExtractorRegistry:
         1. Fast path: check extension cache
         2. Slow path: call can_handle on each registered extractor
         """
-        for ext, extractor in self._extension_cache.items():
-            if file_path.endswith(ext):
-                return extractor
+        _, ext = os.path.splitext(file_path)
+        if ext in self._extension_cache:
+            return self._extension_cache[ext]
 
         for extractor in self._extractors:
             if extractor.can_handle(file_path):
@@ -202,28 +202,20 @@ def create_default_registry() -> ExtractorRegistry:
     registry = ExtractorRegistry()
     registry.register(PythonExtractor())
 
-    try:
-        registry.register(_create_native_react_extractor())
-        registry.register(_create_native_typescript_extractor())
-        registry.register(_create_native_javascript_extractor())
-        registry.register(_create_native_rust_extractor())
-        registry.register(_create_native_cpp_extractor())
-        registry.register(_create_native_c_extractor())
-        registry.register(_create_native_java_extractor())
-    except ImportError:
-        logger.debug("Native parsers not available, using regex/tree-sitter fallbacks")
-        from streamrag.languages.typescript import TypeScriptExtractor
-        from streamrag.languages.javascript import JavaScriptExtractor
-        from streamrag.languages.cpp import CppExtractor
-        from streamrag.languages.c import CExtractor
-        from streamrag.languages.java import JavaExtractor
-
-        registry.register(_create_react_extractor())
-        registry.register(TypeScriptExtractor())
-        registry.register(JavaScriptExtractor())
-        registry.register(_create_rust_extractor())
-        registry.register(CppExtractor())
-        registry.register(CExtractor())
-        registry.register(JavaExtractor())
+    _NATIVE_FACTORIES = [
+        (_create_native_react_extractor, _create_react_extractor),
+        (_create_native_typescript_extractor, lambda: __import__('streamrag.languages.typescript', fromlist=['TypeScriptExtractor']).TypeScriptExtractor()),
+        (_create_native_javascript_extractor, lambda: __import__('streamrag.languages.javascript', fromlist=['JavaScriptExtractor']).JavaScriptExtractor()),
+        (_create_native_rust_extractor, _create_rust_extractor),
+        (_create_native_cpp_extractor, lambda: __import__('streamrag.languages.cpp', fromlist=['CppExtractor']).CppExtractor()),
+        (_create_native_c_extractor, lambda: __import__('streamrag.languages.c', fromlist=['CExtractor']).CExtractor()),
+        (_create_native_java_extractor, lambda: __import__('streamrag.languages.java', fromlist=['JavaExtractor']).JavaExtractor()),
+    ]
+    for native_fn, fallback_fn in _NATIVE_FACTORIES:
+        try:
+            registry.register(native_fn())
+        except ImportError:
+            logger.debug("Native %s unavailable, using fallback", getattr(native_fn, '__name__', 'unknown'))
+            registry.register(fallback_fn())
 
     return registry

@@ -236,6 +236,7 @@ class DeltaGraphBridge:
                 keys_to_remove = list(self._file_contents.keys())[:excess]
                 for k in keys_to_remove:
                     del self._file_contents[k]
+                    self._tracked_files.discard(k)
             return []
 
         # 2. COMPUTE DELTA
@@ -434,6 +435,7 @@ class DeltaGraphBridge:
             keys_to_remove = list(self._file_contents.keys())[:excess]
             for k in keys_to_remove:
                 del self._file_contents[k]
+                self._tracked_files.discard(k)
         self._update_dependency_index(file_path)
         self._update_module_file_index(file_path)
 
@@ -446,7 +448,8 @@ class DeltaGraphBridge:
                 new_ops = self._op_log[batch_start:]
                 if new_ops:
                     self._last_batch = OperationBatch(list(new_ops))
-                self._op_log_mark = len(self._op_log)
+                self._op_log = self._op_log[self._op_log_mark:]
+                self._op_log_mark = 0
         except ImportError:
             pass
 
@@ -1073,29 +1076,30 @@ class DeltaGraphBridge:
         and look for "ParentClass.method" in each ancestor.
         """
         class_name, method = qualified_name.rsplit(".", 1)
-        # Find the class node
-        for node in self.graph._nodes.values():
-            if node.type == "class" and node.name == class_name:
-                # BFS up inheritance chain (max 5 levels)
-                visited = {node.id}
-                queue = [node.id]
-                for _ in range(5):
-                    if not queue:
-                        break
-                    next_queue = []
-                    for nid in queue:
-                        for edge in self.graph.get_outgoing_edges(nid):
-                            if edge.edge_type == "inherits" and edge.target_id not in visited:
-                                visited.add(edge.target_id)
-                                parent = self.graph.get_node(edge.target_id)
-                                if parent:
-                                    next_queue.append(edge.target_id)
-                                    # Look for "ParentClass.method"
-                                    target_name = f"{parent.name}.{method}"
-                                    for fn in self.graph._nodes.values():
-                                        if fn.type == "function" and fn.name == target_name:
-                                            return fn
-                    queue = next_queue
+        # Collect all class nodes matching the name
+        class_nodes = [n for n in self.graph._nodes.values()
+                       if n.type == "class" and n.name == class_name]
+        for class_node in class_nodes:
+            # BFS up inheritance chain (max 5 levels)
+            visited = {class_node.id}
+            queue = [class_node.id]
+            for _ in range(5):
+                if not queue:
+                    break
+                next_queue = []
+                for nid in queue:
+                    for edge in self.graph.get_outgoing_edges(nid):
+                        if edge.edge_type == "inherits" and edge.target_id not in visited:
+                            visited.add(edge.target_id)
+                            parent = self.graph.get_node(edge.target_id)
+                            if parent:
+                                next_queue.append(edge.target_id)
+                                # Look for "ParentClass.method"
+                                target_name = f"{parent.name}.{method}"
+                                for fn in self.graph._nodes.values():
+                                    if fn.type == "function" and fn.name == target_name:
+                                        return fn
+                queue = next_queue
         return None
 
     def _edge_exists(self, source_id: str, target_id: str, edge_type: str) -> bool:

@@ -28,6 +28,7 @@ public class Server {
     private static Path socketPath;
     private static Path pidPath;
     private static volatile boolean running = true;
+    private static ServerSocketChannel serverChannel;
 
     public static void main(String[] args) throws Exception {
         socketPath = parseSocketArg(args);
@@ -39,6 +40,7 @@ public class Server {
         var address = UnixDomainSocketAddress.of(socketPath);
 
         try (var server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
+            serverChannel = server;
             server.bind(address);
             writePidFile();
 
@@ -133,6 +135,9 @@ public class Server {
 
                 if (shouldShutdown) {
                     running = false;
+                    if (serverChannel != null) {
+                        try { serverChannel.close(); } catch (Exception ignored) {}
+                    }
                     break;
                 }
             }
@@ -189,7 +194,12 @@ public class Server {
 
     private static String getStr(MapValue map, String key) {
         for (var entry : map.entrySet()) {
-            if (key.equals(entry.getKey().asStringValue().asString())) {
+            Value kv = entry.getKey();
+            String k;
+            if (kv.isStringValue()) k = kv.asStringValue().asString();
+            else if (kv.isBinaryValue()) k = new String(kv.asBinaryValue().asByteArray());
+            else continue;
+            if (key.equals(k)) {
                 Value v = entry.getValue();
                 if (v.isStringValue()) return v.asStringValue().asString();
                 if (v.isBinaryValue()) return new String(v.asBinaryValue().asByteArray());
@@ -259,25 +269,31 @@ public class Server {
         packer.packMapHeader(entity.size());
         for (var entry : entity.entrySet()) {
             packer.packString(entry.getKey());
-            Object val = entry.getValue();
-            if (val instanceof String s) {
-                packer.packString(s);
-            } else if (val instanceof Integer i) {
-                packer.packInt(i);
-            } else if (val instanceof List<?> list) {
-                packer.packArrayHeader(list.size());
-                for (Object item : list) {
-                    if (item instanceof String s) {
-                        packer.packString(s);
-                    } else if (item instanceof List<?> inner) {
-                        // Import tuples: [module, name]
-                        packer.packArrayHeader(inner.size());
-                        for (Object sub : inner) {
-                            packer.packString(sub.toString());
-                        }
-                    }
-                }
+            packValue(packer, entry.getValue());
+        }
+    }
+
+    private static void packValue(MessagePacker packer, Object val) throws IOException {
+        if (val == null) {
+            packer.packNil();
+        } else if (val instanceof String s) {
+            packer.packString(s);
+        } else if (val instanceof Integer i) {
+            packer.packInt(i);
+        } else if (val instanceof Long l) {
+            packer.packLong(l);
+        } else if (val instanceof Double d) {
+            packer.packDouble(d);
+        } else if (val instanceof Boolean b) {
+            packer.packBoolean(b);
+        } else if (val instanceof List<?> list) {
+            packer.packArrayHeader(list.size());
+            for (Object item : list) {
+                packValue(packer, item);
             }
+        } else {
+            System.err.println("Warning: unknown type in packValue: " + val.getClass().getName());
+            packer.packNil();
         }
     }
 }

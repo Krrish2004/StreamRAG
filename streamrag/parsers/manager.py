@@ -4,9 +4,12 @@ Manages starting, stopping, health-checking, and cleanup of parser daemon
 subprocesses that communicate over Unix domain sockets.
 """
 
+import asyncio
 import logging
 import os
+import signal
 import subprocess
+import threading
 import time
 from typing import Dict, Optional
 
@@ -37,6 +40,7 @@ class ParserDaemonManager:
         self._project_root = project_root
         self._processes: Dict[str, subprocess.Popen] = {}
         self._socket_dir = socket_dir or self._default_socket_dir()
+        self._lock = threading.Lock()
         os.makedirs(self._socket_dir, exist_ok=True)
 
     @staticmethod
@@ -95,6 +99,9 @@ class ParserDaemonManager:
             for _ in range(100):
                 if os.path.exists(sock):
                     return True
+                if proc.poll() is not None:
+                    logger.warning("Daemon %s exited early with code %d", language, proc.returncode)
+                    break
                 time.sleep(0.1)
 
             # Timeout — kill process and clean up
@@ -129,8 +136,8 @@ class ParserDaemonManager:
             try:
                 bridge = NativeParserBridge(sock, timeout=2.0)
                 _run_async(bridge.shutdown())
-            except Exception:
-                logger.debug("Graceful shutdown failed for %s", language)
+            except (OSError, ConnectionError, asyncio.TimeoutError, RuntimeError) as exc:
+                logger.debug("Graceful shutdown failed for %s: %s", language, exc)
 
         # Kill process if we have a reference
         proc = self._processes.pop(language, None)
@@ -140,6 +147,16 @@ class ParserDaemonManager:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        elif proc is None:
+            # No in-memory process reference; try PID file to kill orphaned daemon
+            pid_file = self.pid_path(language)
+            if os.path.exists(pid_file):
+                try:
+                    with open(pid_file) as f:
+                        old_pid = int(f.read().strip())
+                    os.kill(old_pid, signal.SIGTERM)
+                except (ValueError, ProcessLookupError, PermissionError):
+                    pass
 
         # Clean up files
         for path in (self.socket_path(language), self.pid_path(language)):
@@ -156,22 +173,33 @@ class ParserDaemonManager:
         """
         from streamrag.parsers.wrapper import _run_async
 
-        sock = self.socket_path(language)
-        if os.path.exists(sock):
-            try:
-                bridge = NativeParserBridge(sock, timeout=2.0)
-                if _run_async(bridge.ping()):
-                    return True
-            except Exception:
-                pass
-            # Ping failed — clean up before restarting
-            self.stop(language)
-        return self.start(language)
+        with self._lock:
+            sock = self.socket_path(language)
+            if os.path.exists(sock):
+                try:
+                    bridge = NativeParserBridge(sock, timeout=2.0)
+                    if _run_async(bridge.ping()):
+                        return True
+                except Exception:
+                    pass
+                # Ping failed — clean up before restarting
+                self.stop(language)
+            return self.start(language)
 
     def stop_all(self) -> None:
         """Stop all running daemons and shut down the wrapper executor."""
-        for lang in list(self._processes.keys()):
+        # Snapshot tracked languages before stop() mutates _processes
+        stopped = set(self._processes.keys())
+        for lang in list(stopped):
             self.stop(lang)
+
+        # Also stop daemons we discovered but didn't start (orphaned)
+        for lang in self.DAEMON_COMMANDS:
+            if lang not in stopped:
+                try:
+                    self.stop(lang)
+                except Exception:
+                    pass
 
         # Also shut down the wrapper executor
         from streamrag.parsers.wrapper import shutdown_executor

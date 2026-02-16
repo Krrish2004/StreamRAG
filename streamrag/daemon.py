@@ -97,7 +97,9 @@ class StreamRAGDaemon:
         if not is_state_stale(self.project_path):
             bridge = load_project_state(self.project_path)
         if bridge is None:
-            bridge = DeltaGraphBridge()
+            bridge = DeltaGraphBridge(extractor_registry=self.registry)
+        if bridge._registry is None:
+            bridge._registry = self.registry
 
         # Enable versioned graph
         if bridge._versioned is None:
@@ -115,6 +117,8 @@ class StreamRAGDaemon:
                 bridge._hierarchical = HierarchicalGraph(graph=bridge.graph)
             if bridge._propagator is None:
                 bridge._propagator = BoundedPropagator(graph=bridge.graph)
+            else:
+                bridge._propagator.graph = bridge.graph
         except ImportError:
             pass
 
@@ -282,14 +286,8 @@ class StreamRAGDaemon:
 
     def handle_shutdown(self, _req: dict) -> dict:
         self._save_if_dirty()
-        # Schedule server stop
         if self._server:
             self._server.close()
-        try:
-            loop = asyncio.get_running_loop()
-            loop.call_soon(loop.stop)
-        except RuntimeError:
-            pass  # No running loop (unit test context)
         return {"ok": True}
 
     def handle_process_change(self, req: dict) -> dict:
@@ -752,12 +750,13 @@ class StreamRAGDaemon:
                 buf = self._debounce_buffers.pop(fp, None)
                 if buf:
                     try:
+                        bridge = self._ensure_bridge()
+                        old_content = bridge._file_contents.get(fp, buf["old_content"])
                         change = CodeChange(
                             file_path=fp,
-                            old_content=buf["old_content"],
+                            old_content=old_content,
                             new_content=buf["new_content"],
                         )
-                        bridge = self._ensure_bridge()
                         bridge.process_change(change)
                         self._dirty = True
                     except Exception as e:
@@ -891,7 +890,6 @@ class StreamRAGDaemon:
                     pass
 
         self._save_if_dirty()
-        self._parser_manager.stop_all()
 
         for path in (sock_path, pid_path):
             try:

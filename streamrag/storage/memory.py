@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import tempfile
 import time
 from typing import Optional
 
@@ -92,7 +93,7 @@ def deserialize_graph(data: dict) -> DeltaGraphBridge:
     # Backward compat: old format stored full file contents, new format stores only keys
     if "file_contents_keys" in data:
         bridge._file_contents = {}
-        bridge._tracked_files = set(data.get("file_contents_keys", []))
+        bridge._tracked_files = set()
     elif "file_contents" in data:
         bridge._file_contents = data["file_contents"]
         bridge._tracked_files = set(bridge._file_contents.keys())
@@ -136,8 +137,14 @@ def save_state(bridge: DeltaGraphBridge, session_id: str) -> str:
     state_file = os.path.join(state_dir, f"streamrag_graph_{session_id}.json")
 
     data = serialize_graph(bridge)
-    with open(state_file, "w") as f:
-        json.dump(data, f)
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(state_file), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp_path, state_file)
+    except:
+        os.unlink(tmp_path)
+        raise
 
     return state_file
 
@@ -187,8 +194,14 @@ def save_project_state(bridge: DeltaGraphBridge, project_path: str) -> str:
     data["project_path"] = os.path.abspath(project_path)
     data["saved_at"] = time.time()
 
-    with open(state_file, "w") as f:
-        json.dump(data, f)
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(state_file), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp_path, state_file)
+    except:
+        os.unlink(tmp_path)
+        raise
 
     return state_file
 

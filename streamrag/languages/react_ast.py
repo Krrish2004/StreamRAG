@@ -7,6 +7,7 @@ is not installed (see registry.py).
 
 import hashlib
 import re
+import threading
 from typing import FrozenSet, List, Optional, Tuple
 
 from streamrag.languages.base import LanguageExtractor
@@ -78,6 +79,7 @@ class ReactASTExtractor(LanguageExtractor):
 
     def __init__(self) -> None:
         self._parser = _create_tsx_parser()
+        self._parser_lock = threading.Lock()
 
     # ── Public API ──────────────────────────────────────────────────────
 
@@ -86,7 +88,8 @@ class ReactASTExtractor(LanguageExtractor):
             return []
 
         source_bytes = source.encode("utf-8")
-        tree = self._parser.parse(source_bytes)
+        with self._parser_lock:
+            tree = self._parser.parse(source_bytes)
         root = tree.root_node
 
         entities: List[ASTEntity] = []
@@ -840,7 +843,7 @@ class ReactASTExtractor(LanguageExtractor):
                         entity.decorators.append("hook")
         return entities
 
-    _RETURNS_JSX = re.compile(r'return\s*\(?.*<[A-Z]', re.DOTALL)
+    _RETURNS_JSX = re.compile(r'return\s*\(?.*?<[A-Z]', re.DOTALL)
 
     def _classify_components(
         self, entities: List[ASTEntity], source: str,

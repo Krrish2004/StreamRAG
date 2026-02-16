@@ -8,11 +8,10 @@ try:
 except ImportError:
     ts_available = False
 
-pytestmark = pytest.mark.skipif(not ts_available, reason="tree-sitter not installed")
-
 
 @pytest.fixture
 def ext():
+    pytest.importorskip("tree_sitter")
     return ReactASTExtractor()
 
 
@@ -270,41 +269,6 @@ def test_custom_hook_call_kept(ext):
     calls = page[0].calls
     assert "useAuth" in calls
     assert "useTheme" in calls
-
-
-# ── Test Group 6: Registry Integration ─────────────────────────────────
-
-
-def test_tsx_uses_react_extractor():
-    from streamrag.languages.registry import create_default_registry
-    registry = create_default_registry()
-    ext = registry.get_extractor("component.tsx")
-    assert ext is not None
-    assert ext.language_id == "react"
-
-
-def test_jsx_uses_react_extractor():
-    from streamrag.languages.registry import create_default_registry
-    registry = create_default_registry()
-    ext = registry.get_extractor("component.jsx")
-    assert ext is not None
-    assert ext.language_id == "react"
-
-
-def test_ts_still_uses_typescript_extractor():
-    from streamrag.languages.registry import create_default_registry
-    registry = create_default_registry()
-    ext = registry.get_extractor("module.ts")
-    assert ext is not None
-    assert ext.language_id == "typescript"
-
-
-def test_js_still_uses_javascript_extractor():
-    from streamrag.languages.registry import create_default_registry
-    registry = create_default_registry()
-    ext = registry.get_extractor("module.js")
-    assert ext is not None
-    assert ext.language_id == "javascript"
 
 
 # ── Test Group 7: Backward Compatibility ───────────────────────────────

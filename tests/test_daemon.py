@@ -10,15 +10,32 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-# Add plugin root to path
-PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-parent_dir = os.path.dirname(PLUGIN_ROOT)
-if parent_dir not in sys.path:
-    sys.path.insert(0, parent_dir)
-if PLUGIN_ROOT not in sys.path:
-    sys.path.insert(0, PLUGIN_ROOT)
+import pytest
 
-os.environ.setdefault("CLAUDE_PLUGIN_ROOT", PLUGIN_ROOT)
+PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _daemon_test_env():
+    """Add plugin root to sys.path and set CLAUDE_PLUGIN_ROOT for daemon tests."""
+    parent_dir = os.path.dirname(PLUGIN_ROOT)
+    original_path = sys.path[:]
+    original_environ = os.environ.get("CLAUDE_PLUGIN_ROOT")
+
+    if parent_dir not in sys.path:
+        sys.path.insert(0, parent_dir)
+    if PLUGIN_ROOT not in sys.path:
+        sys.path.insert(0, PLUGIN_ROOT)
+    os.environ.setdefault("CLAUDE_PLUGIN_ROOT", PLUGIN_ROOT)
+
+    yield
+
+    sys.path[:] = original_path
+    if original_environ is None:
+        os.environ.pop("CLAUDE_PLUGIN_ROOT", None)
+    else:
+        os.environ["CLAUDE_PLUGIN_ROOT"] = original_environ
+
 
 from streamrag.bridge import DeltaGraphBridge
 from streamrag.models import CodeChange
@@ -339,8 +356,10 @@ class TestDaemonClient(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             pid_path = os.path.join(d, "test.pid")
             sock_path = os.path.join(d, "test.sock")
-            open(pid_path, "w").close()
-            open(sock_path, "w").close()
+            with open(pid_path, "w"):
+                pass
+            with open(sock_path, "w"):
+                pass
             self.assertTrue(os.path.exists(pid_path))
             # Patch the functions where they're looked up (in daemon_client module)
             with patch("streamrag.daemon_client.get_pid_path", return_value=pid_path), \

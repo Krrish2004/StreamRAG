@@ -19,7 +19,7 @@ _JAR_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)),
     "parsers", "java", "target", "parser.jar",
 )
-_JAVA_HOME = "/opt/homebrew/Cellar/openjdk/25.0.2/libexec/openjdk.jdk/Contents/Home"
+_JAVA_HOME = os.environ.get("JAVA_HOME", "/opt/homebrew/Cellar/openjdk/25.0.2/libexec/openjdk.jdk/Contents/Home")
 _JAVA_BIN = os.path.join(_JAVA_HOME, "bin", "java")
 _SKIP = not os.path.exists(_JAR_PATH) or not os.path.exists(_JAVA_BIN)
 

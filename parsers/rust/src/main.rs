@@ -206,7 +206,7 @@ fn handle_parse(file_path: &str, map: &[(Value, Value)]) -> Value {
             };
             rust_parser::parse_rust(&source, file_path)
         }
-        "c" | "h" => {
+        "c" => {
             let source = match get_string_or_bin(map, "source") {
                 Some(s) => s,
                 None => {
@@ -221,7 +221,7 @@ fn handle_parse(file_path: &str, map: &[(Value, Value)]) -> Value {
             };
             c_parser::parse_c(&source, file_path)
         }
-        "cpp" | "cc" | "cxx" | "hpp" | "hh" => {
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" | "h" => {
             let source = match get_string_or_bin(map, "source") {
                 Some(s) => s,
                 None => {

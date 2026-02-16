@@ -1,14 +1,22 @@
 """Tests for ParserDaemonManager lifecycle management."""
 
+import asyncio
 import os
 import signal
 import subprocess
 import tempfile
-from unittest.mock import MagicMock, patch, PropertyMock
+from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
 
 import pytest
 
 from streamrag.parsers.manager import ParserDaemonManager
+
+
+def _fake_run_async_ok(coro, timeout=10.0):
+    """Stub for _run_async that properly closes coroutines to avoid warnings."""
+    if hasattr(coro, "close"):
+        coro.close()
+    return True
 
 
 @pytest.fixture
@@ -64,22 +72,6 @@ def test_daemon_commands():
 
 
 # ── socket directory creation ───────────────────────────────────────────────
-
-
-def test_socket_dir_created(tmp_path):
-    """__init__ creates the socket directory if it doesn't exist."""
-    sock_dir = str(tmp_path / "new_dir" / "parsers")
-    with patch("os.makedirs") as mock_makedirs:
-        # We need to allow the real os.makedirs to run, so let's test differently
-        pass
-
-    # Test without mock — just verify the directory is created
-    project = str(tmp_path / "project")
-    mgr = ParserDaemonManager(project)
-    # The real socket dir is ~/.claude/streamrag/parsers - we just verify
-    # the constructor called makedirs by checking the dir attribute exists
-    assert hasattr(mgr, "_socket_dir")
-    assert mgr._socket_dir.endswith("parsers")
 
 
 def test_socket_dir_created_with_custom_dir(tmp_path):
@@ -203,8 +195,10 @@ def test_stop_terminates_process(manager, tmp_socket_dir):
 
     with patch("streamrag.parsers.manager.NativeParserBridge") as MockBridge:
         mock_bridge = MagicMock()
+        mock_bridge.shutdown = AsyncMock(return_value=True)
         MockBridge.return_value = mock_bridge
-        manager.stop("typescript")
+        with patch("streamrag.parsers.wrapper._run_async", side_effect=_fake_run_async_ok):
+            manager.stop("typescript")
 
     mock_proc.terminate.assert_called_once()
     assert "typescript" not in manager._processes
@@ -219,8 +213,10 @@ def test_stop_kills_on_timeout(manager, tmp_socket_dir):
     mock_proc.wait.side_effect = subprocess.TimeoutExpired(cmd="test", timeout=5)
     manager._processes["typescript"] = mock_proc
 
-    with patch("streamrag.parsers.manager.NativeParserBridge") as MockBridge:
+    with patch("streamrag.parsers.manager.NativeParserBridge") as MockBridge, \
+         patch("streamrag.parsers.wrapper._run_async", side_effect=_fake_run_async_ok):
         mock_bridge = MagicMock()
+        mock_bridge.shutdown = AsyncMock()
         MockBridge.return_value = mock_bridge
         manager.stop("typescript")
 
@@ -299,10 +295,11 @@ def test_ensure_running_pings_existing(manager, tmp_socket_dir):
 
     with patch("streamrag.parsers.manager.NativeParserBridge") as MockBridge:
         MockBridge.return_value = MagicMock()
-        with patch("asyncio.run", return_value=True):
+        with patch("streamrag.parsers.wrapper._run_async", side_effect=_fake_run_async_ok) as mock_run:
             result = manager.ensure_running("typescript")
 
     assert result is True
+    mock_run.assert_called_once()
 
 
 def test_ensure_running_restarts_on_failed_ping(manager, tmp_socket_dir):
@@ -311,13 +308,19 @@ def test_ensure_running_restarts_on_failed_ping(manager, tmp_socket_dir):
     with open(sock, "w") as f:
         f.write("")
 
-    with patch("streamrag.parsers.manager.NativeParserBridge") as MockBridge:
+    def _fake_run_async_fail(coro, timeout=10.0):
+        if hasattr(coro, "close"):
+            coro.close()
+        raise OSError("dead")
+
+    with patch("streamrag.parsers.wrapper._run_async", side_effect=_fake_run_async_fail), \
+         patch("streamrag.parsers.manager.NativeParserBridge") as MockBridge:
         mock_bridge = MagicMock()
-        mock_bridge.ping = MagicMock(side_effect=Exception("dead"))
+        mock_bridge.ping = AsyncMock(side_effect=OSError("dead"))
+        mock_bridge.shutdown = AsyncMock()
         MockBridge.return_value = mock_bridge
-        with patch("asyncio.run", side_effect=Exception("dead")):
-            with patch.object(manager, "start", return_value=True) as mock_start:
-                result = manager.ensure_running("typescript")
+        with patch.object(manager, "start", return_value=True) as mock_start:
+            result = manager.ensure_running("typescript")
 
     assert result is True
     mock_start.assert_called_once_with("typescript")

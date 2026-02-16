@@ -34,4 +34,6 @@ def unframe_message(data: bytes) -> bytes:
     length = struct.unpack(">I", data[:4])[0]
     if len(data) < 4 + length:
         raise ValueError(f"Frame truncated: expected {length} bytes, got {len(data) - 4}")
+    if len(data) > 4 + length:
+        raise ValueError(f"Frame has {len(data) - 4 - length} trailing bytes")
     return data[4:4 + length]

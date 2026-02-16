@@ -6,6 +6,7 @@ is not installed (see registry.py).
 """
 
 import hashlib
+import threading
 from typing import FrozenSet, List, Optional, Tuple
 
 from streamrag.languages.base import LanguageExtractor
@@ -97,6 +98,7 @@ class RustASTExtractor(LanguageExtractor):
 
     def __init__(self) -> None:
         self._parser = _create_rust_parser()
+        self._parser_lock = threading.Lock()
 
     # ── Public API ──────────────────────────────────────────────────────
 
@@ -105,7 +107,8 @@ class RustASTExtractor(LanguageExtractor):
             return []
 
         source_bytes = source.encode("utf-8")
-        tree = self._parser.parse(source_bytes)
+        with self._parser_lock:
+            tree = self._parser.parse(source_bytes)
         root = tree.root_node
 
         entities: List[ASTEntity] = []

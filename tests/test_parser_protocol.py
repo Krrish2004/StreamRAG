@@ -5,34 +5,24 @@ from streamrag.parsers.protocol import encode_request, decode_response, frame_me
 
 
 def test_encode_parse_request():
+    import msgpack
     data = encode_request("parse", source=b"function foo() {}", file_path="test.ts")
     assert isinstance(data, bytes)
+    decoded = msgpack.unpackb(data, raw=False)
+    assert decoded["action"] == "parse"
+    assert decoded["source"] == b"function foo() {}"
+    assert decoded["file_path"] == "test.ts"
 
 
-def test_decode_response():
-    import msgpack
-    response = {
-        "ok": True,
-        "entities": [{
-            "entity_type": "function",
-            "name": "foo",
-            "line_start": 1,
-            "line_end": 1,
-            "signature_hash": "abc123def456",
-            "structure_hash": "654fedcba321",
-            "calls": [],
-            "inherits": [],
-            "type_refs": [],
-            "decorators": [],
-            "imports": [],
-            "params": [],
-        }]
-    }
-    raw = msgpack.packb(response, use_bin_type=True)
-    result = decode_response(raw)
-    assert result["ok"] is True
-    assert len(result["entities"]) == 1
-    assert result["entities"][0]["name"] == "foo"
+def test_decode_response_round_trip():
+    """Test encode_request -> frame -> unframe -> decode_response round-trip."""
+    raw = encode_request("parse", source=b"class Foo {}", file_path="test.ts")
+    framed = frame_message(raw)
+    unframed = unframe_message(framed)
+    decoded = decode_response(unframed)
+    assert decoded["action"] == "parse"
+    assert decoded["source"] == b"class Foo {}"
+    assert decoded["file_path"] == "test.ts"
 
 
 def test_frame_round_trip():
@@ -44,8 +34,11 @@ def test_frame_round_trip():
 
 
 def test_encode_ping():
+    import msgpack
     data = encode_request("ping")
     assert isinstance(data, bytes)
+    decoded = msgpack.unpackb(data, raw=False)
+    assert decoded["action"] == "ping"
 
 
 def test_unframe_too_short():

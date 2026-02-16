@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * Extracts code entities from Java source using JavaParser.
@@ -538,7 +539,7 @@ public class Parser {
 
     private static String structureHash(String text, String name) {
         // Replace the entity name with "___" to make it structure-only
-        String normalized = text.replace(name, "___");
+        String normalized = text.replaceFirst(Pattern.quote(name), "___");
         return sha256Prefix(normalized);
     }
 

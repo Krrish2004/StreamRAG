@@ -294,8 +294,11 @@ void print_point(struct Point p) {
     assert "print_point" in func_names, f"Expected 'print_point', got {func_names}"
     assert "Point" in class_names, f"Expected 'Point' struct, got {class_names}"
 
-    # #include "myheader.h" should produce an import node
-    assert len(import_names) > 0, "Expected at least one import from #include"
+    # System include should produce an import node
+    assert "stdio.h" in import_names, "Expected 'stdio.h' import from #include <stdio.h>"
+
+    # Local include should also produce an import node
+    assert "myheader.h" in import_names, "Expected 'myheader.h' import from #include \"myheader.h\""
 
 
 # ── 8. Java class with method ─────────────────────────────────────────────
