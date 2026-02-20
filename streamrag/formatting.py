@@ -89,7 +89,14 @@ def format_stats(data):
 
 
 def _format_stats_rich(data):
-    """Format stats as Rich Table."""
+    """Format stats as Rich Table.
+
+    Args:
+        data: Dictionary with resolution and graph statistics
+
+    Returns:
+        Rich Table with formatted statistics
+    """
     from rich.table import Table
 
     table = Table(title="StreamRAG Graph Statistics",

@@ -8,12 +8,27 @@ from streamrag.models import ASTEntity, BUILTINS, COMMON_ATTR_METHODS, KNOWN_EXT
 
 
 def _sha256_short(text: str, length: int = 12) -> str:
-    """Compute SHA256 and return first `length` hex chars."""
+    """Compute SHA256 and return first `length` hex chars.
+
+    Args:
+        text: String to hash
+        length: Number of hex characters to return (default: 12)
+
+    Returns:
+        Truncated SHA256 hash as hex string
+    """
     return hashlib.sha256(text.encode()).hexdigest()[:length]
 
 
 def _walk_excluding_nested(node):
-    """Walk AST nodes but skip bodies of nested functions/classes."""
+    """Walk AST nodes but skip bodies of nested functions/classes.
+
+    Args:
+        node: AST node to walk
+
+    Yields:
+        AST nodes in breadth-first order, excluding nested function/class bodies
+    """
     from collections import deque
     queue = deque([node])
     while queue:
@@ -33,6 +48,7 @@ class ASTExtractor(ast.NodeVisitor):
     """
 
     def __init__(self) -> None:
+        """Initialize extractor with empty state."""
         self._current_scope: List[str] = []
         self._entities: List[ASTEntity] = []
         self._stdlib_names: set = set()
@@ -145,7 +161,11 @@ class ASTExtractor(ast.NodeVisitor):
         self._visit_function(node)
 
     def _visit_function(self, node) -> None:
-        """Handle both sync and async function definitions."""
+        """Handle both sync and async function definitions.
+
+        Args:
+            node: FunctionDef or AsyncFunctionDef AST node
+        """
         name = self._scoped_name(node.name)
         type_ctx = self._extract_type_context(node)
         old_ctx = self._type_context
@@ -546,5 +566,13 @@ class ASTExtractor(ast.NodeVisitor):
 
 
 def extract(source: str, file_path: str = "") -> List[ASTEntity]:
-    """Module-level convenience function for extraction."""
+    """Module-level convenience function for extraction.
+
+    Args:
+        source: Python source code to parse
+        file_path: Optional file path for context
+
+    Returns:
+        List of extracted AST entities
+    """
     return ASTExtractor().extract(source, file_path)

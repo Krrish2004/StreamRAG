@@ -29,6 +29,7 @@ class LiquidGraph:
     """
 
     def __init__(self) -> None:
+        """Initialize an empty graph with all indexes."""
         self._nodes: Dict[str, GraphNode] = {}
         self._nodes_by_file: Dict[str, Set[str]] = defaultdict(set)
         self._nodes_by_type: Dict[str, Set[str]] = defaultdict(set)
@@ -667,11 +668,14 @@ class LiquidGraph:
 
     @property
     def node_count(self) -> int:
+        """Return the total number of nodes in the graph."""
         return len(self._nodes)
 
     @property
     def edge_count(self) -> int:
+        """Return the total number of edges in the graph."""
         return sum(len(edges) for edges in self._outgoing_edges.values())
 
     def __repr__(self) -> str:
+        """Return string representation showing node and edge counts."""
         return f"LiquidGraph(nodes={self.node_count}, edges={self.edge_count})"
