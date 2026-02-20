@@ -365,8 +365,8 @@ class TestPreExploreRedirect(unittest.TestCase):
         self.assertNotIn("decision", result)
         msg = result.get("systemMessage", "")
         self.assertIn("[StreamRAG]", msg)
-        # Auto-executed: actual callers output
-        self.assertIn("Callers of foo", msg)
+        # Auto-executed: actual callers output - now shows tree format
+        self.assertIn("foo", msg)
         self.assertIn("bar", msg)
 
     def test_explore_with_text_prompt_allowed(self):
@@ -418,8 +418,8 @@ class TestPreExploreRedirect(unittest.TestCase):
         self.assertIn("systemMessage", result)
         msg = result["systemMessage"]
         self.assertIn("[StreamRAG]", msg)
-        # Auto-executed: actual callers output
-        self.assertIn("Callers of foo", msg)
+        # Auto-executed: actual callers output - now shows tree format
+        self.assertIn("foo", msg)
         self.assertIn("bar", msg)
 
     def test_grep_import_pattern_returns_rdeps(self):
@@ -498,8 +498,9 @@ class TestPreExploreRedirect(unittest.TestCase):
         self.assertNotIn("decision", result)
         msg = result.get("systemMessage", "")
         self.assertIn("[StreamRAG]", msg)
-        # Auto-executed callers query for 'foo'
-        self.assertIn("Callers of foo", msg)
+        # Auto-executed callers query for 'foo' - now shows tree format
+        self.assertIn("foo", msg)
+        self.assertIn("bar", msg)  # Should show callers in the tree
 
     def test_explore_deps_prompt_augments(self):
         """'what depends on a.py' augments with actual rdeps results."""

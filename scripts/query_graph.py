@@ -102,6 +102,8 @@ def _format_edge(bridge, edge, direction="out", show_confidence=False):
 
 def cmd_callers(bridge, args):
     """Show all incoming edges (who calls/imports/inherits this?)."""
+    from streamrag.formatting import format_callers, get_console
+
     if not args:
         print("Usage: query_graph.py callers <name>")
         return
@@ -115,19 +117,43 @@ def cmd_callers(bridge, args):
     if not nodes:
         print(f"No entity found matching '{name}'")
         return
+
+    console = get_console()
+
     for node in nodes:
-        print(f"\nCallers of {node.name} ({node.file_path}:{node.line_start}):")
         incoming = bridge.graph.get_incoming_edges(node.id)
         if high_only:
             incoming = [e for e in incoming if e.properties.get("confidence") == "high"]
-        if not incoming:
-            print("  (none)")
+
+        callers_list = []
         for edge in incoming:
-            print(_format_edge(bridge, edge, "in", show_confidence=True))
+            source = bridge.graph.get_node(edge.source_id)
+            callers_list.append({
+                "direction": "in",
+                "edge_type": edge.edge_type,
+                "name": source.name if source else edge.source_id,
+                "file": source.file_path if source else "",
+                "line_start": source.line_start if source else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            })
+
+        callers_data = {
+            "entity": {
+                "name": node.name,
+                "type": node.type,
+                "file": node.file_path,
+                "line_start": node.line_start,
+            },
+            "callers": callers_list,
+        }
+
+        console.print(format_callers(callers_data))
 
 
 def cmd_callees(bridge, args):
     """Show all outgoing edges (what does this call?)."""
+    from streamrag.formatting import format_callees, get_console
+
     if not args:
         print("Usage: query_graph.py callees <name>")
         return
@@ -141,15 +167,37 @@ def cmd_callees(bridge, args):
     if not nodes:
         print(f"No entity found matching '{name}'")
         return
+
+    console = get_console()
+
     for node in nodes:
-        print(f"\nCallees of {node.name} ({node.file_path}:{node.line_start}):")
         outgoing = bridge.graph.get_outgoing_edges(node.id)
         if high_only:
             outgoing = [e for e in outgoing if e.properties.get("confidence") == "high"]
-        if not outgoing:
-            print("  (none)")
+
+        callees_list = []
         for edge in outgoing:
-            print(_format_edge(bridge, edge, "out", show_confidence=True))
+            target = bridge.graph.get_node(edge.target_id)
+            callees_list.append({
+                "direction": "out",
+                "edge_type": edge.edge_type,
+                "name": target.name if target else edge.target_id,
+                "file": target.file_path if target else "",
+                "line_start": target.line_start if target else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            })
+
+        callees_data = {
+            "entity": {
+                "name": node.name,
+                "type": node.type,
+                "file": node.file_path,
+                "line_start": node.line_start,
+            },
+            "callees": callees_list,
+        }
+
+        console.print(format_callees(callees_data))
 
 
 def cmd_deps(bridge, args):

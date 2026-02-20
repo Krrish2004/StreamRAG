@@ -74,14 +74,14 @@ def test_cmd_callers(capsys):
     bridge = _make_bridge()
     cmd_callers(bridge, ["get_user"])
     captured = capsys.readouterr()
-    assert "Callers of" in captured.out
+    assert "get_user" in captured.out  # Now shows tree format
 
 
 def test_cmd_callees(capsys):
     bridge = _make_bridge()
     cmd_callees(bridge, ["delete_user"])
     captured = capsys.readouterr()
-    assert "Callees of" in captured.out
+    assert "delete_user" in captured.out  # Now shows tree format
 
 
 def test_cmd_deps(capsys):
