@@ -131,6 +131,18 @@ class LiquidGraph:
             return self._nodes.get(first_id)
         return None
 
+    def get_nodes_by_name(self, name: str) -> List[GraphNode]:
+        """Get all nodes with the given name.
+
+        Args:
+            name: Node name to search for
+
+        Returns:
+            List of nodes matching the name
+        """
+        node_ids = self._nodes_by_name.get(name, set())
+        return [self._nodes[nid] for nid in node_ids if nid in self._nodes]
+
     def get_nodes_by_file(self, file_path: str) -> List[GraphNode]:
         """Get all nodes in a file."""
         node_ids = self._nodes_by_file.get(file_path, set())
