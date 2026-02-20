@@ -1,0 +1,33 @@
+"""StreamRAG MCP tool registration.
+
+This package contains all MCP tool definitions for the StreamRAG server.
+Tools are registered via ``register_all_tools()`` which is called by
+``create_mcp_app()`` in ``streamrag.mcp_server``.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from mcp.server.fastmcp import FastMCP
+    from streamrag.mcp_server import StreamRAGMCPServer
+
+logger = logging.getLogger("streamrag.mcp_tools")
+
+
+def register_all_tools(mcp: "FastMCP", server: "StreamRAGMCPServer") -> None:
+    """Register all StreamRAG MCP tools on the given FastMCP app.
+
+    This is the single entry point called by ``create_mcp_app()``.
+    Individual tool modules will be imported and registered here as
+    they are implemented.
+
+    Args:
+        mcp: The FastMCP application instance.
+        server: The StreamRAGMCPServer providing graph access.
+    """
+    # Tools will be registered here as they are implemented in subsequent tasks.
+    # Each tool module will provide a register(mcp, server) function.
+    logger.debug("register_all_tools called (no tools registered yet)")
