@@ -96,22 +96,50 @@ class RustASTExtractor(LanguageExtractor):
 
     @property
     def language_id(self) -> str:
+        """Return language identifier.
+
+        Returns:
+            "rust"
+        """
         return "rust"
 
     @property
     def supported_extensions(self) -> List[str]:
+        """Return supported file extensions.
+
+        Returns:
+            List containing .rs
+        """
         return [".rs"]
 
     def can_handle(self, file_path: str) -> bool:
+        """Check if file has .rs extension.
+
+        Args:
+            file_path: Path to file
+
+        Returns:
+            True if file has .rs extension
+        """
         return file_path.endswith(".rs")
 
     def __init__(self) -> None:
+        """Initialize Rust AST extractor with tree-sitter parser."""
         self._parser = _create_rust_parser()
         self._parser_lock = threading.Lock()
 
     # ── Public API ──────────────────────────────────────────────────────
 
     def extract(self, source: str, file_path: str = "") -> List[ASTEntity]:
+        """Extract entities from Rust source using tree-sitter AST.
+
+        Args:
+            source: Rust source code
+            file_path: Optional file path
+
+        Returns:
+            List of ASTEntity with functions, structs, enums, traits, etc.
+        """
         if not source or not source.strip():
             return []
 
@@ -171,7 +199,22 @@ class RustASTExtractor(LanguageExtractor):
     def _parse_use_declaration(
         self, node, source_bytes: bytes,
     ) -> List[Tuple[str, str]]:
-        """Parse a use_declaration into (module_path, local_name) pairs."""
+        """Parse a Rust `use` declaration into module/name pairs.
+
+        Handles multiple Rust import patterns:
+        - Simple use: `use std::collections::HashMap;`
+        - Scoped use: `use std::collections::{HashMap, HashSet};`
+        - Wildcard use: `use std::collections::*;`
+        - Aliased use: `use std::collections::HashMap as Map;`
+
+        Args:
+            node: tree-sitter use_declaration node
+            source_bytes: source code as bytes
+
+        Returns:
+            List of (module_path, imported_name) tuples, e.g.:
+            [("std.collections", "HashMap"), ("std.collections", "HashSet")]
+        """
         results: List[Tuple[str, str]] = []
         for child in node.children:
             if child.type == "scoped_identifier":
@@ -972,20 +1015,24 @@ class RustASTExtractor(LanguageExtractor):
     def _call_callee_name(
         self, call_node, source_bytes: bytes, scope: List[str],
     ) -> Optional[str]:
-        """Extract callee name from a call_expression.
+        """Extract callee name from a call_expression node with scope resolution.
 
-        Handles various Rust call syntaxes including simple identifiers,
-        scoped identifiers (Foo::bar), field expressions (obj.method),
-        and self.method() which resolves to Type.method in impl scope.
+        Handles multiple call syntaxes:
+        - Identifier: `foo()` -> "foo"
+        - Scoped call: `std::collections::HashMap::new()` -> "std.collections.HashMap.new"
+        - Field expression: `self.method()` -> "CurrentType.method" (scope-resolved)
+        - Method call: `obj.method()` -> "method" (if obj is not self)
+
+        For `self.method()` calls within an impl scope, resolves self to the implementing
+        type name, enabling accurate call graph edges within impl blocks.
 
         Args:
-            call_node: The call_expression tree-sitter node.
-            source_bytes: The source code as UTF-8 bytes.
-            scope: Current scope path (e.g., ["MyStruct"] inside impl).
+            call_node: tree-sitter call_expression node
+            source_bytes: source code as bytes
+            scope: Current impl block scope name (e.g., "MyStruct") or None
 
         Returns:
-            The resolved call name or None if it's a builtin or unextractable.
-            Returns "Receiver.method" format for method calls.
+            Fully qualified callee name or None if unable to extract
         """
         func = None
         for child in call_node.children:
@@ -1195,10 +1242,28 @@ class RustASTExtractor(LanguageExtractor):
 
     @staticmethod
     def _node_text(node, source_bytes: bytes) -> str:
+        """Extract text for tree-sitter node.
+
+        Args:
+            node: Tree-sitter node
+            source_bytes: Source code as bytes
+
+        Returns:
+            Decoded text string for node
+        """
         return source_bytes[node.start_byte:node.end_byte].decode("utf-8")
 
     @staticmethod
     def _find_child(node, child_type: str):
+        """Find first child node of given type.
+
+        Args:
+            node: Parent tree-sitter node
+            child_type: Type string to search for
+
+        Returns:
+            First matching child node or None
+        """
         for child in node.children:
             if child.type == child_type:
                 return child
@@ -1222,6 +1287,15 @@ class RustASTExtractor(LanguageExtractor):
 
     @staticmethod
     def _scoped_name(name: str, scope: List[str]) -> str:
+        """Build fully qualified name from scope chain.
+
+        Args:
+            name: Base name
+            scope: List of parent scope names
+
+        Returns:
+            Dot-separated qualified name (e.g., "Foo.Bar.baz")
+        """
         if scope:
             return ".".join(scope) + "." + name
         return name

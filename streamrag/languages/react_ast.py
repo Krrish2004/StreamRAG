@@ -82,10 +82,20 @@ class ReactASTExtractor(LanguageExtractor):
 
     @property
     def language_id(self) -> str:
+        """Return language identifier.
+
+        Returns:
+            "react"
+        """
         return "react"
 
     @property
     def supported_extensions(self) -> List[str]:
+        """Return supported file extensions.
+
+        Returns:
+            List containing .tsx and .jsx
+        """
         return [".tsx", ".jsx"]
 
     def can_handle(self, file_path: str) -> bool:
@@ -1060,20 +1070,25 @@ class ReactASTExtractor(LanguageExtractor):
         return []
 
     def _collect_param_names(self, params_node, source_bytes: bytes) -> List[str]:
-        """Collect parameter names from a formal_parameters node.
+        """Collect parameter names from formal_parameters node, flattening destructured patterns.
 
-        Handles required, optional, rest, and destructured parameters:
-        - Simple: (foo) → ["foo"]
-        - Destructured: ({ a, b }) → ["a", "b"]
-        - Rest: (...args) → ["args"]
-        - Mixed: (foo, { bar }, ...rest) → ["foo", "bar", "rest"]
+        Handles complex parameter patterns:
+        - Simple: `(x, y)` -> ["x", "y"]
+        - Destructured object: `({a, b})` -> ["a", "b"]
+        - Aliased destructured: `({a: x, b: y})` -> ["x", "y"]
+        - Rest parameters: `(...rest)` -> ["rest"]
+        - Optional parameters: `(x?)` -> ["x"]
+        - Nested destructuring: `({a: {b}})` -> ["b"]
+
+        Critical for extracting parameter names from TypeScript/React function signatures
+        with destructured props.
 
         Args:
-            params_node: Tree-sitter formal_parameters node.
-            source_bytes: UTF-8 encoded source for extracting node text.
+            params_node: tree-sitter formal_parameters node
+            source_bytes: source code as bytes
 
         Returns:
-            List of all parameter names (flattened if destructured).
+            List of all parameter names (flattened from destructured patterns)
         """
         names: List[str] = []
         for child in params_node.children:
@@ -1099,19 +1114,24 @@ class ReactASTExtractor(LanguageExtractor):
     def _collect_destructured_names(
         self, node, source_bytes: bytes, names: List[str],
     ) -> None:
-        """Recursively collect names from destructured patterns.
+        """Recursively collect names from destructured patterns (object/array destructuring).
 
-        Handles:
-        - Object patterns: { a, b } → ["a", "b"]
-        - Aliased patterns: { a: x } → ["x"]
-        - Array patterns: [a, b] → ["a", "b"]
-        - Rest patterns: { ...rest } → ["rest"]
-        - Nested patterns: { a, b: { c } } → ["a", "c"]
+        Handles nested patterns:
+        - Object pattern: `{a, b}` -> appends "a", "b" to names
+        - Aliased pattern: `{a: x}` -> appends "x" to names (shorthand key name)
+        - Array pattern: `[a, b]` -> appends "a", "b" to names
+        - Rest pattern: `{...rest}` -> appends "rest" to names
+        - Nested patterns: `{a: {b}}` -> recursively processes inner pattern
+
+        Mutates the names list in-place by appending discovered names.
 
         Args:
-            node: Tree-sitter object_pattern or array_pattern node.
-            source_bytes: UTF-8 encoded source for extracting node text.
-            names: Output list to append extracted names to (mutated in place).
+            node: tree-sitter object_pattern or array_pattern node
+            source_bytes: source code as bytes
+            names: List to append discovered names to (mutated in-place)
+
+        Returns:
+            None (mutates names list)
         """
         for child in node.children:
             if child.type == "shorthand_property_identifier_pattern":
