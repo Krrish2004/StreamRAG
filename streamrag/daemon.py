@@ -92,20 +92,81 @@ SKIP_DIRS = {
 
 
 def _get_state_dir() -> str:
+    """Get the state directory for StreamRAG daemon data.
+
+    Creates ~/.claude/streamrag directory for storing:
+    - Unix domain sockets for daemon communication
+    - PID files for process management
+    - Graph snapshots and metadata
+
+    Returns:
+        Absolute path to ~/.claude/streamrag directory
+
+    Note:
+        Directory is created if it doesn't exist.
+    """
     d = os.path.expanduser("~/.claude/streamrag")
     os.makedirs(d, exist_ok=True)
     return d
 
 
 def _project_hash(project_path: str) -> str:
+    """Generate a stable hash identifier for a project path.
+
+    Creates a 12-character SHA256 hash of the absolute project path to
+    uniquely identify daemon instances per project. This allows multiple
+    projects to run separate daemon instances without conflicts.
+
+    Args:
+        project_path: Path to project root directory (relative or absolute)
+
+    Returns:
+        12-character hexadecimal hash string
+
+    Example:
+        >>> _project_hash("/Users/me/myproject")
+        "a3f9d8e2b1c4"
+    """
     return hashlib.sha256(os.path.abspath(project_path).encode()).hexdigest()[:12]
 
 
 def get_socket_path(project_path: str) -> str:
+    """Get the Unix domain socket path for a project's daemon.
+
+    Socket path is unique per project, allowing multiple daemon instances
+    to run simultaneously for different projects.
+
+    Args:
+        project_path: Path to project root directory
+
+    Returns:
+        Absolute path to Unix domain socket file
+
+    Example:
+        >>> get_socket_path("/Users/me/myproject")
+        "/Users/me/.claude/streamrag/daemon_a3f9d8e2b1c4.sock"
+    """
     return os.path.join(_get_state_dir(), f"daemon_{_project_hash(project_path)}.sock")
 
 
 def get_pid_path(project_path: str) -> str:
+    """Get the PID file path for a project's daemon.
+
+    PID file is used to:
+    - Track daemon process ID
+    - Check if daemon is running
+    - Send signals for shutdown/restart
+
+    Args:
+        project_path: Path to project root directory
+
+    Returns:
+        Absolute path to PID file
+
+    Example:
+        >>> get_pid_path("/Users/me/myproject")
+        "/Users/me/.claude/streamrag/daemon_a3f9d8e2b1c4.pid"
+    """
     return os.path.join(_get_state_dir(), f"daemon_{_project_hash(project_path)}.pid")
 
 
@@ -113,6 +174,22 @@ class StreamRAGDaemon:
     """Single-process daemon keeping DeltaGraphBridge in memory."""
 
     def __init__(self, project_path: str) -> None:
+        """Initialize the StreamRAG daemon for a project.
+
+        Sets up the daemon infrastructure:
+        - Language extractor registry for parsing multiple languages
+        - Parser daemon manager for native AST parsers
+        - V2 features (debouncer, context stabilizer, session manager)
+        - File watcher state for background sync
+        - Background task handles (save, propagation, debounce, file watch)
+
+        Args:
+            project_path: Absolute or relative path to project root directory
+
+        Note:
+            Bridge is lazily initialized on first request to minimize startup time.
+            V2 features (context stabilizer, session manager) are enabled if available.
+        """
         self.project_path = os.path.abspath(project_path)
         self.bridge: Optional[DeltaGraphBridge] = None
         self.registry = create_default_registry()
@@ -321,6 +398,22 @@ class StreamRAGDaemon:
     # ---- RPC handlers -----------------------------------------------------
 
     def handle_ping(self, _req: dict) -> dict:
+        """Handle ping request for daemon health check.
+
+        Used by clients to verify daemon is alive and get basic graph stats.
+
+        Args:
+            _req: Request dictionary (unused)
+
+        Returns:
+            Dict with keys:
+                - alive: Always True
+                - nodes: Current node count in graph
+                - edges: Current edge count in graph
+
+        Note:
+            Ensures bridge is loaded if not already in memory.
+        """
         bridge = self._ensure_bridge()
         return {
             "alive": True,
@@ -329,6 +422,21 @@ class StreamRAGDaemon:
         }
 
     def handle_shutdown(self, _req: dict) -> dict:
+        """Handle graceful shutdown request from client.
+
+        Saves any dirty state to disk, stops the Unix server, and signals
+        the event loop to clean up background tasks.
+
+        Args:
+            _req: Request dictionary (unused)
+
+        Returns:
+            Dict with key 'ok': True
+
+        Note:
+            Full cleanup (socket removal, parser daemon shutdown) happens
+            in _cleanup() after the server loop exits.
+        """
         self._save_if_dirty()
         if self._server:
             self._server.close()
@@ -482,19 +590,9 @@ class StreamRAGDaemon:
 
         # Use context stabilizer if available
         if self._context_stabilizer:
-            def _build_stable_context(fp):
-                from streamrag.v2.context_stabilizer import StableContext
-                file_nodes = bridge.graph.get_nodes_by_file(fp)
-                entities = [n.name for n in file_nodes if n.type in ("function", "class")]
-                imports = [n.name for n in file_nodes if n.type == "import"]
-                return StableContext(
-                    file_path=fp,
-                    imports=imports,
-                    available_symbols=entities,
-                )
             ctx = self._context_stabilizer.get_context(
                 file_path, line=0, column=0, current_token="",
-                stable_builder=_build_stable_context,
+                stable_builder=lambda fp: self._build_stable_context(fp, bridge),
             )
             if ctx.is_within_stability_window:
                 # Return cached result — skip expensive context rebuild
@@ -532,6 +630,34 @@ class StreamRAGDaemon:
         elif tool_name == "Grep":
             return self._handle_grep_classify(tool_input, bridge)
         return {}
+
+    def _build_stable_context(self, fp: str, bridge: DeltaGraphBridge):
+        """Build a stable context snapshot for a file.
+
+        Extracts file-level entities (functions, classes, imports) to
+        create a StableContext object for use by the context stabilizer.
+        This enables caching of context across multiple reads when the
+        file structure hasn't changed.
+
+        Args:
+            fp: File path
+            bridge: DeltaGraphBridge instance containing the graph
+
+        Returns:
+            StableContext object with file entities and imports
+
+        Note:
+            Requires streamrag.v2.context_stabilizer to be available.
+        """
+        from streamrag.v2.context_stabilizer import StableContext
+        file_nodes = bridge.graph.get_nodes_by_file(fp)
+        entities = [n.name for n in file_nodes if n.type in ("function", "class")]
+        imports = [n.name for n in file_nodes if n.type == "import"]
+        return StableContext(
+            file_path=fp,
+            imports=imports,
+            available_symbols=entities,
+        )
 
     def _handle_task_classify(self, tool_input: dict, bridge: DeltaGraphBridge) -> dict:
         """Handle Task/Explore classification."""
@@ -945,6 +1071,27 @@ class StreamRAGDaemon:
     }
 
     def dispatch(self, request: dict) -> dict:
+        """Dispatch a JSON-RPC request to the appropriate handler.
+
+        Maps command strings to handler methods and catches exceptions to
+        return error responses instead of crashing the daemon.
+
+        Args:
+            request: Dict with required key 'cmd' and optional handler-specific keys
+
+        Returns:
+            Handler response dict, or {"error": "..."} on failure
+
+        Raises:
+            No exceptions are raised; all errors are caught and returned as
+            {"error": str(exception)} responses.
+
+        Example:
+            >>> daemon.dispatch({"cmd": "ping"})
+            {"alive": True, "nodes": 42, "edges": 123}
+            >>> daemon.dispatch({"cmd": "unknown"})
+            {"error": "Unknown command: unknown"}
+        """
         cmd = request.get("cmd", "")
         handler_name = self.HANDLERS.get(cmd)
         if handler_name is None:
