@@ -39,3 +39,9 @@ def register_all_tools(mcp: "FastMCP", server: "StreamRAGMCPServer") -> None:
 
     register_analysis(mcp, server)
     logger.debug("register_all_tools: analysis tools registered")
+
+    # Overview tools (get_file_structure, get_architecture, scope_task)
+    from streamrag.mcp_tools.overview import register as register_overview
+
+    register_overview(mcp, server)
+    logger.debug("register_all_tools: overview tools registered")
