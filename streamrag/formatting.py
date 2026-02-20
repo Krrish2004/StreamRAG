@@ -256,3 +256,135 @@ def _format_entity_plain(entity_data):
             lines.append(edge_str)
 
     return "\n".join(lines)
+
+
+def format_callers(callers_data):
+    """Format callers as Rich Tree or plain text.
+
+    Args:
+        callers_data: Dictionary with keys: entity (dict), callers (list)
+
+    Returns:
+        Rich Tree/Panel if available, otherwise formatted string.
+    """
+    if RICH_AVAILABLE:
+        return _format_callers_rich(callers_data)
+    else:
+        return _format_callers_plain(callers_data)
+
+
+def _format_callers_rich(callers_data):
+    """Format callers as Rich Tree."""
+    from rich.tree import Tree
+    from rich.text import Text
+
+    entity = callers_data["entity"]
+    callers = callers_data.get("callers", [])
+
+    # Create root node
+    root_text = Text()
+    root_text.append(entity["name"], style=COLORS["node"])
+    root_text.append(f" ({entity['file']}:{entity['line_start']})", style=COLORS["file"])
+
+    tree = Tree(root_text, guide_style=COLORS["metadata"])
+
+    if not callers:
+        tree.add(Text("(no callers)", style=COLORS["metadata"]))
+    else:
+        for caller in callers:
+            caller_text = Text()
+            caller_text.append(caller.get("name", ""), style=COLORS["node"])
+            caller_text.append(f" ({caller.get('file', '')}:{caller.get('line_start', 0)})",
+                             style=COLORS["file"])
+            caller_text.append(f" --{caller.get('edge_type', '')}-->", style=COLORS["edge"])
+            if caller.get("confidence"):
+                caller_text.append(f" [{caller['confidence']}]", style=COLORS["metadata"])
+            tree.add(caller_text)
+
+    return tree
+
+
+def _format_callers_plain(callers_data):
+    """Format callers as plain text (fallback)."""
+    entity = callers_data["entity"]
+    callers = callers_data.get("callers", [])
+
+    lines = [f"\nCallers of {entity['name']} ({entity['file']}:{entity['line_start']}):"]
+
+    if not callers:
+        lines.append("  (none)")
+    else:
+        for caller in callers:
+            edge_str = f"  <--{caller.get('edge_type', '')}-- {caller.get('name', '')}"
+            edge_str += f" ({caller.get('file', '')}:{caller.get('line_start', 0)})"
+            if caller.get("confidence"):
+                edge_str += f" [{caller['confidence']}]"
+            lines.append(edge_str)
+
+    return "\n".join(lines)
+
+
+def format_callees(callees_data):
+    """Format callees as Rich Tree or plain text.
+
+    Args:
+        callees_data: Dictionary with keys: entity (dict), callees (list)
+
+    Returns:
+        Rich Tree/Panel if available, otherwise formatted string.
+    """
+    if RICH_AVAILABLE:
+        return _format_callees_rich(callees_data)
+    else:
+        return _format_callees_plain(callees_data)
+
+
+def _format_callees_rich(callees_data):
+    """Format callees as Rich Tree."""
+    from rich.tree import Tree
+    from rich.text import Text
+
+    entity = callees_data["entity"]
+    callees = callees_data.get("callees", [])
+
+    # Create root node
+    root_text = Text()
+    root_text.append(entity["name"], style=COLORS["node"])
+    root_text.append(f" ({entity['file']}:{entity['line_start']})", style=COLORS["file"])
+
+    tree = Tree(root_text, guide_style=COLORS["metadata"])
+
+    if not callees:
+        tree.add(Text("(no callees)", style=COLORS["metadata"]))
+    else:
+        for callee in callees:
+            callee_text = Text()
+            callee_text.append(f"--{callee.get('edge_type', '')}-->", style=COLORS["edge"])
+            callee_text.append(f" {callee.get('name', '')}", style=COLORS["node"])
+            callee_text.append(f" ({callee.get('file', '')}:{callee.get('line_start', 0)})",
+                             style=COLORS["file"])
+            if callee.get("confidence"):
+                callee_text.append(f" [{callee['confidence']}]", style=COLORS["metadata"])
+            tree.add(callee_text)
+
+    return tree
+
+
+def _format_callees_plain(callees_data):
+    """Format callees as plain text (fallback)."""
+    entity = callees_data["entity"]
+    callees = callees_data.get("callees", [])
+
+    lines = [f"\nCallees of {entity['name']} ({entity['file']}:{entity['line_start']}):"]
+
+    if not callees:
+        lines.append("  (none)")
+    else:
+        for callee in callees:
+            edge_str = f"  --{callee.get('edge_type', '')}--> {callee.get('name', '')}"
+            edge_str += f" ({callee.get('file', '')}:{callee.get('line_start', 0)})"
+            if callee.get("confidence"):
+                edge_str += f" [{callee['confidence']}]"
+            lines.append(edge_str)
+
+    return "\n".join(lines)

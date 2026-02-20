@@ -111,3 +111,31 @@ def test_format_entity_returns_panel():
         assert result is not None
     else:
         assert isinstance(result, str)
+
+
+def test_format_callers_returns_tree():
+    """Verify format_callers returns Rich Tree or string."""
+    from streamrag.formatting import format_callers, RICH_AVAILABLE
+
+    callers_data = {
+        "entity": {
+            "name": "process_change",
+            "type": "function",
+            "file": "streamrag/bridge.py",
+            "line_start": 100,
+        },
+        "callers": [
+            {"direction": "in", "edge_type": "calls", "name": "main",
+             "file": "streamrag/daemon.py", "line_start": 50, "confidence": "high"},
+            {"direction": "in", "edge_type": "calls", "name": "handle_event",
+             "file": "streamrag/watcher.py", "line_start": 25, "confidence": "medium"},
+        ],
+    }
+
+    result = format_callers(callers_data)
+
+    if RICH_AVAILABLE:
+        # Should return a renderable (Tree or Panel)
+        assert result is not None
+    else:
+        assert isinstance(result, str)
