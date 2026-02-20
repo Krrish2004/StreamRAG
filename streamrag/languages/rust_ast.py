@@ -15,6 +15,15 @@ from streamrag.models import ASTEntity
 
 
 def _sha256_short(text: str, length: int = 12) -> str:
+    """Generate a short SHA256 hash for entity identification.
+
+    Args:
+        text: The input text to hash (typically source code).
+        length: Number of hex characters to return from the hash (default: 12).
+
+    Returns:
+        The first `length` characters of the SHA256 hex digest.
+    """
     return hashlib.sha256(text.encode()).hexdigest()[:length]
 
 
@@ -126,6 +135,17 @@ class RustASTExtractor(LanguageExtractor):
     def _collect_imports(
         self, root, source_bytes: bytes, entities: List[ASTEntity],
     ) -> None:
+        """Collect all use declarations from the root AST node.
+
+        Walks the root node's children looking for use_declaration nodes,
+        parses them into (module_path, imported_name) pairs, and creates
+        import entities for the graph.
+
+        Args:
+            root: The root tree-sitter AST node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append extracted import entities to.
+        """
         for node in root.children:
             if node.type != "use_declaration":
                 continue
@@ -193,7 +213,16 @@ class RustASTExtractor(LanguageExtractor):
     def _parse_scoped_use_list(
         self, node, source_bytes: bytes, results: List[Tuple[str, str]],
     ) -> None:
-        """Parse scoped_use_list: path::{items}."""
+        """Parse scoped_use_list: path::{items}.
+
+        Handles Rust imports like `use crate::module::{Foo, Bar as Baz};`.
+        Extracts the base path and delegates to _parse_use_list for the items.
+
+        Args:
+            node: The scoped_use_list tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            results: List to append (module_path, name) tuples to.
+        """
         path = ""
         use_list = None
         for child in node.children:
@@ -208,7 +237,18 @@ class RustASTExtractor(LanguageExtractor):
         self, node, source_bytes: bytes, path: str,
         results: List[Tuple[str, str]],
     ) -> None:
-        """Parse a use_list: {A, B as C, D}."""
+        """Parse a use_list: {A, B as C, D}.
+
+        Handles the items inside curly braces in Rust use statements.
+        Supports identifiers, use_as_clause (aliasing), scoped_identifier,
+        self, and wildcards.
+
+        Args:
+            node: The use_list tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            path: The base module path for these imports.
+            results: List to append (module_path, name) tuples to.
+        """
         for child in node.children:
             if child.type == "identifier":
                 name = self._node_text(child, source_bytes)
@@ -232,7 +272,19 @@ class RustASTExtractor(LanguageExtractor):
     def _parse_use_as_clause(
         self, node, source_bytes: bytes,
     ) -> Tuple[str, str]:
-        """Parse use_as_clause: Foo as Bar → (path_to_Foo, Bar)."""
+        """Parse use_as_clause: Foo as Bar → (path_to_Foo, Bar).
+
+        Extracts the original name/path and the alias from Rust import
+        aliasing syntax like `use std::io::Error as IoError;`.
+
+        Args:
+            node: The use_as_clause tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+
+        Returns:
+            Tuple of (original_name, alias_name). If only one identifier found,
+            returns ("", identifier).
+        """
         identifiers = []
         for child in node.children:
             if child.type == "identifier":
@@ -244,7 +296,17 @@ class RustASTExtractor(LanguageExtractor):
         return "", identifiers[0] if identifiers else ""
 
     def _use_wildcard_path(self, node, source_bytes: bytes) -> str:
-        """Get path from a use_wildcard node."""
+        """Get path from a use_wildcard node.
+
+        Extracts the module path from wildcard imports like `use module::*;`.
+
+        Args:
+            node: The use_wildcard tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+
+        Returns:
+            The module path string, or empty string if not found.
+        """
         for child in node.children:
             if child.type in ("scoped_identifier", "identifier", "crate"):
                 return self._node_text(child, source_bytes)
@@ -257,6 +319,20 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         pending_attrs: List[str],
     ) -> None:
+        """Walk the AST collecting code declarations.
+
+        Recursively traverses the tree-sitter AST, extracting functions,
+        structs, enums, traits, impls, type aliases, consts, statics,
+        modules, and macro definitions. Handles Rust attribute collection
+        and proper scoping.
+
+        Args:
+            node: The current tree-sitter AST node to walk.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append extracted entities to.
+            scope: Current scope path (e.g., ["MyStruct"] for nested items).
+            pending_attrs: Accumulated attributes from previous #[attr] nodes.
+        """
         collected_attrs: List[str] = list(pending_attrs)
 
         for child in node.children:
@@ -348,7 +424,18 @@ class RustASTExtractor(LanguageExtractor):
     # ── Attribute parsing ───────────────────────────────────────────────
 
     def _parse_attribute(self, node, source_bytes: bytes) -> List[str]:
-        """Extract decorator names from #[attr] or #[attr(args)]."""
+        """Extract decorator names from #[attr] or #[attr(args)].
+
+        Parses Rust attribute syntax like #[derive(Debug)] or #[inline]
+        and extracts the attribute identifiers.
+
+        Args:
+            node: The attribute_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+
+        Returns:
+            List of attribute names found in this attribute item.
+        """
         decorators: List[str] = []
         for child in node.children:
             if child.type == "attribute":
@@ -366,6 +453,19 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract a function declaration with its calls, types, and parameters.
+
+        Parses Rust function items including standalone functions, methods in
+        impl blocks, and trait default methods. Extracts function calls from
+        the body, type references from signatures, and parameter names.
+
+        Args:
+            node: The function_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the extracted function entity to.
+            scope: Current scope path for nested functions.
+            decorators: List of Rust attributes like ["inline", "derive(Debug)"].
+        """
         name = self._find_identifier(node, source_bytes)
         if not name:
             return
@@ -430,6 +530,19 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract a struct declaration with type references.
+
+        Parses Rust struct definitions including tuple structs, unit structs,
+        and regular structs with fields. Extracts type references from field
+        declarations and generic bounds.
+
+        Args:
+            node: The struct_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the extracted struct entity to.
+            scope: Current scope path (empty at module level).
+            decorators: List of Rust attributes like ["derive(Clone)"].
+        """
         name = self._find_type_identifier(node, source_bytes)
         if not name:
             return
@@ -458,6 +571,19 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract an enum declaration with type references.
+
+        Parses Rust enum definitions including variants with tuple data,
+        struct data, or discriminants. Extracts type references from
+        variant fields and generic bounds.
+
+        Args:
+            node: The enum_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the extracted enum entity to.
+            scope: Current scope path (empty at module level).
+            decorators: List of Rust attributes like ["derive(Debug)"].
+        """
         name = self._find_type_identifier(node, source_bytes)
         if not name:
             return
@@ -486,6 +612,19 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract a trait declaration with bounds and nested methods.
+
+        Parses Rust trait definitions including trait bounds (supertrait
+        requirements), type references, and walks the trait body to extract
+        method signatures and default method implementations.
+
+        Args:
+            node: The trait_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the extracted trait entity and methods to.
+            scope: Current scope path (empty at module level).
+            decorators: List of Rust attributes.
+        """
         name = self._find_type_identifier(node, source_bytes)
         if not name:
             return
@@ -521,6 +660,20 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract an impl block with nested methods.
+
+        Parses Rust impl blocks for both inherent implementations
+        (`impl Type { }`) and trait implementations (`impl Trait for Type { }`).
+        Creates an entity for the impl block and walks the body to extract
+        methods scoped under the target type.
+
+        Args:
+            node: The impl_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the impl entity and methods to.
+            scope: Current scope path (empty at module level).
+            decorators: List of Rust attributes.
+        """
         impl_target, trait_name = self._parse_impl_header(node, source_bytes)
         if not impl_target:
             return
@@ -593,6 +746,18 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract a type alias declaration with type references.
+
+        Parses Rust type alias declarations like `type Result<T> = std::io::Result<T>;`.
+        Extracts type references from the aliased type expression.
+
+        Args:
+            node: The type_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the extracted type alias entity to.
+            scope: Current scope path.
+            decorators: List of Rust attributes.
+        """
         name = self._find_type_identifier(node, source_bytes)
         if not name:
             return
@@ -621,6 +786,19 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str], kind: str = "const",
     ) -> None:
+        """Extract a const or static declaration with type references.
+
+        Parses Rust constant and static variable declarations. Extracts
+        type references from the type annotation and initializer expression.
+
+        Args:
+            node: The const_item or static_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the extracted constant entity to.
+            scope: Current scope path.
+            decorators: List of Rust attributes.
+            kind: Either "const" or "static" (for documentation purposes).
+        """
         name = self._find_identifier(node, source_bytes)
         if not name:
             return
@@ -649,6 +827,19 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract a module declaration and walk inline module body.
+
+        Parses Rust inline module declarations like `mod foo { }`. Creates
+        a module entity and recursively walks the module body to extract
+        nested items scoped under the module name.
+
+        Args:
+            node: The mod_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the module entity and nested items to.
+            scope: Current scope path.
+            decorators: List of Rust attributes.
+        """
         name = self._find_identifier(node, source_bytes)
         if not name:
             return
@@ -683,6 +874,18 @@ class RustASTExtractor(LanguageExtractor):
         entities: List[ASTEntity], scope: List[str],
         decorators: List[str],
     ) -> None:
+        """Extract a macro_rules! definition.
+
+        Parses Rust declarative macro definitions created with macro_rules!.
+        Treats macros as function-like entities in the graph.
+
+        Args:
+            node: The macro_definition tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            entities: List to append the extracted macro entity to.
+            scope: Current scope path.
+            decorators: List of Rust attributes.
+        """
         name = self._find_identifier(node, source_bytes)
         if not name:
             return
@@ -707,6 +910,20 @@ class RustASTExtractor(LanguageExtractor):
     def _extract_calls(
         self, node, source_bytes: bytes, scope: List[str],
     ) -> List[str]:
+        """Extract function and macro calls from an AST subtree.
+
+        Walks the AST node recursively to find all call_expression and
+        macro_invocation nodes, filtering out builtins and common methods.
+        Returns deduplicated call names.
+
+        Args:
+            node: The AST node to search (typically a function body).
+            source_bytes: The source code as UTF-8 bytes.
+            scope: Current scope path for resolving self.method() calls.
+
+        Returns:
+            List of called function/method/macro names.
+        """
         if node is None:
             return []
         calls: List[str] = []
@@ -718,6 +935,18 @@ class RustASTExtractor(LanguageExtractor):
         self, node, source_bytes: bytes,
         calls: List[str], seen: set, scope: List[str],
     ) -> None:
+        """Recursively walk AST collecting call_expression and macro_invocation nodes.
+
+        Helper for _extract_calls that performs the actual recursive traversal,
+        deduplication, and builtin filtering.
+
+        Args:
+            node: The current tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            calls: List to append found call names to.
+            seen: Set for deduplication of call names.
+            scope: Current scope path for resolving self.method() calls.
+        """
         if node.type == "call_expression":
             name = self._call_callee_name(node, source_bytes, scope)
             if name:
@@ -743,7 +972,21 @@ class RustASTExtractor(LanguageExtractor):
     def _call_callee_name(
         self, call_node, source_bytes: bytes, scope: List[str],
     ) -> Optional[str]:
-        """Extract callee name from a call_expression."""
+        """Extract callee name from a call_expression.
+
+        Handles various Rust call syntaxes including simple identifiers,
+        scoped identifiers (Foo::bar), field expressions (obj.method),
+        and self.method() which resolves to Type.method in impl scope.
+
+        Args:
+            call_node: The call_expression tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            scope: Current scope path (e.g., ["MyStruct"] inside impl).
+
+        Returns:
+            The resolved call name or None if it's a builtin or unextractable.
+            Returns "Receiver.method" format for method calls.
+        """
         func = None
         for child in call_node.children:
             if child.type == "arguments":
@@ -798,7 +1041,20 @@ class RustASTExtractor(LanguageExtractor):
         return None
 
     def _macro_invocation_name(self, node, source_bytes: bytes) -> Optional[str]:
-        """Extract macro name from macro_invocation (e.g., my_macro!(...))."""
+        """Extract macro name from macro_invocation (e.g., my_macro!(...)).
+
+        Parses Rust macro invocations like println!(...) or vec![...],
+        extracting the macro name from both simple identifiers and
+        scoped identifiers (module::macro!).
+
+        Args:
+            node: The macro_invocation tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+
+        Returns:
+            The macro name (just the final segment for scoped macros),
+            or None if not found.
+        """
         for child in node.children:
             if child.type == "identifier":
                 return self._node_text(child, source_bytes)
@@ -811,6 +1067,20 @@ class RustASTExtractor(LanguageExtractor):
     # ── Type reference extraction ───────────────────────────────────────
 
     def _extract_type_refs(self, node, source_bytes: bytes) -> List[str]:
+        """Extract type references from an AST subtree.
+
+        Walks the node recursively to find all type_identifier and
+        scoped_type_identifier nodes, filtering out Rust builtin types
+        (primitives, prelude types, common generics). Returns deduplicated
+        type names.
+
+        Args:
+            node: The AST node to search (e.g., function signature, struct).
+            source_bytes: The source code as UTF-8 bytes.
+
+        Returns:
+            List of user-defined type names referenced.
+        """
         refs: List[str] = []
         seen: set = set()
         self._walk_type_refs(node, source_bytes, refs, seen)
@@ -819,6 +1089,17 @@ class RustASTExtractor(LanguageExtractor):
     def _walk_type_refs(
         self, node, source_bytes: bytes, refs: List[str], seen: set,
     ) -> None:
+        """Recursively walk AST collecting type_identifier nodes.
+
+        Helper for _extract_type_refs that performs the actual recursive
+        traversal, deduplication, and builtin type filtering.
+
+        Args:
+            node: The current tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+            refs: List to append found type names to.
+            seen: Set for deduplication of type names.
+        """
         if node.type == "type_identifier":
             name = self._node_text(node, source_bytes)
             if name not in seen and name not in _TYPE_BUILTINS:
@@ -842,6 +1123,18 @@ class RustASTExtractor(LanguageExtractor):
     # ── Parameter extraction ────────────────────────────────────────────
 
     def _extract_params(self, node, source_bytes: bytes) -> List[str]:
+        """Extract parameter names from a function signature.
+
+        Parses the parameters node to extract parameter identifiers,
+        handling patterns like `mut x` and skipping self parameters.
+
+        Args:
+            node: The function_item or function_signature_item node.
+            source_bytes: The source code as UTF-8 bytes.
+
+        Returns:
+            List of parameter names (excluding self).
+        """
         params_node = self._find_child(node, "parameters")
         if not params_node:
             return []
@@ -868,7 +1161,19 @@ class RustASTExtractor(LanguageExtractor):
     # ── Trait bounds extraction ──────────────────────────────────────────
 
     def _extract_trait_bounds(self, node, source_bytes: bytes) -> List[str]:
-        """Extract supertraits from trait_bounds (e.g., trait Foo: Bar + Baz)."""
+        """Extract supertraits from trait_bounds (e.g., trait Foo: Bar + Baz).
+
+        Parses trait bound syntax to extract supertrait requirements
+        from trait definitions like `trait Foo: Bar + Baz`. Filters out
+        builtin traits from the prelude.
+
+        Args:
+            node: The trait_item tree-sitter node.
+            source_bytes: The source code as UTF-8 bytes.
+
+        Returns:
+            List of supertrait names (user-defined only).
+        """
         bases: List[str] = []
         for child in node.children:
             if child.type == "trait_bounds":
