@@ -42,6 +42,19 @@ from streamrag.storage.memory import (
 from streamrag.languages.registry import create_default_registry
 from streamrag.parsers.manager import ParserDaemonManager
 
+# Gating imports (always available — pure Python)
+from streamrag.gating.injection_gate import InjectionGate, GateDecision
+from streamrag.agent.context_builder import format_hub_context, format_impact_context, format_cluster_context
+
+# Embedding imports (optional — depend on fastembed / scikit-learn)
+try:
+    from streamrag.embeddings.index import EmbeddingIndex
+    from streamrag.embeddings.scorer import HybridScorer
+    from streamrag.embeddings.cluster import SubsystemClusterer
+    HAS_EMBEDDINGS = True
+except ImportError:
+    HAS_EMBEDDINGS = False
+
 logger = logging.getLogger("streamrag.daemon")
 
 # ============================================================================
@@ -210,6 +223,11 @@ class StreamRAGDaemon:
         self._file_watch_task: Optional[asyncio.Task] = None
         self._file_watch_initialized: bool = False
 
+        # Embedding index and clusterer (lazily initialized — not at startup)
+        self._embedding_index = None  # EmbeddingIndex or None
+        self._clusterer = None  # SubsystemClusterer or None
+        self._project_dir = os.path.abspath(project_path)
+
     # ---- lifecycle --------------------------------------------------------
 
     def _load_or_create_bridge(self) -> DeltaGraphBridge:
@@ -287,6 +305,64 @@ class StreamRAGDaemon:
         if self.bridge is None:
             self.bridge = self._load_or_create_bridge()
         return self.bridge
+
+    def _ensure_embedding_index(self):
+        """Lazily build or load the embedding index and clusterer.
+
+        Returns the EmbeddingIndex, or None if embeddings are unavailable.
+        The index is cached so subsequent calls are free.
+        """
+        if self._embedding_index is not None:
+            return self._embedding_index
+
+        if not HAS_EMBEDDINGS:
+            return None
+
+        try:
+            bridge = self._ensure_bridge()
+            if bridge.graph.node_count == 0:
+                return None
+
+            # Determine cache path
+            proj_hash = hashlib.sha256(self._project_dir.encode()).hexdigest()[:12]
+            cache_dir = os.path.expanduser("~/.claude/streamrag/embeddings")
+            os.makedirs(cache_dir, exist_ok=True)
+            cache_path = os.path.join(cache_dir, f"index_{proj_hash}.npz")
+
+            # Try loading from disk first
+            index = None
+            if os.path.exists(cache_path):
+                try:
+                    index = EmbeddingIndex.load(cache_path)
+                    logger.info("Loaded embedding index from cache (%d nodes)", index.size)
+                except Exception:
+                    index = None
+
+            # Build from scratch if cache miss or stale
+            if index is None or index.size == 0:
+                index = EmbeddingIndex()
+                index.build_from_graph(bridge.graph)
+                logger.info("Built embedding index (%d nodes)", index.size)
+                try:
+                    index.save(cache_path)
+                except Exception as e:
+                    logger.debug("Failed to save embedding index: %s", e)
+
+            self._embedding_index = index
+
+            # Fit clusterer
+            try:
+                clusterer = SubsystemClusterer()
+                clusterer.fit(index)
+                self._clusterer = clusterer
+                logger.info("Fitted %d clusters", len(clusterer.clusters))
+            except Exception as e:
+                logger.debug("Failed to fit clusterer: %s", e)
+
+            return self._embedding_index
+        except Exception as e:
+            logger.debug("Failed to build embedding index: %s", e)
+            return None
 
     def _maybe_auto_init(self, max_files: int = AUTO_INIT_MAX_FILES, timeout_s: float = AUTO_INIT_TIMEOUT_SECONDS) -> None:
         """Auto-initialize graph from project directory (idempotent)."""
@@ -519,6 +595,15 @@ class StreamRAGDaemon:
         if not ops:
             return {}
 
+        # Update embedding index for changed nodes (if already built)
+        if self._embedding_index is not None:
+            try:
+                changed_nodes = bridge.graph.get_nodes_by_file(file_path)
+                for node in changed_nodes:
+                    self._embedding_index.update_node(node)
+            except Exception as e:
+                logger.debug("Embedding update failed for %s: %s", file_path, e)
+
         # Build response message
         msg = self._build_change_summary(ops, file_path, bridge)
 
@@ -672,8 +757,24 @@ class StreamRAGDaemon:
         if cached_result:
             return cached_result
 
-        # Build context message
-        msg = self._build_context_message(file_path, nodes, bridge)
+        # Use gating to decide injection format (enhanced context for hub files)
+        msg = None
+        try:
+            gate = InjectionGate(bridge.graph)
+            decision = gate.should_inject_on_read(file_path)
+            if decision.should_inject and decision.format_type == "hub":
+                msg = format_hub_context(bridge, file_path, budget=decision.budget)
+            elif decision.should_inject and decision.format_type == "mini":
+                # Mini: use existing rich context with reduced budget
+                msg = self._build_context_message(file_path, nodes, bridge, budget=decision.budget)
+            # If gate says silence, fall through to default context builder
+        except Exception as e:
+            logger.debug("Gating failed for read context, falling back: %s", e)
+
+        # Fallback to existing context builder
+        if msg is None:
+            msg = self._build_context_message(file_path, nodes, bridge)
+
         result = {"systemMessage": msg}
 
         # Cache result if stabilizer available
@@ -719,12 +820,20 @@ class StreamRAGDaemon:
 
         return None
 
-    def _build_context_message(self, file_path: str, nodes: List, bridge: DeltaGraphBridge) -> str:
+    def _build_context_message(self, file_path: str, nodes: List, bridge: DeltaGraphBridge,
+                               budget: Optional[int] = None) -> str:
         """Build context message for file read.
 
         Tries rich context builder, falls back to simple entity count.
+
+        Args:
+            file_path: Path to the file.
+            nodes: List of graph nodes for this file.
+            bridge: The DeltaGraphBridge instance.
+            budget: Optional token budget override. If None, uses env var or default.
         """
-        budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", str(DEFAULT_CONTEXT_BUDGET)))
+        if budget is None:
+            budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", str(DEFAULT_CONTEXT_BUDGET)))
         try:
             from streamrag.agent.context_builder import get_context_for_file, format_rich_context
             context = get_context_for_file(bridge, file_path)
@@ -841,17 +950,91 @@ class StreamRAGDaemon:
         if bridge.graph.node_count == 0:
             return {}
 
-        # Try classifying as a relationship query
+        # Try classifying as a relationship query (existing path)
         query_result = self._try_classify_as_query(user_prompt, bridge)
         if query_result:
             return query_result
 
-        # Scan for entity/file mentions in the prompt
+        # Use gating to classify the query and decide format
+        try:
+            gate = InjectionGate(bridge.graph)
+            decision = gate.classify_query(user_prompt)
+
+            if decision.format_type == "silence":
+                return {}
+
+            if decision.format_type == "impact":
+                # Use HybridScorer if embedding index is available
+                gated_result = self._try_impact_context(user_prompt, bridge, decision)
+                if gated_result:
+                    return gated_result
+
+            if decision.format_type == "cluster":
+                # Use SubsystemClusterer if available
+                gated_result = self._try_cluster_context(user_prompt, bridge, decision)
+                if gated_result:
+                    return gated_result
+        except Exception as e:
+            logger.debug("Gating failed for user prompt, falling back: %s", e)
+
+        # Fallback: scan for entity/file mentions in the prompt
         words = self._extract_words_from_prompt(user_prompt)
         matches = self._find_entity_matches(words, bridge)
         matches.extend(self._find_file_matches(words, bridge, matches))
 
         return self._format_matches_response(matches)
+
+    def _try_impact_context(self, prompt: str, bridge: DeltaGraphBridge,
+                            decision: GateDecision) -> Optional[dict]:
+        """Try to build impact context using HybridScorer.
+
+        Only uses embedding index if already built (does not trigger building).
+        Returns systemMessage dict if successful, None to fall back.
+        """
+        if not HAS_EMBEDDINGS:
+            return None
+        try:
+            index = self._embedding_index
+            if index is None or index.size == 0:
+                return None
+
+            scorer = HybridScorer(bridge.graph, index)
+            ranked = scorer.rank_entities(prompt, top_k=5)
+            if not ranked:
+                return None
+
+            node_ids = [nid for nid, _score in ranked]
+            msg = format_impact_context(bridge, node_ids, budget=decision.budget)
+            if msg:
+                return {"systemMessage": msg}
+        except Exception as e:
+            logger.debug("Impact context failed: %s", e)
+        return None
+
+    def _try_cluster_context(self, prompt: str, bridge: DeltaGraphBridge,
+                             decision: GateDecision) -> Optional[dict]:
+        """Try to build cluster context using SubsystemClusterer.
+
+        Only uses clusterer if already fitted (does not trigger building).
+        Returns systemMessage dict if successful, None to fall back.
+        """
+        if not HAS_EMBEDDINGS:
+            return None
+        try:
+            index = self._embedding_index
+            if index is None or self._clusterer is None:
+                return None
+
+            clusters = self._clusterer.find_clusters_for_query(prompt, index, top_k=2)
+            if not clusters:
+                return None
+
+            msg = format_cluster_context(bridge, clusters, budget=decision.budget)
+            if msg:
+                return {"systemMessage": msg}
+        except Exception as e:
+            logger.debug("Cluster context failed: %s", e)
+        return None
 
     def _try_classify_as_query(self, user_prompt: str, bridge: DeltaGraphBridge) -> Optional[dict]:
         """Try classifying prompt as a relationship query.
