@@ -388,3 +388,73 @@ def _format_callees_plain(callees_data):
             lines.append(edge_str)
 
     return "\n".join(lines)
+
+
+def format_impact(impact_data):
+    """Format impact analysis as Rich Panel or plain text.
+
+    Args:
+        impact_data: Dictionary with keys: file, entity (optional),
+                    affected_files (list)
+
+    Returns:
+        Rich Panel if available, otherwise formatted string.
+    """
+    if RICH_AVAILABLE:
+        return _format_impact_rich(impact_data)
+    else:
+        return _format_impact_plain(impact_data)
+
+
+def _format_impact_rich(impact_data):
+    """Format impact analysis as Rich Panel."""
+    from rich.panel import Panel
+    from rich.text import Text
+
+    file_path = impact_data.get("file", "")
+    entity = impact_data.get("entity", "")
+    affected = impact_data.get("affected_files", [])
+
+    title = Text()
+    title.append("Impact of ", style=COLORS["header"])
+    title.append(file_path, style=COLORS["file"])
+    if entity:
+        title.append(f":{entity}", style=COLORS["node"])
+
+    if not affected:
+        content = Text("(no affected files)", style=COLORS["metadata"])
+    else:
+        lines = []
+        lines.append(Text(f"Affected files ({len(affected)}):", style=COLORS["header"]))
+        for f in sorted(affected):
+            file_text = Text()
+            file_text.append("  • ", style=COLORS["metadata"])
+            file_text.append(f, style=COLORS["file"])
+            lines.append(file_text)
+
+        from rich.console import Group
+        content = Group(*lines)
+
+    return Panel(content, title=title, title_align="left", border_style=COLORS["stat"])
+
+
+def _format_impact_plain(impact_data):
+    """Format impact analysis as plain text (fallback)."""
+    file_path = impact_data.get("file", "")
+    entity = impact_data.get("entity", "")
+    affected = impact_data.get("affected_files", [])
+
+    title = f"\nImpact of {file_path}"
+    if entity:
+        title += f":{entity}"
+    title += ":"
+
+    lines = [title]
+
+    if not affected:
+        lines.append("  (no affected files)")
+    else:
+        for f in sorted(affected):
+            lines.append(f"  {f}")
+
+    return "\n".join(lines)

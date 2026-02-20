@@ -139,3 +139,25 @@ def test_format_callers_returns_tree():
         assert result is not None
     else:
         assert isinstance(result, str)
+
+
+def test_format_impact_returns_panel():
+    """Verify format_impact returns Rich Panel or string."""
+    from streamrag.formatting import format_impact, RICH_AVAILABLE
+
+    impact_data = {
+        "file": "streamrag/bridge.py",
+        "entity": "process_change",
+        "affected_files": [
+            "streamrag/daemon.py",
+            "streamrag/watcher.py",
+            "tests/test_bridge.py",
+        ],
+    }
+
+    result = format_impact(impact_data)
+
+    if RICH_AVAILABLE:
+        assert result is not None
+    else:
+        assert isinstance(result, str)
