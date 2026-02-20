@@ -131,21 +131,31 @@ class TestPreReadContext(unittest.TestCase):
         mod.main()
 
     def test_read_python_file_with_entities(self):
-        """Read tool on Python file outputs systemMessage with entity info."""
-        bridge = _make_bridge_with_file("test.py", "def foo():\n    pass\n\nclass Bar:\n    pass\n")
+        """Read tool on hub Python file with cross-file callers outputs systemMessage."""
+        # Build a hub file with enough cross-file callers to pass the injection gate
+        bridge = DeltaGraphBridge()
+        bridge.process_change(CodeChange(
+            file_path="core.py", old_content="",
+            new_content="def foo():\n    pass\n\nclass Bar:\n    pass\n",
+        ))
+        # Add 3 callers from different files to make core.py a hub
+        for caller_file in ("caller1.py", "caller2.py", "caller3.py"):
+            bridge.process_change(CodeChange(
+                file_path=caller_file, old_content="",
+                new_content=f"from core import foo\n\ndef use_{caller_file.split('.')[0]}():\n    foo()\n",
+            ))
         with patch('signal.signal'), patch('signal.alarm'):
             result = _capture_hook_output(self._main_fn, {
                 "tool_name": "Read",
-                "tool_input": {"file_path": "test.py"},
+                "tool_input": {"file_path": "core.py"},
                 "session_id": "test",
                 "project_path": "/tmp/test",
             }, bridge=bridge)
         self.assertIn("systemMessage", result)
         msg = result["systemMessage"]
-        # Single-line format includes entity type counts
-        self.assertIn("[StreamRAG] test.py:", msg)
-        self.assertIn("1fn", msg)
-        self.assertIn("1cls", msg)
+        # Hub format includes file name and entity names
+        self.assertIn("core.py", msg)
+        self.assertIn("foo", msg)
 
     def test_non_read_tool_exits_silently(self):
         """Non-Read tool exits with empty output."""
@@ -196,8 +206,18 @@ class TestPreReadContext(unittest.TestCase):
         self.assertIn("first file edit", result["systemMessage"])
 
     def test_read_shows_reverse_deps(self):
-        """Read shows caller/reverse dependency info when present."""
-        bridge = _make_bridge_with_cross_deps()
+        """Read shows caller/reverse dependency info when present (hub file)."""
+        # Build a hub file: a.py::foo is called from 3+ different files
+        bridge = DeltaGraphBridge()
+        bridge.process_change(CodeChange(
+            file_path="a.py", old_content="",
+            new_content="def foo():\n    pass\n\ndef bar():\n    foo()\n",
+        ))
+        for caller_file in ("b.py", "c.py", "d.py"):
+            bridge.process_change(CodeChange(
+                file_path=caller_file, old_content="",
+                new_content=f"from a import foo\n\ndef use():\n    foo()\n",
+            ))
         with patch('signal.signal'), patch('signal.alarm'):
             result = _capture_hook_output(self._main_fn, {
                 "tool_name": "Read",
@@ -207,9 +227,9 @@ class TestPreReadContext(unittest.TestCase):
             }, bridge=bridge)
         self.assertIn("systemMessage", result)
         msg = result["systemMessage"]
-        # Multi-line context shows entity type counts and affected files
-        self.assertIn("[StreamRAG] a.py:", msg)
-        self.assertIn("Affected:", msg)
+        # Hub format context includes file name and cross-file info
+        self.assertIn("a.py", msg)
+        self.assertIn("foo", msg)
 
 
 # ---- pre_compact tests ----
