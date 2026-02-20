@@ -1,6 +1,7 @@
 """DeltaGraphBridge: Main pipeline for incremental graph updates."""
 
 import hashlib
+import os
 import psutil
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Set, Tuple
@@ -65,7 +66,8 @@ class DeltaGraphBridge:
     def __init__(self, graph: Optional[LiquidGraph] = None,
                  extractor_registry: Optional["ExtractorRegistry"] = None,
                  versioned: bool = False,
-                 memory_limit_mb: int = 2048) -> None:
+                 memory_limit_mb: int = 2048,
+                 batch_size: int = 100) -> None:
         self.graph = graph or LiquidGraph()
         self._file_contents: Dict[str, str] = {}
         self._tracked_files: Set[str] = set()
@@ -85,6 +87,9 @@ class DeltaGraphBridge:
         # Memory monitoring
         self._memory_limit_mb = memory_limit_mb
         self._process = psutil.Process()
+
+        # Batching
+        self._batch_size = batch_size
 
         # V2 components (opt-in)
         self._op_log: List = []  # List of V2 GraphOp objects
@@ -158,6 +163,103 @@ class DeltaGraphBridge:
         """
         current_mb = self.get_memory_usage()
         return current_mb >= (self._memory_limit_mb * threshold)
+
+    def process_file_addition(self, file_path):
+        """Process a new file being added to the graph.
+
+        Args:
+            file_path: Path to the file to process
+
+        Returns:
+            List of GraphOperations from processing the file
+        """
+        # Read file content
+        with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+            new_content = f.read()
+
+        # Process as a change with empty old content
+        from streamrag.models import CodeChange
+        change = CodeChange(
+            file_path=file_path,
+            old_content="",
+            new_content=new_content
+        )
+        return self.process_change(change)
+
+    def process_files_batched(self, file_paths, show_progress=False):
+        """Process multiple files in batches with memory management.
+
+        Args:
+            file_paths: List of file paths to process
+            show_progress: Whether to print progress updates
+
+        Returns:
+            int: Number of files successfully processed
+        """
+        import gc
+
+        total = len(file_paths)
+        processed = 0
+
+        for i in range(0, total, self._batch_size):
+            batch = file_paths[i:i + self._batch_size]
+
+            # Check memory before processing batch
+            if self._is_near_memory_limit():
+                if show_progress:
+                    memory_mb = self.get_memory_usage()
+                    print(f"⚠️  Memory usage: {memory_mb:.1f}MB / {self._memory_limit_mb}MB")
+                    print("   Running garbage collection...")
+
+                # Force garbage collection to free memory
+                gc.collect()
+
+            # Process batch
+            for file_path in batch:
+                try:
+                    if file_path.endswith('.py'):
+                        # Process Python file (will be implemented in process_file_addition)
+                        self.process_file_addition(file_path)
+                        processed += 1
+                except Exception as e:
+                    # Log error but continue with other files
+                    if show_progress:
+                        print(f"⚠️  Error processing {file_path}: {e}")
+
+            # Show progress
+            if show_progress and (i + len(batch)) % (self._batch_size * 5) == 0:
+                progress = (i + len(batch)) / total * 100
+                print(f"Progress: {progress:.1f}% ({i + len(batch)}/{total} files)")
+
+        return processed
+
+    def process_directory(self, directory, show_progress=True):
+        """Process all files in a directory.
+
+        Args:
+            directory: Path to directory to process
+            show_progress: Whether to show progress updates
+
+        Returns:
+            int: Number of files processed
+        """
+        # Discover all Python files
+        files = []
+        for root, dirs, filenames in os.walk(directory):
+            # Skip common ignore directories
+            dirs[:] = [d for d in dirs if d not in {
+                'node_modules', '.git', '__pycache__', '.venv', 'venv',
+                '.pytest_cache', '.mypy_cache', 'build', 'dist'
+            }]
+
+            for filename in filenames:
+                if filename.endswith('.py'):
+                    files.append(os.path.join(root, filename))
+
+        if show_progress:
+            print(f"Found {len(files)} Python files")
+
+        return self.process_files_batched(files, show_progress=show_progress)
 
     def _extract(self, source: str, file_path: str = "",
                   shadow_fallback: bool = False) -> List[ASTEntity]:
