@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Colorful terminal output using Rich library
+- Category-based color scheme for nodes, edges, files, and stats
+- Rich Table formatting for stats and summary displays
+- Rich Tree formatting for callers/callees relationships
+- Rich Panel formatting for entity details and impact analysis
+- Graceful fallback to plain text when Rich unavailable
+- `--no-color` flag to disable colored output
+- `STREAMRAG_NO_COLOR` and `NO_COLOR` environment variable support
+
+### Changed
+- `scripts/query_graph.py` commands now use Rich formatters for better visual output
+- Test assertions updated to match new Rich panel format
+
 ## v2.0.0
 
 **83 files changed, 11,491 insertions, 288 deletions | 1,020 tests (up from ~870)**
