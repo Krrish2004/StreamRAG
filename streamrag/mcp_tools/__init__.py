@@ -33,3 +33,9 @@ def register_all_tools(mcp: "FastMCP", server: "StreamRAGMCPServer") -> None:
 
     register_navigation(mcp, server)
     logger.debug("register_all_tools: navigation tools registered")
+
+    # Analysis tools (analyze_impact, find_path, find_dead_code, find_cycles)
+    from streamrag.mcp_tools.analysis import register as register_analysis
+
+    register_analysis(mcp, server)
+    logger.debug("register_all_tools: analysis tools registered")
