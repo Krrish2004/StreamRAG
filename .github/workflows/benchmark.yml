@@ -1,0 +1,42 @@
+name: Performance Benchmarks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,ast,parsers]"
+
+      - name: Run performance benchmarks
+        run: |
+          pytest tests/performance/ -v -m benchmark --tb=short
+
+      - name: Check for performance regressions
+        run: |
+          echo "Performance benchmarks completed. Review output for any failures."
+          echo "Benchmarks will fail if performance targets are not met:"
+          echo "  - Parse 100 files: <3s"
+          echo "  - Parse 1000 files: <15s"
+          echo "  - Single file update: <100ms"
+          echo "  - Queries: <100ms"
+          echo "  - Memory for 1000 files: <100MB"
