@@ -6,6 +6,7 @@ from streamrag.convention_resolvers import (
     ConventionMatch,
     ConventionResolverRegistry,
     TauriCommandResolver,
+    TauriEventResolver,
     BarrelReExportResolver,
     create_default_convention_registry,
 )
@@ -120,6 +121,100 @@ class TestBarrelReExportResolver:
         assert resolver.can_resolve("app.ts", "Foo", nodes, nodes_by_name)
 
 
+class TestTauriEventResolver:
+    """TauriEventResolver: Rust emit("event") <-> TS listen("event")."""
+
+    def test_rust_emit_to_ts_listener(self):
+        """Rust function emitting event -> match TS function that listens."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "rs1": _make_node("rs1", "handle_shortcut", "src-tauri/shortcuts.rs",
+                               properties={"calls": ["emit_all", "escape_pressed"]}),
+            "ts1": _make_node("ts1", "useEventListeners", "src/hooks/useEventListeners.ts",
+                               properties={"calls": ["listen", "escape_pressed"]}),
+        }
+        nodes_by_name = {
+            "handle_shortcut": {"rs1"},
+            "useEventListeners": {"ts1"},
+        }
+
+        match = resolver.resolve(
+            "src-tauri/shortcuts.rs", "escape_pressed", nodes, nodes_by_name,
+        )
+        assert match is not None
+        assert match.target_name == "useEventListeners"
+        assert match.target_file == "src/hooks/useEventListeners.ts"
+        assert match.convention == "tauri_event"
+        assert match.confidence == "low"
+
+    def test_ts_emit_to_rust_listener(self):
+        """TS function emitting event -> match Rust function that listens."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "ts1": _make_node("ts1", "sendConfig", "src/settings.tsx",
+                               properties={"calls": ["emit", "config_update"]}),
+            "rs1": _make_node("rs1", "on_config", "src-tauri/config.rs",
+                               properties={"calls": ["listen", "config_update"]}),
+        }
+        nodes_by_name = {
+            "sendConfig": {"ts1"},
+            "on_config": {"rs1"},
+        }
+
+        match = resolver.resolve(
+            "src/settings.tsx", "config_update", nodes, nodes_by_name,
+        )
+        assert match is not None
+        assert match.target_name == "on_config"
+        assert match.target_file == "src-tauri/config.rs"
+
+    def test_no_match_when_no_listener(self):
+        """No cross-language listener -> no match."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "rs1": _make_node("rs1", "emitter", "src-tauri/lib.rs",
+                               properties={"calls": ["emit_all", "some_event"]}),
+        }
+        nodes_by_name = {"emitter": {"rs1"}}
+
+        match = resolver.resolve(
+            "src-tauri/lib.rs", "some_event", nodes, nodes_by_name,
+        )
+        assert match is None
+
+    def test_no_match_when_same_language(self):
+        """Both in same language -> resolver only matches cross-language."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "ts1": _make_node("ts1", "emitter", "src/a.ts",
+                               properties={"calls": ["emit", "my_event"]}),
+            "ts2": _make_node("ts2", "listener", "src/b.ts",
+                               properties={"calls": ["listen", "my_event"]}),
+        }
+        nodes_by_name = {"emitter": {"ts1"}, "listener": {"ts2"}}
+
+        # From TS source looking for TS target -> no cross-language match
+        match = resolver.resolve("src/a.ts", "my_event", nodes, nodes_by_name)
+        assert match is None
+
+    def test_can_resolve_only_for_unresolved_names(self):
+        """can_resolve returns False when name has a function definition."""
+        resolver = TauriEventResolver()
+        nodes = {"fn1": _make_node("fn1", "escape_pressed", "lib.rs")}
+        nodes_by_name = {"escape_pressed": {"fn1"}}
+        assert not resolver.can_resolve("app.tsx", "escape_pressed", nodes, nodes_by_name)
+
+        # Name has no definition -> should activate
+        assert resolver.can_resolve("app.tsx", "escape_pressed", {}, {})
+
+    def test_can_resolve_only_for_rust_or_ts(self):
+        """can_resolve returns False for Python sources."""
+        resolver = TauriEventResolver()
+        assert not resolver.can_resolve("main.py", "event", {}, {})
+        assert resolver.can_resolve("app.tsx", "event", {}, {})
+        assert resolver.can_resolve("lib.rs", "event", {}, {})
+
+
 class TestConventionResolverRegistry:
     """Registry chains resolvers, first match wins."""
 
@@ -158,8 +253,8 @@ class TestConventionResolverRegistry:
 
     def test_default_registry_has_resolvers(self):
         registry = create_default_convention_registry()
-        # Should have at least 2 resolvers
-        assert len(registry._resolvers) >= 2
+        # Should have at least 3 resolvers
+        assert len(registry._resolvers) >= 3
 
 
 class TestConventionResolverIntegration:
