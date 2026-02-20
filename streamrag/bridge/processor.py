@@ -171,11 +171,47 @@ class DeltaGraphBridge:
 
     # Delegate other methods and attributes to original implementation
     def __getattr__(self, name):
-        """Delegate any missing attributes to original implementation."""
+        """Delegate missing attributes to the original DeltaGraphBridge implementation.
+
+        This wrapper delegates most attributes to self._original (DeltaGraphBridge),
+        enabling incremental refactoring without breaking existing code. Only
+        attributes explicitly defined on DeltaGraphBridgeWrapper take precedence.
+
+        Delegation pattern allows gradual migration from monolithic _original.py
+        to modular processor components.
+
+        Args:
+            name: Attribute name to look up
+
+        Returns:
+            Attribute value from _original implementation
+
+        Raises:
+            AttributeError: If attribute doesn't exist on _original either
+        """
         return getattr(self._original, name)
 
     def __setattr__(self, name, value):
-        """Handle attribute setting, delegating to original when appropriate."""
+        """Route attribute setting to wrapper vs. delegated original implementation.
+
+        Routing logic:
+        - Wrapper attributes (graph, _original, etc.): Set on wrapper
+        - Delegated attributes (everything else): Set on self._original
+
+        This ensures that attributes owned by the wrapper (like self.graph) are
+        stored on the wrapper instance, while attributes owned by the original
+        implementation are delegated properly.
+
+        Special case: During __init__, _original doesn't exist yet, so set all
+        attributes on wrapper temporarily.
+
+        Args:
+            name: Attribute name to set
+            value: Value to assign
+
+        Returns:
+            None (mutates either self or self._original)
+        """
         # These attributes belong to the wrapper itself
         wrapper_attrs = {
             '_original', 'graph', '_memory_limit_mb', '_batch_size', '_language',

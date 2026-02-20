@@ -283,7 +283,31 @@ class ReactASTExtractor(LanguageExtractor):
     def _collect_require_imports(
         self, root, source_bytes: bytes, entities: List[ASTEntity],
     ) -> None:
-        """Handle CommonJS require() patterns."""
+        """Handle CommonJS require() patterns for import detection.
+
+        Detects CommonJS module imports:
+        - Simple require: `const X = require('module')`
+        - Destructured require: `const {a, b} = require('module')`
+        - Nested destructuring: `const {x: {y}} = require('module')`
+
+        Extracts imported names and creates ASTEntity imports for the graph.
+
+        Algorithm:
+        1. Find all variable_declarator nodes with require call_expression
+        2. Extract module name from require('...')
+        3. Collect names from declarator (handles destructuring via _collect_destructured_names)
+        4. Create import entities for each (module, name) pair
+
+        Mutates entities list in-place by appending discovered imports.
+
+        Args:
+            root: tree-sitter root node
+            source_bytes: source code as bytes
+            entities: List to append import entities to (mutated in-place)
+
+        Returns:
+            None (mutates entities list)
+        """
         for node in root.children:
             if node.type not in ("lexical_declaration", "variable_declaration"):
                 continue
