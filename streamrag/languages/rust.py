@@ -12,13 +12,31 @@ class RustExtractor(RegexExtractor):
 
     @property
     def language_id(self) -> str:
+        """Return the language identifier for Rust.
+
+        Returns:
+            Language ID string 'rust'
+        """
         return "rust"
 
     @property
     def supported_extensions(self) -> List[str]:
+        """Return file extensions handled by this extractor.
+
+        Returns:
+            List containing '.rs' extension
+        """
         return [".rs"]
 
     def can_handle(self, file_path: str) -> bool:
+        """Check if this extractor can handle the given file.
+
+        Args:
+            file_path: Path to source file
+
+        Returns:
+            True if file has .rs extension
+        """
         return file_path.endswith(".rs")
 
     # ── Comment/string stripping override for Rust raw strings ──────────
@@ -36,6 +54,18 @@ class RustExtractor(RegexExtractor):
     )
 
     def _strip_comments_and_strings(self, source: str) -> str:
+        """Remove Rust comments and string literals from source code.
+
+        Strips line comments (//), block comments (/* */), raw strings (r"...",
+        r#"..."#), byte strings, char literals, and regular string literals.
+        Replaces each stripped token with spaces to preserve line numbers.
+
+        Args:
+            source: Rust source code to process
+
+        Returns:
+            Source code with comments and strings replaced by spaces
+        """
         def _replace(m: re.Match) -> str:
             return re.sub(r'[^\n]', ' ', m.group(0))
         return self._RUST_STRIP_PATTERN.sub(_replace, source)
@@ -98,6 +128,17 @@ class RustExtractor(RegexExtractor):
     )
 
     def _get_declaration_patterns(self) -> Dict[str, List[re.Pattern]]:
+        """Return regex patterns for Rust declarations grouped by entity type.
+
+        Patterns match:
+        - function: fn declarations, macro_rules! definitions
+        - class: structs, enums, traits, impl blocks
+        - variable: type aliases, const/static declarations
+        - module_code: mod declarations
+
+        Returns:
+            Dictionary mapping entity type to list of compiled regex patterns
+        """
         return {
             "function": [self._FN_PATTERN, self._MACRO_RULES_PATTERN],
             "class": [self._STRUCT_PATTERN, self._ENUM_PATTERN,
@@ -154,9 +195,34 @@ class RustExtractor(RegexExtractor):
     )
 
     def _get_import_patterns(self) -> List[re.Pattern]:
+        """Return regex patterns for Rust use statements.
+
+        Matches:
+        - Renamed imports: use foo::Bar as Baz;
+        - Braced imports: use foo::{Bar, Baz};
+        - Simple imports: use foo::Bar;
+        - Glob imports: use foo::*;
+
+        Returns:
+            List of compiled use statement patterns (order matters for precedence)
+        """
         return [self._USE_RENAME, self._USE_BRACED, self._USE_SIMPLE, self._USE_GLOB]
 
     def _parse_import_match(self, match: re.Match) -> List[Tuple[str, str]]:
+        """Parse Rust use statement into (module_path, imported_name) pairs.
+
+        Handles multiple use statement formats:
+        - Renamed: use foo::Bar as Baz; → [("foo", "Baz")]
+        - Simple: use foo::Bar; → [("foo", "Bar")]
+        - Braced: use foo::{Bar, Baz as Qux}; → [("foo", "Bar"), ("foo", "Qux")]
+        - Glob: use foo::*; → [("foo", "*")]
+
+        Args:
+            match: Regex match object from one of the use patterns
+
+        Returns:
+            List of (module_path, imported_name) tuples
+        """
         pattern = match.re
         if pattern is self._USE_RENAME:
             path = match.group("path")
@@ -210,7 +276,17 @@ class RustExtractor(RegexExtractor):
     # ── Builtin filters ─────────────────────────────────────────────────
 
     def _get_builtin_names(self) -> FrozenSet[str]:
+        """Return Rust language built-in type names.
+
+        Returns:
+            Frozen set of Rust primitive types and std prelude types
+        """
         return RUST_BUILTINS
 
     def _get_common_methods(self) -> FrozenSet[str]:
+        """Return common method names across Rust standard library.
+
+        Returns:
+            Frozen set of frequently-used method names from std types
+        """
         return RUST_COMMON_METHODS

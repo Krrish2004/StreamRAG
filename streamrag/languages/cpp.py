@@ -12,13 +12,31 @@ class CppExtractor(RegexExtractor):
 
     @property
     def language_id(self) -> str:
+        """Return the language identifier for C++.
+
+        Returns:
+            Language ID string 'cpp'
+        """
         return "cpp"
 
     @property
     def supported_extensions(self) -> List[str]:
+        """Return file extensions handled by this extractor.
+
+        Returns:
+            List of C++ source and header file extensions
+        """
         return [".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h"]
 
     def can_handle(self, file_path: str) -> bool:
+        """Check if this extractor can handle the given file.
+
+        Args:
+            file_path: Path to source file
+
+        Returns:
+            True if file matches any C++ extension
+        """
         return any(file_path.endswith(ext) for ext in self.supported_extensions)
 
     # ── Comment/string stripping (C++ has no backtick strings) ──────────
@@ -35,6 +53,18 @@ class CppExtractor(RegexExtractor):
     )
 
     def _strip_comments_and_strings(self, source: str) -> str:
+        """Remove C++ comments, strings, and raw strings from source code.
+
+        Strips line comments (//), block comments (/* */), char literals ('x'),
+        string literals ("foo"), and raw strings (R"delim(...)delim").
+        Replaces each stripped token with spaces to preserve line numbers.
+
+        Args:
+            source: C++ source code to process
+
+        Returns:
+            Source code with comments and strings replaced by spaces
+        """
         def _replace(m: re.Match) -> str:
             return re.sub(r'[^\n]', ' ', m.group(0))
         return self._CPP_STRIP_PATTERN.sub(_replace, source)
@@ -104,6 +134,16 @@ class CppExtractor(RegexExtractor):
     )
 
     def _get_declaration_patterns(self) -> Dict[str, List[re.Pattern]]:
+        """Return regex patterns for C++ declarations grouped by entity type.
+
+        Patterns match:
+        - function: regular functions, constructors, destructors
+        - class: classes, structs, enums (including enum class), namespaces
+        - variable: using aliases, typedefs
+
+        Returns:
+            Dictionary mapping entity type to list of compiled regex patterns
+        """
         return {
             "function": [self._FUNC_PATTERN, self._CTOR_PATTERN],
             "class": [self._CLASS_PATTERN, self._STRUCT_PATTERN,
@@ -127,9 +167,32 @@ class CppExtractor(RegexExtractor):
     )
 
     def _get_import_patterns(self) -> List[re.Pattern]:
+        """Return regex patterns for C++ include and using directives.
+
+        Matches:
+        - Local includes: #include "header.h"
+        - System includes: #include <vector>
+        - Using namespace: using namespace std;
+
+        Returns:
+            List of compiled include/using patterns
+        """
         return [self._INCLUDE_LOCAL, self._INCLUDE_SYSTEM, self._USING_NS]
 
     def _parse_import_match(self, match: re.Match) -> List[Tuple[str, str]]:
+        """Parse C++ include/using directive into (module_path, imported_name) pairs.
+
+        Handles:
+        - Local includes: #include "foo.h" → [(".", "foo.h")]
+        - System includes: #include <vector> → [("", "vector")]
+        - Using namespace: using namespace std; → [("std", "std")]
+
+        Args:
+            match: Regex match object from one of the import patterns
+
+        Returns:
+            List of (module_path, imported_name) tuples
+        """
         pattern = match.re
         if pattern is self._INCLUDE_LOCAL:
             path = match.group("path")
@@ -148,7 +211,17 @@ class CppExtractor(RegexExtractor):
     # ── Builtin filters ─────────────────────────────────────────────────
 
     def _get_builtin_names(self) -> FrozenSet[str]:
+        """Return C++ language built-in type names.
+
+        Returns:
+            Frozen set of C++ primitive types and STL types
+        """
         return CPP_BUILTINS
 
     def _get_common_methods(self) -> FrozenSet[str]:
+        """Return common method names across C++ standard library.
+
+        Returns:
+            Frozen set of frequently-used STL method names
+        """
         return CPP_COMMON_METHODS
