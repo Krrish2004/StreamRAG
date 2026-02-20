@@ -161,3 +161,26 @@ def test_format_impact_returns_panel():
         assert result is not None
     else:
         assert isinstance(result, str)
+
+
+def test_format_summary_returns_panel():
+    """Verify format_summary returns Rich Panel or string."""
+    from streamrag.formatting import format_summary, RICH_AVAILABLE
+
+    summary_data = {
+        "node_count": 1234,
+        "edge_count": 3567,
+        "file_count": 89,
+        "type_counts": {"function": 800, "class": 150, "variable": 284},
+        "key_classes": [("MyClass", 15), ("Helper", 10)],
+        "entry_points": [("main", 50), ("init", 30)],
+        "core_utilities": [("utils.helper", 40)],
+        "hot_spots": [("bridge.py", 120)],
+    }
+
+    result = format_summary(summary_data)
+
+    if RICH_AVAILABLE:
+        assert result is not None
+    else:
+        assert isinstance(result, str)

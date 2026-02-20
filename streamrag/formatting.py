@@ -458,3 +458,134 @@ def _format_impact_plain(impact_data):
             lines.append(f"  {f}")
 
     return "\n".join(lines)
+
+
+def format_summary(summary_data):
+    """Format architecture summary as Rich Panel or plain text.
+
+    Args:
+        summary_data: Dictionary with keys: node_count, edge_count,
+                     file_count, type_counts, key_classes, entry_points,
+                     core_utilities, hot_spots
+
+    Returns:
+        Rich Panel with tables if available, otherwise formatted string.
+    """
+    if RICH_AVAILABLE:
+        return _format_summary_rich(summary_data)
+    else:
+        return _format_summary_plain(summary_data)
+
+
+def _format_summary_rich(summary_data):
+    """Format summary as Rich Panel with multiple tables."""
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+    from rich.console import Group
+
+    # Overview stats
+    overview = Table(show_header=False, box=None, padding=(0, 1))
+    overview.add_column("Metric", style=COLORS["header"])
+    overview.add_column("Value", style=COLORS["stat"], justify="right")
+
+    overview.add_row("Entities", str(summary_data.get("node_count", 0)))
+    overview.add_row("Edges", str(summary_data.get("edge_count", 0)))
+    overview.add_row("Files", str(summary_data.get("file_count", 0)))
+
+    # Type counts
+    type_counts = summary_data.get("type_counts", {})
+    for entity_type, count in sorted(type_counts.items()):
+        overview.add_row(f"  {entity_type}", str(count))
+
+    sections = [Text("Architecture Summary", style=COLORS["header"]), overview]
+
+    # Key classes
+    key_classes = summary_data.get("key_classes", [])
+    if key_classes:
+        sections.append(Text("\nKey Classes (by method count):", style=COLORS["header"]))
+        for cls_name, count in key_classes[:10]:
+            cls_text = Text()
+            cls_text.append("  • ", style=COLORS["metadata"])
+            cls_text.append(cls_name, style=COLORS["node"])
+            cls_text.append(f": {count} methods", style=COLORS["stat"])
+            sections.append(cls_text)
+
+    # Entry points
+    entry_points = summary_data.get("entry_points", [])
+    if entry_points:
+        sections.append(Text("\nEntry Points (cross-file fan-in):", style=COLORS["header"]))
+        for name, count in entry_points[:10]:
+            entry_text = Text()
+            entry_text.append("  • ", style=COLORS["metadata"])
+            entry_text.append(name, style=COLORS["node"])
+            entry_text.append(f": {count} callers", style=COLORS["stat"])
+            sections.append(entry_text)
+
+    # Core utilities
+    core_utils = summary_data.get("core_utilities", [])
+    if core_utils:
+        sections.append(Text("\nCore Utilities (cross-file fan-out):", style=COLORS["header"]))
+        for name, count in core_utils[:10]:
+            util_text = Text()
+            util_text.append("  • ", style=COLORS["metadata"])
+            util_text.append(name, style=COLORS["node"])
+            util_text.append(f": {count} deps", style=COLORS["stat"])
+            sections.append(util_text)
+
+    # Hot spots
+    hot_spots = summary_data.get("hot_spots", [])
+    if hot_spots:
+        sections.append(Text("\nHot Spots (cross-file edges):", style=COLORS["header"]))
+        for file_path, count in hot_spots[:10]:
+            import os
+            hot_text = Text()
+            hot_text.append("  • ", style=COLORS["metadata"])
+            hot_text.append(os.path.basename(file_path), style=COLORS["file"])
+            hot_text.append(f": {count} edges", style=COLORS["stat"])
+            sections.append(hot_text)
+
+    content = Group(*sections)
+
+    return Panel(content, title="StreamRAG Architecture Summary",
+                title_align="left", border_style=COLORS["header"])
+
+
+def _format_summary_plain(summary_data):
+    """Format summary as plain text (fallback)."""
+    lines = ["\nArchitecture Summary"]
+    lines.append("=" * 50)
+    lines.append(f"Entities: {summary_data.get('node_count', 0)}  "
+                f"Edges: {summary_data.get('edge_count', 0)}  "
+                f"Files: {summary_data.get('file_count', 0)}")
+
+    type_counts = summary_data.get("type_counts", {})
+    for entity_type, count in sorted(type_counts.items()):
+        lines.append(f"  {entity_type}: {count}")
+
+    key_classes = summary_data.get("key_classes", [])
+    if key_classes:
+        lines.append("\nKey Classes (by method count, top 10):")
+        for cls_name, count in key_classes[:10]:
+            lines.append(f"  {cls_name}: {count} methods")
+
+    entry_points = summary_data.get("entry_points", [])
+    if entry_points:
+        lines.append("\nEntry Points (highest cross-file fan-in, top 10):")
+        for name, count in entry_points[:10]:
+            lines.append(f"  {name}: {count} callers")
+
+    core_utils = summary_data.get("core_utilities", [])
+    if core_utils:
+        lines.append("\nCore Utilities (highest cross-file fan-out, top 10):")
+        for name, count in core_utils[:10]:
+            lines.append(f"  {name}: {count} deps")
+
+    hot_spots = summary_data.get("hot_spots", [])
+    if hot_spots:
+        lines.append("\nHot Spots (most cross-file edges, top 10):")
+        import os
+        for file_path, count in hot_spots[:10]:
+            lines.append(f"  {os.path.basename(file_path)}: {count} cross-file edges")
+
+    return "\n".join(lines)
