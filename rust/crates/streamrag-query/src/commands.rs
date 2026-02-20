@@ -301,7 +301,7 @@ fn cmd_rdeps(
         }
     };
 
-    let max_depth = depth.unwrap_or(1);
+    let max_depth = depth.unwrap_or(1).clamp(1, 10);
 
     if max_depth <= 1 {
         // Original 1-hop behavior (unchanged)

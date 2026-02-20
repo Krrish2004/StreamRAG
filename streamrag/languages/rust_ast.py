@@ -1014,7 +1014,8 @@ class RustASTExtractor(LanguageExtractor):
                 bare = bare.split("::")[-1] if "::" in bare else bare
                 # Check if this is an emit method -> extract string arg
                 if bare in _RUST_EMIT_METHODS:
-                    self._extract_rust_ipc_string(node, source_bytes, calls, seen)
+                    skip_first = (bare == "emit_to")
+                    self._extract_rust_ipc_string(node, source_bytes, calls, seen, skip_first)
                 is_builtin = bare in _COMBINED_BUILTINS or name in _COMBINED_BUILTINS
                 is_common = bare in _COMBINED_COMMON
                 if not is_builtin and not is_common and name not in seen:
@@ -1034,14 +1035,14 @@ class RustASTExtractor(LanguageExtractor):
 
     def _extract_rust_ipc_string(
         self, call_node, source_bytes: bytes, calls: List[str], seen: set,
+        skip_first: bool = False,
     ) -> None:
-        """Extract first string argument from Rust emit/emit_all/emit_to calls.
+        """Extract event name string argument from Rust emit calls.
 
-        When a Rust function calls an IPC emit method like
-        ``app.emit_all("escape_pressed", payload)``, the first string literal
-        argument (``"escape_pressed"``) is the event name. This method extracts
-        that event name and appends it to *calls* so it can be used for
-        cross-language edge creation.
+        For ``emit``/``emit_all``, the first string literal is the event name.
+        For ``emit_to("window", "event", ...)``, the first string is the
+        window label — pass *skip_first=True* to extract the second string
+        instead.
 
         Only valid identifiers (matching ``[A-Za-z_]\\w*``) are extracted;
         URLs, paths, or other non-identifier strings are ignored.
@@ -1051,16 +1052,21 @@ class RustASTExtractor(LanguageExtractor):
             source_bytes: source code as bytes
             calls: List to append extracted event names to (mutated in-place)
             seen: Set for deduplication (mutated in-place)
+            skip_first: If True, skip the first string_literal (for emit_to)
         """
         for child in call_node.children:
             if child.type == "arguments":
+                found_first = False
                 for arg in child.children:
                     if arg.type == "string_literal":
+                        if skip_first and not found_first:
+                            found_first = True
+                            continue
                         raw = self._node_text(arg, source_bytes).strip('"')
                         if raw and re.match(r'^[A-Za-z_]\w*$', raw) and raw not in seen:
                             seen.add(raw)
                             calls.append(raw)
-                        return  # Only first string argument
+                        return
                 return
 
     def _call_callee_name(

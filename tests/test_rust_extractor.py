@@ -401,6 +401,6 @@ fn notify_window(app: AppHandle) {
     entities = extractor.extract(source, "notify.rs")
     fn_entity = next((e for e in entities if e.name == "notify_window"), None)
     assert fn_entity is not None
-    # emit_to's first string arg is the window label, not event name,
-    # but we still extract it as it matches identifier pattern
-    assert "main_window" in fn_entity.calls
+    # emit_to skips first string arg (window label), extracts second (event name)
+    assert "theme_changed" in fn_entity.calls
+    assert "main_window" not in fn_entity.calls

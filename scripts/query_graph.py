@@ -251,7 +251,7 @@ def cmd_rdeps(bridge, args):
     while i < len(args):
         if args[i] == "--depth" and i + 1 < len(args):
             try:
-                depth = int(args[i + 1])
+                depth = max(1, min(int(args[i + 1]), 10))
             except ValueError:
                 depth = 1
             i += 2
