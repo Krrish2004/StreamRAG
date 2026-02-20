@@ -44,7 +44,46 @@ from streamrag.parsers.manager import ParserDaemonManager
 
 logger = logging.getLogger("streamrag.daemon")
 
-SAVE_INTERVAL_S = 60.0
+# ============================================================================
+# Constants: Magic numbers extracted for maintainability
+# ============================================================================
+
+# Auto-initialization timeouts and limits
+AUTO_INIT_TIMEOUT_SECONDS: float = 7.0  # Max time for auto-init discovery (balance: quick enough for IDE, long enough for medium projects)
+AUTO_INIT_MAX_FILES: int = 200  # Max files to process during auto-init (prevents blocking on huge repos)
+AUTO_INIT_BATCH_SIZE: int = 20  # Files per batch during auto-init (allows progress reporting)
+
+# Context and output limits
+DEFAULT_CONTEXT_BUDGET: int = 1000  # Token budget when STREAMRAG_CONTEXT_BUDGET not set (fits in typical IDE context window)
+MAX_OUTPUT_LENGTH: int = 2000  # Truncate command outputs longer than this (prevents overwhelming context)
+MAX_USER_PROMPT_CONTEXT: int = 500  # Max chars of graph context to inject into user prompts (prevents context pollution)
+
+# Background task intervals (seconds)
+SAVE_INTERVAL_SECONDS: float = 60.0  # How often to save graph to disk (balance: frequent enough to prevent loss, infrequent enough to not thrash disk)
+DEBOUNCE_DELAY_SECONDS: float = 0.5  # Delay before processing buffered file changes (allows multiple keystrokes to settle)
+PROPAGATION_LOOP_INTERVAL: float = 0.2  # How often to drain async propagation queue (fast enough for responsiveness)
+FILE_WATCH_INTERVAL: float = 2.0  # Base interval for filesystem polling (slow enough to not thrash CPU)
+
+# File change detection
+MAX_BATCH_SIZE: int = 50  # Max files to process in one batch (prevents blocking event loop for too long)
+FILE_WATCH_BATCH_SIZE: int = 20  # Max files to process per file-watch cycle (prevents blocking on large changesets)
+FILE_WATCH_MAX_BACKOFF: float = 60.0  # Max backoff interval on repeated errors (prevents spinning on persistent failures)
+
+# Graph statistics thresholds
+LARGE_GRAPH_NODE_COUNT: int = 1000  # Warn if graph exceeds this size (indicates performance may degrade)
+LARGE_GRAPH_EDGE_COUNT: int = 5000  # Warn if edges exceed this (indicates complex dependency graph)
+MAX_CROSS_FILE_DEPS_DISPLAY: int = 10  # Max cross-file deps to show in compact summary (prevents overwhelming output)
+MAX_AFFECTED_FILES_DISPLAY: int = 4  # Max affected files to show per entity (keeps output concise)
+MAX_CALLERS_DISPLAY: int = 3  # Max callers to show in breaking change warnings (keeps output focused)
+MAX_ENTITY_MATCHES: int = 5  # Max entity matches to show in user prompt classification (prevents spam)
+
+# Network/RPC timeouts
+CLIENT_READ_TIMEOUT: float = 10.0  # Max time to wait for client request (prevents hung connections)
+
+# Cleanup and maintenance
+CLEANUP_MODULO: int = 10  # Run cleanup every Nth process_change call (balances overhead vs staleness)
+
+SAVE_INTERVAL_S = SAVE_INTERVAL_SECONDS  # Legacy alias for backward compatibility
 SKIP_DIRS = {
     ".git", "__pycache__", "node_modules", "venv", ".venv",
     ".tox", ".mypy_cache", ".pytest_cache", "dist", "build", ".eggs",
@@ -150,7 +189,7 @@ class StreamRAGDaemon:
             self.bridge = self._load_or_create_bridge()
         return self.bridge
 
-    def _maybe_auto_init(self, max_files: int = 200, timeout_s: float = 7.0) -> None:
+    def _maybe_auto_init(self, max_files: int = AUTO_INIT_MAX_FILES, timeout_s: float = AUTO_INIT_TIMEOUT_SECONDS) -> None:
         """Auto-initialize graph from project directory (idempotent)."""
         if self._initialized:
             return
@@ -203,9 +242,9 @@ class StreamRAGDaemon:
         self._initialized = True
 
     def _cleanup_deleted_files(self) -> None:
-        """Remove nodes for files that no longer exist on disk (every 10th call)."""
+        """Remove nodes for files that no longer exist on disk (every Nth call)."""
         self._cleanup_counter += 1
-        if self._cleanup_counter % 10 != 1:
+        if self._cleanup_counter % CLEANUP_MODULO != 1:
             return
 
         bridge = self._ensure_bridge()
@@ -378,7 +417,7 @@ class StreamRAGDaemon:
             if op.op_type == "remove_node" and op.properties.get("had_callers"):
                 callers = op.properties["had_callers"]
                 breaking.append(
-                    f"{op.properties['name']} removed (used by {', '.join(callers[:3])})"
+                    f"{op.properties['name']} removed (used by {', '.join(callers[:MAX_CALLERS_DISPLAY])})"
                 )
         if breaking:
             msg += " | BREAKING: " + "; ".join(breaking)
@@ -396,7 +435,7 @@ class StreamRAGDaemon:
                     new_adds = {op.properties.get("name") for op in ops if op.op_type == "add_node"}
                     new_dead = [n for n in dead if n.name in new_adds]
                     if new_dead:
-                        warnings.append(f"New unused: {', '.join(n.name for n in new_dead[:3])}")
+                        warnings.append(f"New unused: {', '.join(n.name for n in new_dead[:MAX_CALLERS_DISPLAY])}")
             except Exception:
                 pass
             if warnings:
@@ -462,7 +501,7 @@ class StreamRAGDaemon:
                 if hasattr(self, '_last_read_context') and self._last_read_context.get("file") == file_path:
                     return self._last_read_context.get("result", {})
 
-        budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", "1000"))
+        budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", str(DEFAULT_CONTEXT_BUDGET)))
         try:
             from streamrag.agent.context_builder import get_context_for_file, format_rich_context
             context = get_context_for_file(bridge, file_path)
@@ -563,9 +602,9 @@ class StreamRAGDaemon:
             command, args = result
             output = self._execute_command(bridge, command, args)
             if output:
-                # Truncate for prompt context (500 chars max)
-                if len(output) > 500:
-                    output = output[:500] + "\n... (truncated)"
+                # Truncate for prompt context
+                if len(output) > MAX_USER_PROMPT_CONTEXT:
+                    output = output[:MAX_USER_PROMPT_CONTEXT] + "\n... (truncated)"
                 return {"systemMessage": f"[StreamRAG] Relevant graph context:\n{output}"}
 
         # Scan for entity/file mentions in the prompt
@@ -592,9 +631,9 @@ class StreamRAGDaemon:
 
                 info = f"{node.name} ({node.type}, {os.path.basename(node.file_path)} L{node.line_start}-{node.line_end})"
                 if cross_callers:
-                    info += f" -- called by: {', '.join(cross_callers[:3])}"
+                    info += f" -- called by: {', '.join(cross_callers[:MAX_CALLERS_DISPLAY])}"
                 if affected:
-                    aff_names = sorted(set(os.path.basename(f) for f in affected))[:4]
+                    aff_names = sorted(set(os.path.basename(f) for f in affected))[:MAX_AFFECTED_FILES_DISPLAY]
                     info += f" -- affects: {', '.join(aff_names)}"
                 matches.append(info)
 
@@ -611,13 +650,13 @@ class StreamRAGDaemon:
                         for f in bridge.get_affected_files(fp, node.name):
                             affected.add(f)
                     if affected:
-                        aff_names = sorted(set(os.path.basename(f) for f in affected))[:4]
+                        aff_names = sorted(set(os.path.basename(f) for f in affected))[:MAX_AFFECTED_FILES_DISPLAY]
                         matches.append(f"{fp} -- affects: {', '.join(aff_names)}")
                     else:
                         matches.append(fp)
                     break
 
-        matches = matches[:5]
+        matches = matches[:MAX_ENTITY_MATCHES]
         if matches:
             lines = ["[StreamRAG] Relevant graph context:"]
             for m in matches:
@@ -658,7 +697,7 @@ class StreamRAGDaemon:
 
         if cross_file:
             lines.append(f"Cross-file deps ({len(cross_file)}):")
-            for dep in cross_file[:10]:
+            for dep in cross_file[:MAX_CROSS_FILE_DEPS_DISPLAY]:
                 lines.append(f"  {dep}")
 
         return {"systemMessage": "\n".join(lines)}
@@ -689,8 +728,8 @@ class StreamRAGDaemon:
             output = buf.getvalue().strip()
             if not output:
                 return None
-            if len(output) > 2000:
-                output = output[:2000] + "\n... (truncated)"
+            if len(output) > MAX_OUTPUT_LENGTH:
+                output = output[:MAX_OUTPUT_LENGTH] + "\n... (truncated)"
             return output
         except Exception:
             return None
@@ -729,9 +768,9 @@ class StreamRAGDaemon:
         }
 
     async def _periodic_propagation_loop(self) -> None:
-        """Drain async propagation queue every 200ms."""
+        """Drain async propagation queue periodically."""
         while True:
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(PROPAGATION_LOOP_INTERVAL)
             try:
                 if self.bridge and self.bridge._propagator:
                     if self.bridge._propagator.async_queue_size > 0:
@@ -743,10 +782,10 @@ class StreamRAGDaemon:
                 logger.debug("Propagation queue error: %s", e)
 
     async def _file_watch_loop(self) -> None:
-        """Poll filesystem for new, modified, and deleted files every 2 seconds."""
+        """Poll filesystem for new, modified, and deleted files periodically."""
         consecutive_errors = 0
         while True:
-            interval = min(2.0 * (2 ** consecutive_errors), 60.0)
+            interval = min(FILE_WATCH_INTERVAL * (2 ** consecutive_errors), FILE_WATCH_MAX_BACKOFF)
             await asyncio.sleep(interval)
             try:
                 self._scan_for_file_changes()
@@ -796,9 +835,9 @@ class StreamRAGDaemon:
         # Sort by mtime descending so most recently changed files are processed first
         changed_files.sort(key=lambda p: current_files.get(p, 0), reverse=True)
 
-        # Cap at 20 file changes per cycle to avoid blocking
-        capped_changes = changed_files[:20]
-        capped_deletes = list(deleted_files)[:20]
+        # Cap file changes per cycle to avoid blocking
+        capped_changes = changed_files[:FILE_WATCH_BATCH_SIZE]
+        capped_deletes = list(deleted_files)[:FILE_WATCH_BATCH_SIZE]
 
         # Process modifications and additions
         for rel_path in capped_changes:
@@ -846,7 +885,7 @@ class StreamRAGDaemon:
     def handle_rescan(self, _req: dict) -> dict:
         """Force a full project re-scan and return file count.
 
-        Loops until all files are processed (the per-cycle cap of 20 means
+        Loops until all files are processed (the per-cycle cap means
         a single _scan_for_file_changes call may not cover the whole project).
         """
         if not self._file_watch_initialized:
@@ -866,13 +905,13 @@ class StreamRAGDaemon:
         return {"files_updated": total}
 
     async def _debounce_flush_loop(self) -> None:
-        """Flush stale debounce buffers after 500ms of inactivity."""
+        """Flush stale debounce buffers after inactivity."""
         while True:
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(DEBOUNCE_DELAY_SECONDS)
             now = time.time()
             stale = [
                 fp for fp, buf in self._debounce_buffers.items()
-                if now - buf["timestamp"] > 0.5
+                if now - buf["timestamp"] > DEBOUNCE_DELAY_SECONDS
             ]
             for fp in stale:
                 buf = self._debounce_buffers.pop(fp, None)
@@ -922,7 +961,7 @@ class StreamRAGDaemon:
     async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Handle a single client connection."""
         try:
-            data = await asyncio.wait_for(reader.readline(), timeout=10.0)
+            data = await asyncio.wait_for(reader.readline(), timeout=CLIENT_READ_TIMEOUT)
             if not data:
                 return
 
