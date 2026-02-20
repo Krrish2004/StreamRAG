@@ -51,7 +51,7 @@ pub enum QueryCommand {
     Callers(String),
     Callees(String),
     Deps(String),
-    Rdeps(String),
+    Rdeps(String, Option<u32>),
     Entity(String),
     File(String),
     Impact(String, Option<String>),
@@ -285,7 +285,12 @@ fn cmd_deps(graph: &LiquidGraph, file_arg: &str) -> QueryResult {
     }
 }
 
-fn cmd_rdeps(graph: &LiquidGraph, file_arg: &str) -> QueryResult {
+fn cmd_rdeps(
+    graph: &LiquidGraph,
+    bridge: &DeltaGraphBridge,
+    file_arg: &str,
+    depth: Option<u32>,
+) -> QueryResult {
     let file_path = match resolve_file_path(graph, file_arg) {
         Some(fp) => fp,
         None => {
@@ -296,29 +301,49 @@ fn cmd_rdeps(graph: &LiquidGraph, file_arg: &str) -> QueryResult {
         }
     };
 
-    let nodes = graph.get_nodes_by_file(&file_path);
-    let mut rdeps: BTreeSet<(String, String)> = BTreeSet::new();
-    for node in &nodes {
-        for edge in graph.get_incoming_edges(&node.id) {
-            if let Some(source) = graph.get_node(&edge.source_id) {
-                if source.file_path != file_path {
-                    rdeps.insert((
-                        source.file_path.clone(),
-                        edge.edge_type.as_str().to_string(),
-                    ));
+    let max_depth = depth.unwrap_or(1);
+
+    if max_depth <= 1 {
+        // Original 1-hop behavior (unchanged)
+        let nodes = graph.get_nodes_by_file(&file_path);
+        let mut rdeps: BTreeSet<(String, String)> = BTreeSet::new();
+        for node in &nodes {
+            for edge in graph.get_incoming_edges(&node.id) {
+                if let Some(source) = graph.get_node(&edge.source_id) {
+                    if source.file_path != file_path {
+                        rdeps.insert((
+                            source.file_path.clone(),
+                            edge.edge_type.as_str().to_string(),
+                        ));
+                    }
                 }
             }
         }
-    }
-
-    let rdep_list: Vec<serde_json::Value> = rdeps
-        .iter()
-        .map(|(f, et)| json!({"file": f, "edge_type": et}))
-        .collect();
-
-    QueryResult {
-        command: "rdeps".to_string(),
-        data: json!({"file": file_path, "reverse_dependencies": rdep_list}),
+        let rdep_list: Vec<serde_json::Value> = rdeps
+            .iter()
+            .map(|(f, et)| json!({"file": f, "edge_type": et}))
+            .collect();
+        QueryResult {
+            command: "rdeps".to_string(),
+            data: json!({"file": file_path, "reverse_dependencies": rdep_list}),
+        }
+    } else {
+        // Multi-hop using bridge.get_affected_files()
+        let nodes = graph.get_nodes_by_file(&file_path);
+        let mut all_affected: BTreeSet<String> = BTreeSet::new();
+        for node in &nodes {
+            let affected = bridge.get_affected_files(&file_path, &node.name, max_depth);
+            all_affected.extend(affected);
+        }
+        let affected_list: Vec<&str> = all_affected.iter().map(|s| s.as_str()).collect();
+        QueryResult {
+            command: "rdeps".to_string(),
+            data: json!({
+                "file": file_path,
+                "depth": max_depth,
+                "reverse_dependencies": affected_list,
+            }),
+        }
     }
 }
 
@@ -607,12 +632,6 @@ fn cmd_stats(graph: &LiquidGraph, bridge: &DeltaGraphBridge) -> QueryResult {
     } else {
         0.0
     };
-    let effective_total = total.saturating_sub(external_skipped);
-    let effective_rate = if effective_total > 0 {
-        (resolved as f64 / effective_total as f64) * 100.0
-    } else {
-        0.0
-    };
 
     let files: HashSet<&str> = graph
         .get_all_nodes()
@@ -627,8 +646,6 @@ fn cmd_stats(graph: &LiquidGraph, bridge: &DeltaGraphBridge) -> QueryResult {
             "external_skipped": external_skipped,
             "resolved": resolved,
             "resolution_rate": format!("{:.1}%", rate),
-            "effective_total": effective_total,
-            "effective_rate": format!("{:.1}%", effective_rate),
             "ambiguous": ambiguous,
             "resolved_to_test": to_test,
             "node_count": graph.node_count(),
@@ -863,7 +880,7 @@ pub fn execute(cmd: &QueryCommand, graph: &LiquidGraph, bridge: &DeltaGraphBridg
         QueryCommand::Callers(name) => cmd_callers(graph, name),
         QueryCommand::Callees(name) => cmd_callees(graph, name),
         QueryCommand::Deps(file) => cmd_deps(graph, file),
-        QueryCommand::Rdeps(file) => cmd_rdeps(graph, file),
+        QueryCommand::Rdeps(file, depth) => cmd_rdeps(graph, bridge, file, *depth),
         QueryCommand::Entity(name) => cmd_entity(graph, name),
         QueryCommand::File(file) => cmd_file(graph, file),
         QueryCommand::Impact(file, entity) => {
@@ -981,11 +998,21 @@ mod tests {
     fn test_rdeps() {
         let g = make_test_graph();
         let b = make_test_bridge(g.clone());
-        let result = execute(&QueryCommand::Rdeps("src/lib.py".to_string()), &g, &b);
+        let result = execute(&QueryCommand::Rdeps("src/lib.py".to_string(), None), &g, &b);
         assert_eq!(result.command, "rdeps");
         let rdeps = result.data["reverse_dependencies"].as_array().unwrap();
         // lib.py is depended on by main.py
         assert_eq!(rdeps.len(), 1);
+    }
+
+    #[test]
+    fn test_rdeps_depth_2() {
+        let g = make_test_graph();
+        let b = make_test_bridge(g.clone());
+        let result = execute(&QueryCommand::Rdeps("src/lib.py".to_string(), Some(2)), &g, &b);
+        assert_eq!(result.command, "rdeps");
+        let rdeps = &result.data["reverse_dependencies"];
+        assert!(rdeps.is_array());
     }
 
     #[test]
