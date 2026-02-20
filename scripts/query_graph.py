@@ -243,6 +243,8 @@ def cmd_file(bridge, args):
 
 def cmd_entity(bridge, args):
     """Show full detail for an entity."""
+    from streamrag.formatting import format_entity, get_console
+
     if not args:
         print("Usage: query_graph.py entity <name>")
         return
@@ -252,28 +254,47 @@ def cmd_entity(bridge, args):
         print(f"No entity found matching '{name}'")
         return
 
-    for node in nodes:
-        print(f"\n{'='*60}")
-        print(f"Name:      {node.name}")
-        print(f"Type:      {node.type}")
-        print(f"File:      {node.file_path}")
-        print(f"Lines:     {node.line_start}-{node.line_end}")
-        print(f"ID:        {node.id}")
-        for key, val in node.properties.items():
-            if val:
-                print(f"  {key}: {val}")
+    console = get_console()
 
+    for node in nodes:
         outgoing = bridge.graph.get_outgoing_edges(node.id)
-        if outgoing:
-            print(f"\nOutgoing edges ({len(outgoing)}):")
-            for edge in outgoing:
-                print(_format_edge(bridge, edge, "out"))
+        outgoing_list = [
+            {
+                "direction": "out",
+                "edge_type": edge.edge_type,
+                "name": bridge.graph.get_node(edge.target_id).name if bridge.graph.get_node(edge.target_id) else edge.target_id,
+                "file": bridge.graph.get_node(edge.target_id).file_path if bridge.graph.get_node(edge.target_id) else "",
+                "line_start": bridge.graph.get_node(edge.target_id).line_start if bridge.graph.get_node(edge.target_id) else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            }
+            for edge in outgoing
+        ]
 
         incoming = bridge.graph.get_incoming_edges(node.id)
-        if incoming:
-            print(f"\nIncoming edges ({len(incoming)}):")
-            for edge in incoming:
-                print(_format_edge(bridge, edge, "in"))
+        incoming_list = [
+            {
+                "direction": "in",
+                "edge_type": edge.edge_type,
+                "name": bridge.graph.get_node(edge.source_id).name if bridge.graph.get_node(edge.source_id) else edge.source_id,
+                "file": bridge.graph.get_node(edge.source_id).file_path if bridge.graph.get_node(edge.source_id) else "",
+                "line_start": bridge.graph.get_node(edge.source_id).line_start if bridge.graph.get_node(edge.source_id) else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            }
+            for edge in incoming
+        ]
+
+        entity_data = {
+            "name": node.name,
+            "type": node.type,
+            "file": node.file_path,
+            "lines": f"{node.line_start}-{node.line_end}",
+            "id": node.id,
+            "properties": {k: v for k, v in node.properties.items() if v},
+            "outgoing": outgoing_list,
+            "incoming": incoming_list,
+        }
+
+        console.print(format_entity(entity_data))
 
 
 def cmd_impact(bridge, args):
