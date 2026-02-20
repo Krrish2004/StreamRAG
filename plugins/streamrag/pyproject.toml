@@ -21,7 +21,7 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Libraries",
 ]
-dependencies = []
+dependencies = ["rich>=13.0.0", "psutil>=5.9.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
@@ -31,9 +31,3 @@ parsers = ["msgpack>=1.0"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["streamrag*"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-python_files = ["test_*.py"]
-python_functions = ["test_*"]
-addopts = "-v --tb=short"

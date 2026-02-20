@@ -15,6 +15,15 @@ from streamrag.models import ASTEntity
 
 
 def _sha256_short(text: str, length: int = 12) -> str:
+    """Compute truncated SHA256 hash of text.
+
+    Args:
+        text: Input text to hash
+        length: Number of hex digits to return (default 12)
+
+    Returns:
+        Truncated hexadecimal hash string
+    """
     return hashlib.sha256(text.encode()).hexdigest()[:length]
 
 
@@ -49,6 +58,7 @@ class RegexExtractor(LanguageExtractor):
     def _strip_comments_and_strings(self, source: str) -> str:
         """Replace comments and string contents with spaces, preserving line numbers."""
         def _replace(m: re.Match) -> str:
+            """Replace matched text with spaces, preserving newlines."""
             text = m.group(0)
             # Preserve newlines so line numbers stay correct
             return re.sub(r'[^\n]', ' ', text)
@@ -82,6 +92,12 @@ class RegexExtractor(LanguageExtractor):
     _CALL_PATTERN = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
     _QUALIFIED_CALL_PATTERN = re.compile(r'\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*\(')
 
+    # IPC / event dispatch patterns — extract string literal arguments as call targets
+    # Matches: invoke("cmd"), emit("event"), dispatch("action"), listen("event"), on("event")
+    _IPC_CALL_PATTERN = re.compile(
+        r'\b(?:invoke|emit|dispatch|listen|on|once)\s*\(\s*[\'"]([A-Za-z_]\w*)[\'"]',
+    )
+
     def _extract_calls_from_body(self, body: str) -> List[str]:
         """Extract function/method calls from a body of code."""
         builtins = self._get_builtin_names()
@@ -110,6 +126,22 @@ class RegexExtractor(LanguageExtractor):
             calls.append(name)
         return calls
 
+    def _extract_ipc_calls_from_body(self, original_body: str) -> List[str]:
+        """Extract IPC/event dispatch string literal arguments as call targets.
+
+        Parses original (non-stripped) source to capture string arguments to
+        invoke(), emit(), dispatch(), listen(), on(), once() calls.
+        These become additional call references for cross-language edge creation.
+        """
+        targets = []
+        seen = set()
+        for m in self._IPC_CALL_PATTERN.finditer(original_body):
+            name = m.group(1)
+            if name not in seen:
+                seen.add(name)
+                targets.append(name)
+        return targets
+
     # ── Hash computation ────────────────────────────────────────────────
 
     def _compute_signature_hash(self, text: str) -> str:
@@ -124,9 +156,26 @@ class RegexExtractor(LanguageExtractor):
     # ── Scope tracking ──────────────────────────────────────────────────
 
     def _apply_scoping(self, entities: List[ASTEntity]) -> List[ASTEntity]:
-        """Apply hierarchical scoping: nested entities get 'Parent.child' names.
+        """Apply hierarchical scoping to entities based on nesting level.
 
-        Sorts by line_start, uses a stack of (name, line_end) to track nesting.
+        Uses a scope stack to build qualified names for nested entities:
+        - Top-level: "ClassName"
+        - Nested method: "ClassName.method_name"
+        - Deeply nested: "ClassName.method_name.nested_function"
+
+        Algorithm:
+        1. Maintain scope stack tracking current nesting path
+        2. For each entity, pop stack until proper nesting depth reached
+        3. Push entity onto stack and update its name with scope prefix
+        4. Return modified entities with qualified names
+
+        Critical for proper name resolution in languages with nested scopes.
+
+        Args:
+            entities: List of ASTEntity objects with line_start, line_end, name
+
+        Returns:
+            Same entity list with names updated to include scope prefixes
         """
         entities.sort(key=lambda e: (e.line_start, -(e.line_end - e.line_start)))
         scope_stack: List[Tuple[str, int]] = []  # (name, line_end)
@@ -302,6 +351,10 @@ class RegexExtractor(LanguageExtractor):
 
                     # Extract calls
                     calls = self._extract_calls_from_body(stripped_body)
+
+                    # Extract IPC string literal calls (from original source)
+                    ipc_calls = self._extract_ipc_calls_from_body(body_text)
+                    calls.extend(c for c in ipc_calls if c not in calls)
 
                     # Extract JSX components (TS/JS only)
                     jsx = self._extract_jsx_components(stripped_body)

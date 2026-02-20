@@ -81,8 +81,20 @@ BUILTINS: frozenset = frozenset({
     "IndexError", "AttributeError", "RuntimeError", "StopIteration",
     "NotImplementedError", "OSError", "IOError", "FileNotFoundError",
     "ImportError", "NameError", "ZeroDivisionError", "AssertionError",
+    "SyntaxError", "ConnectionError", "TimeoutError", "PermissionError",
+    "FileExistsError", "ModuleNotFoundError", "SystemExit",
+    "KeyboardInterrupt", "MemoryError",
+    "bytes", "bytearray", "frozenset",
     "breakpoint", "compile", "eval", "exec", "globals", "locals",
     "__import__", "__name__", "__file__", "__init__",
+    # typing module names (used ubiquitously as pseudo-builtins)
+    "Dict", "List", "Set", "Tuple", "Any", "Optional", "Union", "Type",
+    "Callable", "Iterable", "Iterator", "Generator", "Coroutine",
+    "Awaitable", "Sequence", "Mapping", "MutableMapping",
+    "ClassVar", "Final", "Literal", "TypeVar", "Generic", "Protocol",
+    "NamedTuple", "TypedDict", "Pattern", "Match",
+    # stdlib type names commonly used as receivers
+    "Path", "Decimal", "Enum",
 })
 
 # Common method names on built-in types that create false cross-file edges.
@@ -124,7 +136,13 @@ COMMON_ATTR_METHODS: frozenset = frozenset({
     # misc common methods
     "run", "start", "stop", "wait", "sleep", "acquire", "release",
     "match", "search", "sub", "findall",
-    "invoke", "dispatch", "emit", "listen",
+    # logging extras
+    "isEnabledFor", "setLevel", "addHandler", "removeHandler",
+    # executor/pool methods
+    "shutdown", "submit", "map_async",
+    # Flask/Quart methods
+    "register_blueprint", "before_request", "after_request",
+    "teardown_appcontext",
 })
 
 # Python standard library top-level module names.
@@ -177,31 +195,62 @@ STDLIB_MODULES: frozenset = frozenset({
 # unresolved cross-file dependencies (they aren't in the project graph).
 KNOWN_EXTERNAL_PACKAGES: frozenset = frozenset({
     "aiohttp", "aiofiles", "aiomysql", "aiopg", "aiosqlite",
-    "anthropic", "anyio",
+    "anthropic", "anyio", "asgiref",
     "bcrypt", "beautifulsoup4", "boto3", "botocore",
     "celery", "certifi", "cffi", "charset_normalizer", "click",
-    "cryptography",
+    "colorama", "cryptography",
     "databases", "django", "docker", "dotenv",
-    "elasticsearch",
+    "e2b_code_interpreter", "elasticsearch",
     "faker", "fastapi", "flask", "freezegun",
     "gevent", "google", "grpc", "gunicorn",
-    "httpcore", "httpx",
+    "httpcore", "httpx", "hypercorn",
     "jinja2",
     "kombu",
-    "loguru",
+    "langchain", "langchain_core", "langchain_community", "langgraph",
+    "litellm", "loguru",
     "marshmallow", "motor", "msgpack", "mypy",
     "numpy",
     "openai",
     "pandas", "paramiko", "pillow", "psycopg2", "pydantic",
     "pymongo", "pytest", "pytz",
+    "quart",
     "redis", "requests", "respx", "rich", "ruff",
-    "scipy", "sentry_sdk", "setuptools", "sklearn", "sniffio",
+    "scipy", "sendgrid", "sentry_sdk", "setuptools", "sklearn", "sniffio",
     "sqlalchemy", "starlette", "stripe", "supabase",
-    "tenacity", "toml", "torch", "tortoise", "trio", "twilio",
+    "tenacity", "toml", "torch", "tortoise", "tqdm", "transformers",
+    "trio", "twilio",
     "ujson", "uvicorn", "uvloop",
     "websockets",
     "yaml",
 })
+
+# Node.js built-in modules (for TS/JS external detection).
+NODE_STDLIB_MODULES: frozenset = frozenset({
+    "assert", "async_hooks", "buffer", "child_process", "cluster",
+    "console", "constants", "crypto", "dgram", "diagnostics_channel",
+    "dns", "domain", "events", "fs", "http", "http2", "https",
+    "inspector", "module", "net", "os", "path", "perf_hooks",
+    "process", "punycode", "querystring", "readline", "repl",
+    "stream", "string_decoder", "sys", "timers", "tls", "trace_events",
+    "tty", "url", "util", "v8", "vm", "wasi", "worker_threads", "zlib",
+})
+
+# Common Rust crates that should never be resolved as cross-file dependencies.
+KNOWN_RUST_CRATES: frozenset = frozenset({
+    "std", "core", "alloc",
+    "anyhow", "async_trait", "chrono", "clap", "env_logger",
+    "futures", "hex", "hyper", "itertools", "log",
+    "once_cell", "rand", "regex", "reqwest", "rmpv",
+    "serde", "serde_json", "sha2", "thiserror", "tokio",
+    "tower", "tracing", "uuid",
+})
+
+# Common Java package prefixes that are always external.
+JAVA_EXTERNAL_PREFIXES: tuple = (
+    "java.", "javax.", "org.junit", "org.mockito", "org.slf4j",
+    "org.apache.", "org.springframework.", "com.google.", "com.fasterxml.",
+    "org.msgpack.", "com.github.javaparser.",
+)
 
 
 # Patterns for framework/test methods that should be excluded from dead code detection.

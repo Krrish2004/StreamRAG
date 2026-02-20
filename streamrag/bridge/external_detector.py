@@ -66,15 +66,17 @@ class ExternalDetector:
     This filter prevents creating graph nodes for library code.
     """
 
-    def __init__(self, language: str = "python"):
+    def __init__(self, language: str = "python", graph=None):
         """Initialize detector for a specific language.
 
         Args:
             language: Programming language for builtin lookup
+            graph: Optional LiquidGraph instance for context-aware filtering
         """
         self.language = language
         self._lang_builtins = _get_language_builtins(language)
         self._common_methods = _get_common_methods(language)
+        self._graph = graph
 
     def is_external(
         self,
@@ -147,7 +149,12 @@ class ExternalDetector:
                     return True
 
         # Check common attribute methods (when receiver unknown)
+        # Context-aware: if a node with this name exists in the graph, keep it
         if not receiver and name in self._common_methods:
+            if self._graph is not None:
+                node = self._graph.get_node_by_name(name)
+                if node is not None:
+                    return False  # Real user-defined entity, don't filter
             return True
 
         # Not external - this is user code

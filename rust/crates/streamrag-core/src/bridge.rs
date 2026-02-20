@@ -4,7 +4,11 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::builtins::{is_test_file, BUILTINS, COMMON_ATTR_METHODS, SUPPORTED_EXTENSIONS};
+use crate::builtins::{
+    is_test_file, BUILTINS, COMMON_ATTR_METHODS, JAVA_EXTERNAL_PREFIXES,
+    KNOWN_EXTERNAL_PACKAGES, KNOWN_RUST_CRATES, NODE_STDLIB_MODULES, STDLIB_MODULES,
+    SUPPORTED_EXTENSIONS,
+};
 use crate::graph::LiquidGraph;
 use crate::models::{
     generate_node_id, ASTEntity, CodeChange, EdgeType, EntityType, GraphEdge, GraphNode,
@@ -643,7 +647,7 @@ impl DeltaGraphBridge {
             let mut target = self.find_target_node(called_name, file_path, EntityType::Function);
             let mut confidence = self.last_confidence;
             if target.is_none() {
-                target = self.find_target_node(called_name, file_path, EntityType::Class);
+                target = self.find_target_node_inner(called_name, file_path, EntityType::Class, false);
                 confidence = self.last_confidence;
             }
             if let Some(ref tgt) = target {
@@ -743,7 +747,7 @@ impl DeltaGraphBridge {
                 self.find_target_node(dec_name, file_path, EntityType::Function);
             let mut confidence = self.last_confidence;
             if target.is_none() {
-                target = self.find_target_node(dec_name, file_path, EntityType::Class);
+                target = self.find_target_node_inner(dec_name, file_path, EntityType::Class, false);
                 confidence = self.last_confidence;
             }
             if let Some(ref tgt) = target {
@@ -765,6 +769,10 @@ impl DeltaGraphBridge {
     }
 
     /// Two-pass edge resolution: prefer cross-file matches.
+    ///
+    /// Uses count_attempt=false because the first pass already counted each
+    /// call in total_attempted/external_skipped.  This pass only adds to
+    /// 'resolved' when it finds a target the first pass missed.
     fn resolve_pending_edges(
         &mut self,
         entity: &ASTEntity,
@@ -773,7 +781,7 @@ impl DeltaGraphBridge {
     ) {
         // Resolve inherits edges
         for base_name in &entity.inherits {
-            let target = self.find_target_node(base_name, file_path, EntityType::Class);
+            let target = self.find_target_node_inner(base_name, file_path, EntityType::Class, false);
             let confidence = self.last_confidence;
             if let Some(ref tgt) = target {
                 if tgt.id != source_id
@@ -792,10 +800,10 @@ impl DeltaGraphBridge {
         // Resolve calls edges
         for called_name in &entity.calls {
             let mut target =
-                self.find_target_node(called_name, file_path, EntityType::Function);
+                self.find_target_node_inner(called_name, file_path, EntityType::Function, false);
             let mut confidence = self.last_confidence;
             if target.is_none() {
-                target = self.find_target_node(called_name, file_path, EntityType::Class);
+                target = self.find_target_node_inner(called_name, file_path, EntityType::Class, false);
                 confidence = self.last_confidence;
             }
             if let Some(ref tgt) = target {
@@ -868,7 +876,7 @@ impl DeltaGraphBridge {
 
         // Resolve type reference edges
         for type_name in &entity.type_refs {
-            let target = self.find_target_node(type_name, file_path, EntityType::Class);
+            let target = self.find_target_node_inner(type_name, file_path, EntityType::Class, false);
             let confidence = self.last_confidence;
             if let Some(ref tgt) = target {
                 if tgt.id != source_id
@@ -887,10 +895,10 @@ impl DeltaGraphBridge {
         // Resolve decorator edges
         for dec_name in &entity.decorators {
             let mut target =
-                self.find_target_node(dec_name, file_path, EntityType::Function);
+                self.find_target_node_inner(dec_name, file_path, EntityType::Function, false);
             let mut confidence = self.last_confidence;
             if target.is_none() {
-                target = self.find_target_node(dec_name, file_path, EntityType::Class);
+                target = self.find_target_node_inner(dec_name, file_path, EntityType::Class, false);
                 confidence = self.last_confidence;
             }
             if let Some(ref tgt) = target {
@@ -1148,6 +1156,93 @@ impl DeltaGraphBridge {
         self.module_file_index.get(receiver).cloned()
     }
 
+    /// Check if a name refers to an external/builtin symbol that cannot be in the graph.
+    fn is_external_name(&self, name: &str, current_file: &str) -> bool {
+        // Python builtins
+        if BUILTINS.contains(name) {
+            return true;
+        }
+
+        // Determine file extension
+        let ext = current_file
+            .rsplit_once('.')
+            .map(|(_, e)| e)
+            .unwrap_or("");
+
+        // Qualified name checks
+        if let Some((receiver, _method)) = name.split_once('.') {
+            // Receiver is a builtin type (e.g. Path.open, Enum.value, Dict.get)
+            if BUILTINS.contains(receiver) {
+                return true;
+            }
+
+            // Python stdlib or known external package
+            if STDLIB_MODULES.contains(receiver) || KNOWN_EXTERNAL_PACKAGES.contains(receiver) {
+                return true;
+            }
+
+            // Node.js stdlib modules
+            if matches!(ext, "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs") {
+                if NODE_STDLIB_MODULES.contains(receiver) {
+                    return true;
+                }
+            }
+
+            // Rust crates
+            if ext == "rs" && KNOWN_RUST_CRATES.contains(receiver) {
+                return true;
+            }
+
+            // Java external packages
+            if ext == "java" {
+                for prefix in JAVA_EXTERNAL_PREFIXES {
+                    if name.starts_with(prefix) {
+                        return true;
+                    }
+                }
+            }
+
+            // Unresolvable receiver heuristic: lowercase receiver with no match
+            // in module_file_index and no match as a class in the graph
+            if !receiver.is_empty()
+                && receiver.starts_with(|c: char| c.is_lowercase())
+            {
+                if !self.module_file_index.contains_key(receiver) {
+                    let has_class = self
+                        .graph
+                        .get_node_ids_by_name(receiver)
+                        .map(|ids| {
+                            ids.iter().any(|id| {
+                                self.graph
+                                    .get_node(id)
+                                    .map(|n| n.node_type == EntityType::Class)
+                                    .unwrap_or(false)
+                            })
+                        })
+                        .unwrap_or(false);
+                    if !has_class {
+                        return true;
+                    }
+                }
+            }
+
+            // Inherited framework method heuristic: Class.common_method where the
+            // scoped name is NOT defined in the graph (e.g. Pydantic model_dump)
+            if COMMON_ATTR_METHODS.contains(_method) {
+                let scoped_exists = self
+                    .graph
+                    .get_node_ids_by_name(name)
+                    .map(|ids| !ids.is_empty())
+                    .unwrap_or(false);
+                if !scoped_exists {
+                    return true;
+                }
+            }
+        }
+
+        false
+    }
+
     /// Find a target node by name with import-context disambiguation.
     ///
     /// PERF NOTE: Several methods in the resolution pipeline (find_target_node,
@@ -1167,18 +1262,37 @@ impl DeltaGraphBridge {
     /// 6. Suffix match cross-file
     /// 7. Suffix match same-file
     /// 8. Fallback get_node_by_name
+    ///
+    /// When `count_attempt` is false, does not increment `total_attempted`
+    /// (used for function→class fallback to avoid double-counting).
     fn find_target_node(
         &mut self,
         name: &str,
         current_file: &str,
         expected_type: EntityType,
     ) -> Option<GraphNode> {
-        self.last_confidence = Confidence::None;
-        self.resolution_stats.total_attempted += 1;
+        self.find_target_node_inner(name, current_file, expected_type, true)
+    }
 
-        if BUILTINS.contains(name) {
-            self.resolution_stats.external_skipped += 1;
+    fn find_target_node_inner(
+        &mut self,
+        name: &str,
+        current_file: &str,
+        expected_type: EntityType,
+        count_attempt: bool,
+    ) -> Option<GraphNode> {
+        self.last_confidence = Confidence::None;
+
+        // External detection: skip names that can't be in the graph
+        if self.is_external_name(name, current_file) {
+            if count_attempt {
+                self.resolution_stats.external_skipped += 1;
+            }
             return None;
+        }
+
+        if count_attempt {
+            self.resolution_stats.total_attempted += 1;
         }
 
         // Qualified name resolution: "receiver.method"
@@ -1681,6 +1795,75 @@ impl DeltaGraphBridge {
         }
 
         affected.into_iter().collect()
+    }
+
+    /// Find affected files with direct vs transitive grouping.
+    ///
+    /// Phase 1+2 results → "direct", Phase 3 results → "transitive".
+    /// Matches Python's `get_affected_files_structured()`.
+    pub fn get_affected_files_structured(
+        &self,
+        changed_file: &str,
+        changed_entity_name: &str,
+        max_depth: u32,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut direct: HashSet<String> = HashSet::new();
+        let mut queue: VecDeque<(String, u32)> = VecDeque::new();
+
+        // Phase 1: Direct dependencies from index
+        if let Some(deps) = self.dependency_index.get(changed_entity_name) {
+            for f in deps {
+                if f != changed_file {
+                    direct.insert(f.clone());
+                    queue.push_back((f.clone(), 1));
+                }
+            }
+        }
+
+        // Phase 2: Cross-file edges pointing TO entities in the changed file
+        let changed_nodes = self.graph.get_nodes_by_file(changed_file);
+        for node in changed_nodes {
+            for edge in self.graph.get_incoming_edges(&node.id) {
+                if let Some(source_node) = self.graph.get_node(&edge.source_id) {
+                    if source_node.file_path != changed_file
+                        && !direct.contains(&source_node.file_path)
+                    {
+                        direct.insert(source_node.file_path.clone());
+                        queue.push_back((source_node.file_path.clone(), 1));
+                    }
+                }
+            }
+        }
+
+        // Phase 3: Transitive BFS following INCOMING edges
+        let mut visited: HashSet<String> = direct.clone();
+        let mut transitive: HashSet<String> = HashSet::new();
+        while let Some((current_file, depth)) = queue.pop_front() {
+            if depth >= max_depth {
+                continue;
+            }
+            let file_nodes = self.graph.get_nodes_by_file(&current_file);
+            for node in file_nodes {
+                for edge in self.graph.get_incoming_edges(&node.id) {
+                    if matches!(
+                        edge.edge_type,
+                        EdgeType::Calls | EdgeType::Imports | EdgeType::Inherits
+                    ) {
+                        if let Some(source_node) = self.graph.get_node(&edge.source_id) {
+                            if source_node.file_path != changed_file
+                                && !visited.contains(&source_node.file_path)
+                            {
+                                visited.insert(source_node.file_path.clone());
+                                transitive.insert(source_node.file_path.clone());
+                                queue.push_back((source_node.file_path.clone(), depth + 1));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        (direct.into_iter().collect(), transitive.into_iter().collect())
     }
 
     /// Remove all nodes and edges for a file.

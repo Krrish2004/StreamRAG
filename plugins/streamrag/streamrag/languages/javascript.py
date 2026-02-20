@@ -15,13 +15,31 @@ class JavaScriptExtractor(TypeScriptExtractor):
 
     @property
     def language_id(self) -> str:
+        """Return language identifier.
+
+        Returns:
+            "javascript"
+        """
         return "javascript"
 
     @property
     def supported_extensions(self) -> List[str]:
+        """Return supported file extensions.
+
+        Returns:
+            List containing .js, .mjs, .cjs
+        """
         return [".js", ".mjs", ".cjs"]
 
     def can_handle(self, file_path: str) -> bool:
+        """Check if file has JavaScript extension.
+
+        Args:
+            file_path: Path to file
+
+        Returns:
+            True if file has supported extension
+        """
         return any(file_path.endswith(ext) for ext in self.supported_extensions)
 
     def _get_declaration_patterns(self) -> Dict[str, List[re.Pattern]]:

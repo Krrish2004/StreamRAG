@@ -2,10 +2,16 @@
 """Query the StreamRAG code graph.
 
 Usage:
+    query_graph.py [--no-color] <command> [args]
+
+Global Flags:
+    --no-color                             — Disable colored output
+
+Commands:
     query_graph.py callers <name>          — Who calls/imports/inherits this?
     query_graph.py callees <name>          — What does this call/import/inherit?
     query_graph.py deps <file>             — Forward file dependencies
-    query_graph.py rdeps <file>            — Reverse file dependencies
+    query_graph.py rdeps <file> [--depth N] — Reverse file dependencies
     query_graph.py file <file>             — All entities + relationships in a file
     query_graph.py entity <name>           — Full detail for an entity
     query_graph.py impact <file> [name]    — Impact analysis (affected files)
@@ -102,6 +108,8 @@ def _format_edge(bridge, edge, direction="out", show_confidence=False):
 
 def cmd_callers(bridge, args):
     """Show all incoming edges (who calls/imports/inherits this?)."""
+    from streamrag.formatting import format_callers, get_console
+
     if not args:
         print("Usage: query_graph.py callers <name>")
         return
@@ -115,19 +123,43 @@ def cmd_callers(bridge, args):
     if not nodes:
         print(f"No entity found matching '{name}'")
         return
+
+    console = get_console()
+
     for node in nodes:
-        print(f"\nCallers of {node.name} ({node.file_path}:{node.line_start}):")
         incoming = bridge.graph.get_incoming_edges(node.id)
         if high_only:
             incoming = [e for e in incoming if e.properties.get("confidence") == "high"]
-        if not incoming:
-            print("  (none)")
+
+        callers_list = []
         for edge in incoming:
-            print(_format_edge(bridge, edge, "in", show_confidence=True))
+            source = bridge.graph.get_node(edge.source_id)
+            callers_list.append({
+                "direction": "in",
+                "edge_type": edge.edge_type,
+                "name": source.name if source else edge.source_id,
+                "file": source.file_path if source else "",
+                "line_start": source.line_start if source else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            })
+
+        callers_data = {
+            "entity": {
+                "name": node.name,
+                "type": node.type,
+                "file": node.file_path,
+                "line_start": node.line_start,
+            },
+            "callers": callers_list,
+        }
+
+        console.print(format_callers(callers_data))
 
 
 def cmd_callees(bridge, args):
     """Show all outgoing edges (what does this call?)."""
+    from streamrag.formatting import format_callees, get_console
+
     if not args:
         print("Usage: query_graph.py callees <name>")
         return
@@ -141,15 +173,37 @@ def cmd_callees(bridge, args):
     if not nodes:
         print(f"No entity found matching '{name}'")
         return
+
+    console = get_console()
+
     for node in nodes:
-        print(f"\nCallees of {node.name} ({node.file_path}:{node.line_start}):")
         outgoing = bridge.graph.get_outgoing_edges(node.id)
         if high_only:
             outgoing = [e for e in outgoing if e.properties.get("confidence") == "high"]
-        if not outgoing:
-            print("  (none)")
+
+        callees_list = []
         for edge in outgoing:
-            print(_format_edge(bridge, edge, "out", show_confidence=True))
+            target = bridge.graph.get_node(edge.target_id)
+            callees_list.append({
+                "direction": "out",
+                "edge_type": edge.edge_type,
+                "name": target.name if target else edge.target_id,
+                "file": target.file_path if target else "",
+                "line_start": target.line_start if target else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            })
+
+        callees_data = {
+            "entity": {
+                "name": node.name,
+                "type": node.type,
+                "file": node.file_path,
+                "line_start": node.line_start,
+            },
+            "callees": callees_list,
+        }
+
+        console.print(format_callees(callees_data))
 
 
 def cmd_deps(bridge, args):
@@ -187,9 +241,29 @@ def cmd_deps(bridge, args):
 def cmd_rdeps(bridge, args):
     """Show reverse file dependencies (what files depend on this file?)."""
     if not args:
-        print("Usage: query_graph.py rdeps <file>")
+        print("Usage: query_graph.py rdeps <file> [--depth N]")
         return
-    file_path = args[0]
+
+    # Parse --depth flag
+    depth = 1
+    filtered_args = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--depth" and i + 1 < len(args):
+            try:
+                depth = max(1, min(int(args[i + 1]), 10))
+            except ValueError:
+                depth = 1
+            i += 2
+        else:
+            filtered_args.append(args[i])
+            i += 1
+
+    if not filtered_args:
+        print("Usage: query_graph.py rdeps <file> [--depth N]")
+        return
+
+    file_path = filtered_args[0]
     nodes = bridge.graph.get_nodes_by_file(file_path)
     if not nodes:
         for fp in set(n.file_path for n in bridge.graph._nodes.values()):
@@ -198,21 +272,47 @@ def cmd_rdeps(bridge, args):
                 file_path = fp
                 break
     if not nodes:
-        print(f"No entities found in '{args[0]}'")
+        print(f"No entities found in '{filtered_args[0]}'")
         return
 
-    rdeps = set()
-    for node in nodes:
-        for edge in bridge.graph.get_incoming_edges(node.id):
-            source = bridge.graph.get_node(edge.source_id)
-            if source and source.file_path != file_path:
-                rdeps.add((source.file_path, edge.edge_type))
+    if depth <= 1:
+        # Original 1-hop behavior
+        rdeps = set()
+        for node in nodes:
+            for edge in bridge.graph.get_incoming_edges(node.id):
+                source = bridge.graph.get_node(edge.source_id)
+                if source and source.file_path != file_path:
+                    rdeps.add((source.file_path, edge.edge_type))
 
-    print(f"\nReverse dependencies of {file_path}:")
-    if not rdeps:
-        print("  (none)")
-    for dep_file, edge_type in sorted(rdeps):
-        print(f"  <-- {dep_file} ({edge_type})")
+        print(f"\nReverse dependencies of {file_path}:")
+        if not rdeps:
+            print("  (none)")
+        for dep_file, edge_type in sorted(rdeps):
+            print(f"  <-- {dep_file} ({edge_type})")
+    else:
+        # Multi-hop using get_affected_files_structured
+        all_direct = set()
+        all_transitive = set()
+        for node in nodes:
+            result = bridge.get_affected_files_structured(
+                file_path, node.name, max_depth=depth,
+            )
+            all_direct.update(result.get("direct", []))
+            all_transitive.update(result.get("transitive", []))
+        # Remove any overlap (direct takes priority)
+        all_transitive -= all_direct
+
+        print(f"\nReverse dependencies of {file_path} (depth={depth}):")
+        if not all_direct and not all_transitive:
+            print("  (none)")
+        if all_direct:
+            print("  Direct:")
+            for dep_file in sorted(all_direct):
+                print(f"    <-- {dep_file}")
+        if all_transitive:
+            print("  Transitive:")
+            for dep_file in sorted(all_transitive):
+                print(f"    <-- {dep_file}")
 
 
 def cmd_file(bridge, args):
@@ -243,6 +343,8 @@ def cmd_file(bridge, args):
 
 def cmd_entity(bridge, args):
     """Show full detail for an entity."""
+    from streamrag.formatting import format_entity, get_console
+
     if not args:
         print("Usage: query_graph.py entity <name>")
         return
@@ -252,32 +354,53 @@ def cmd_entity(bridge, args):
         print(f"No entity found matching '{name}'")
         return
 
-    for node in nodes:
-        print(f"\n{'='*60}")
-        print(f"Name:      {node.name}")
-        print(f"Type:      {node.type}")
-        print(f"File:      {node.file_path}")
-        print(f"Lines:     {node.line_start}-{node.line_end}")
-        print(f"ID:        {node.id}")
-        for key, val in node.properties.items():
-            if val:
-                print(f"  {key}: {val}")
+    console = get_console()
 
+    for node in nodes:
         outgoing = bridge.graph.get_outgoing_edges(node.id)
-        if outgoing:
-            print(f"\nOutgoing edges ({len(outgoing)}):")
-            for edge in outgoing:
-                print(_format_edge(bridge, edge, "out"))
+        outgoing_list = [
+            {
+                "direction": "out",
+                "edge_type": edge.edge_type,
+                "name": bridge.graph.get_node(edge.target_id).name if bridge.graph.get_node(edge.target_id) else edge.target_id,
+                "file": bridge.graph.get_node(edge.target_id).file_path if bridge.graph.get_node(edge.target_id) else "",
+                "line_start": bridge.graph.get_node(edge.target_id).line_start if bridge.graph.get_node(edge.target_id) else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            }
+            for edge in outgoing
+        ]
 
         incoming = bridge.graph.get_incoming_edges(node.id)
-        if incoming:
-            print(f"\nIncoming edges ({len(incoming)}):")
-            for edge in incoming:
-                print(_format_edge(bridge, edge, "in"))
+        incoming_list = [
+            {
+                "direction": "in",
+                "edge_type": edge.edge_type,
+                "name": bridge.graph.get_node(edge.source_id).name if bridge.graph.get_node(edge.source_id) else edge.source_id,
+                "file": bridge.graph.get_node(edge.source_id).file_path if bridge.graph.get_node(edge.source_id) else "",
+                "line_start": bridge.graph.get_node(edge.source_id).line_start if bridge.graph.get_node(edge.source_id) else 0,
+                "confidence": edge.properties.get("confidence", ""),
+            }
+            for edge in incoming
+        ]
+
+        entity_data = {
+            "name": node.name,
+            "type": node.type,
+            "file": node.file_path,
+            "lines": f"{node.line_start}-{node.line_end}",
+            "id": node.id,
+            "properties": {k: v for k, v in node.properties.items() if v},
+            "outgoing": outgoing_list,
+            "incoming": incoming_list,
+        }
+
+        console.print(format_entity(entity_data))
 
 
 def cmd_impact(bridge, args):
     """Impact analysis: what files are affected by a change?"""
+    from streamrag.formatting import format_impact, get_console
+
     if not args:
         print("Usage: query_graph.py impact <file> [name] [--direct-only] [--max-depth N]")
         return
@@ -329,12 +452,13 @@ def cmd_impact(bridge, args):
                 affected = bridge.get_affected_files(file_path, node.name, max_depth=max_depth, direct_only=True)
                 all_affected.update(affected)
 
-        print(f"\nDirect impact of {file_path}" +
-              (f":{entity_name}" if entity_name else "") + f" ({len(all_affected)} files):")
-        if not all_affected:
-            print("  (none)")
-        for f in sorted(all_affected):
-            print(f"  {f}")
+        console = get_console()
+        impact_data = {
+            "file": file_path,
+            "entity": entity_name,
+            "affected_files": list(all_affected),
+        }
+        console.print(format_impact(impact_data))
     else:
         # Use structured output
         if entity_name:
@@ -353,20 +477,25 @@ def cmd_impact(bridge, args):
         direct = result["direct"]
         transitive = result["transitive"]
 
-        print(f"\nImpact of {file_path}" +
-              (f":{entity_name}" if entity_name else "") + ":")
+        console = get_console()
 
-        print(f"\nDirect impact ({len(direct)} files):")
-        if not direct:
-            print("  (none)")
-        for f in sorted(direct):
-            print(f"  {f}")
+        # Show direct impact
+        print(f"\nDirect impact:")
+        impact_data = {
+            "file": file_path,
+            "entity": entity_name,
+            "affected_files": direct,
+        }
+        console.print(format_impact(impact_data))
 
-        print(f"\nTransitive impact ({len(transitive)} files, depth {max_depth}):")
-        if not transitive:
-            print("  (none)")
-        for f in sorted(transitive):
-            print(f"  {f}")
+        # Show transitive impact
+        print(f"\nTransitive impact (depth {max_depth}):")
+        impact_data = {
+            "file": file_path,
+            "entity": entity_name,
+            "affected_files": transitive,
+        }
+        console.print(format_impact(impact_data))
 
 
 def cmd_dead(bridge, args):
@@ -550,6 +679,8 @@ def cmd_exports(bridge, args):
 
 def cmd_stats(bridge, args):
     """Show resolution statistics."""
+    from streamrag.formatting import format_stats, get_console
+
     stats = getattr(bridge, '_resolution_stats', {})
     total = stats.get("total_attempted", 0)
     resolved = stats.get("resolved", 0)
@@ -557,19 +688,23 @@ def cmd_stats(bridge, args):
     to_test = stats.get("to_test_file", 0)
     external_skipped = stats.get("external_skipped", 0)
     rate = (resolved / total * 100) if total > 0 else 0.0
-    effective_total = total - external_skipped
-    effective_rate = (resolved / effective_total * 100) if effective_total > 0 else 0.0
 
-    print(f"\nResolution Statistics:")
-    print(f"  Total attempted:    {total}")
-    print(f"  External skipped:   {external_skipped}")
-    print(f"  Resolved:           {resolved} ({rate:.1f}%)")
-    print(f"  Effective rate:     {resolved}/{effective_total} ({effective_rate:.1f}%)")
-    print(f"  Ambiguous:          {ambiguous}")
-    print(f"  Resolved to test:   {to_test}")
-    print(f"\n  Graph: {bridge.graph.node_count} nodes, {bridge.graph.edge_count} edges")
     files = set(n.file_path for n in bridge.graph._nodes.values())
-    print(f"  Files tracked:      {len(files)}")
+
+    data = {
+        "total_attempted": total,
+        "external_skipped": external_skipped,
+        "resolved": resolved,
+        "resolution_rate": f"{rate:.1f}%",
+        "ambiguous": ambiguous,
+        "resolved_to_test": to_test,
+        "node_count": bridge.graph.node_count,
+        "edge_count": bridge.graph.edge_count,
+        "file_count": len(files),
+    }
+
+    console = get_console()
+    console.print(format_stats(data))
 
 
 def cmd_ask(bridge, args):
@@ -781,17 +916,13 @@ def _bfs_files(start, file_edges, max_depth):
 
 def cmd_summary(bridge, args):
     """Architecture overview: key classes, entry points, hot spots."""
+    from streamrag.formatting import format_summary, get_console
+
     files = set()
     type_counts = {}
     for node in bridge.graph._nodes.values():
         files.add(node.file_path)
         type_counts[node.type] = type_counts.get(node.type, 0) + 1
-
-    print(f"\nArchitecture Summary")
-    print(f"{'='*50}")
-    print(f"Entities: {bridge.graph.node_count}  Edges: {bridge.graph.edge_count}  Files: {len(files)}")
-    for t, c in sorted(type_counts.items()):
-        print(f"  {t}: {c}")
 
     # Key classes (by method count)
     class_methods = {}
@@ -800,10 +931,7 @@ def cmd_summary(bridge, args):
             cls_name = node.name.rsplit(".", 1)[0]
             class_methods[cls_name] = class_methods.get(cls_name, 0) + 1
 
-    if class_methods:
-        print(f"\nKey Classes (by method count, top 10):")
-        for cls, count in sorted(class_methods.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {cls}: {count} methods")
+    class_list = sorted(class_methods.items(), key=lambda x: -x[1])
 
     # Entry points (highest fan-in)
     fan_in = {}
@@ -815,10 +943,7 @@ def cmd_summary(bridge, args):
         if cross_file:
             fan_in[node.name] = len(cross_file)
 
-    if fan_in:
-        print(f"\nEntry Points (highest cross-file fan-in, top 10):")
-        for name, count in sorted(fan_in.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {name}: {count} callers")
+    fan_in_list = sorted(fan_in.items(), key=lambda x: -x[1])
 
     # Core utilities (highest fan-out)
     fan_out = {}
@@ -830,10 +955,7 @@ def cmd_summary(bridge, args):
         if cross_file:
             fan_out[node.name] = len(cross_file)
 
-    if fan_out:
-        print(f"\nCore Utilities (highest cross-file fan-out, top 10):")
-        for name, count in sorted(fan_out.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {name}: {count} deps")
+    fan_out_list = sorted(fan_out.items(), key=lambda x: -x[1])
 
     # Hot spots (files with most cross-file edges)
     file_cross_edges = {}
@@ -848,10 +970,22 @@ def cmd_summary(bridge, args):
             if src and src.file_path != fp:
                 file_cross_edges[fp] = file_cross_edges.get(fp, 0) + 1
 
-    if file_cross_edges:
-        print(f"\nHot Spots (most cross-file edges, top 10):")
-        for fp, count in sorted(file_cross_edges.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {os.path.basename(fp)}: {count} cross-file edges")
+    hot_spots = sorted(file_cross_edges.items(), key=lambda x: -x[1])
+
+    # After collecting all data, format and print:
+    summary_data = {
+        "node_count": bridge.graph.node_count,
+        "edge_count": bridge.graph.edge_count,
+        "file_count": len(files),
+        "type_counts": type_counts,
+        "key_classes": class_list,
+        "entry_points": fan_in_list,
+        "core_utilities": fan_out_list,
+        "hot_spots": hot_spots,
+    }
+
+    console = get_console()
+    console.print(format_summary(summary_data))
 
 
 def cmd_rescan(bridge, args):
@@ -970,6 +1104,11 @@ NO_GRAPH_COMMANDS = {"daemon-start", "daemon-stop", "daemon-status", "rescan"}
 
 
 def main():
+    # Check for --no-color flag globally
+    if "--no-color" in sys.argv:
+        os.environ["STREAMRAG_NO_COLOR"] = "1"
+        sys.argv.remove("--no-color")
+
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         print(__doc__)
         print("Available commands:", ", ".join(sorted(COMMANDS.keys())))

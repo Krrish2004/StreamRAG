@@ -25,9 +25,17 @@ TS_BUILTINS: frozenset = frozenset({
     # Node.js globals
     "require", "module", "exports", "process", "Buffer", "global",
     "__dirname", "__filename",
-    # Keywords / values
+    # Keywords / values / control flow (can appear as entity names in compiled JS)
     "undefined", "null", "NaN", "Infinity", "this", "super",
     "true", "false", "void", "typeof", "instanceof", "new", "delete",
+    "if", "else", "for", "while", "do", "switch", "case", "break",
+    "continue", "return", "throw", "try", "catch", "finally",
+    "function", "class", "var", "let", "const", "of", "in",
+    # Compiler-generated helpers (tsc output)
+    "__importStar", "__importDefault", "__createBinding", "__setModuleDefault",
+    "__exportStar", "__awaiter", "__generator", "__assign", "__rest",
+    "__decorate", "__param", "__metadata", "__asyncValues", "__values",
+    "ownKeys",
     # TypeScript-specific builtins
     "Record", "Partial", "Required", "Readonly", "Pick", "Omit",
     "Exclude", "Extract", "NonNullable", "ReturnType", "Parameters",
@@ -66,7 +74,6 @@ TS_COMMON_METHODS: frozenset = frozenset({
     "parse", "stringify",
     # Misc
     "bind", "call", "apply", "next", "return", "throw",
-    "emit", "on", "once", "off",
 })
 
 # TypeScript type annotation builtins (filtered from type_refs)
@@ -145,8 +152,6 @@ REACT_COMMON_METHODS: frozenset = frozenset({
     # Event handlers (common names)
     "onClick", "onChange", "onSubmit", "onBlur", "onFocus",
     "onKeyDown", "onKeyUp", "onMouseEnter", "onMouseLeave",
-    # Dispatch / reducer patterns
-    "dispatch",
     # Test utilities
     "rerender", "unmount",
 })
@@ -198,6 +203,12 @@ RUST_BUILTINS: frozenset = frozenset({
     "assert", "assert_eq", "assert_ne", "debug_assert",
     "cfg", "env", "include", "include_str", "include_bytes",
     "concat", "stringify", "line", "column", "file", "module_path",
+    # Attributes (extracted as decorators)
+    "test", "bench", "ignore", "should_panic",
+    "derive", "allow", "warn", "deny", "forbid",
+    "inline", "cold", "hot", "track_caller",
+    "must_use", "non_exhaustive", "repr",
+    "serde", "tokio::main", "tokio::test", "async_trait",
     # Primitive types
     "bool", "char", "str", "i8", "i16", "i32", "i64", "i128", "isize",
     "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64",
@@ -215,6 +226,8 @@ RUST_BUILTINS: frozenset = frozenset({
     "Deref", "DerefMut", "Index", "IndexMut",
     "Read", "Write", "Seek", "BufRead",
     "ToOwned", "ToString",
+    "Serialize", "Deserialize",
+    "FromStr",
     # Keywords
     "self", "Self", "crate", "super", "pub", "mod",
     "let", "mut", "const", "static", "ref", "move",

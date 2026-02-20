@@ -9,6 +9,7 @@ from streamrag.models import ASTEntity
 
 
 class ParseStatus:
+    """Parse status constants for code regions."""
     VALID = "VALID"
     INVALID = "INVALID"
 
@@ -172,6 +173,7 @@ class IncrementalShadowAST(ShadowAST):
     """Shadow AST with incremental caching."""
 
     def __init__(self) -> None:
+        """Initialize shadow AST with empty region cache."""
         self._region_cache: Dict[Tuple[int, int], ParseRegion] = {}
         self._last_source: Optional[str] = None
 

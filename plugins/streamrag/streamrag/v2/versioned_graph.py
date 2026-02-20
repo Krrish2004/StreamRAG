@@ -11,12 +11,14 @@ from streamrag.models import GraphOperation
 
 
 class ConflictType(Enum):
+    """Types of merge conflicts in versioned graphs."""
     DELETION = "DELETION"           # Entity was deleted since base version
     RENAME = "RENAME"               # Entity was renamed since base version
     CONCURRENT_EDIT = "CONCURRENT_EDIT"  # Same entity edited by both sides
 
 
 class ConflictSeverity(Enum):
+    """Severity levels for merge conflicts."""
     ERROR = "error"     # Cannot auto-resolve
     WARNING = "warning"  # Can potentially auto-resolve
 
@@ -61,6 +63,12 @@ class VersionedGraph:
     """
 
     def __init__(self, graph: Optional[LiquidGraph] = None, max_log_size: int = 1000) -> None:
+        """Initialize versioned graph with operation log.
+
+        Args:
+            graph: Optional existing LiquidGraph (creates new if None)
+            max_log_size: Maximum operation log size (default 1000)
+        """
         self.graph = graph or LiquidGraph()
         self._lock = threading.Lock()
         self._version: int = 0
@@ -70,6 +78,11 @@ class VersionedGraph:
 
     @property
     def version(self) -> int:
+        """Return current version number.
+
+        Returns:
+            Current version (increments with each operation)
+        """
         with self._lock:
             return self._version
 
@@ -228,6 +241,13 @@ class AISessionManager:
         max_age_seconds: float = 300.0,
         max_active: int = 10,
     ) -> None:
+        """Initialize AI session manager.
+
+        Args:
+            versioned_graph: VersionedGraph to track
+            max_age_seconds: Maximum session age before auto-expire (default 300.0)
+            max_active: Maximum active sessions (default 10)
+        """
         self._vg = versioned_graph
         self._sessions: Dict[str, AISession] = {}
         self._max_age = max_age_seconds
@@ -282,6 +302,14 @@ class AISessionManager:
             return SessionResult(status="clean_with_drift", drift=drift)
 
     def get_session(self, session_id: str) -> Optional[AISession]:
+        """Retrieve session by ID.
+
+        Args:
+            session_id: Session identifier
+
+        Returns:
+            AISession if found, None otherwise
+        """
         with self._lock:
             return self._sessions.get(session_id)
 

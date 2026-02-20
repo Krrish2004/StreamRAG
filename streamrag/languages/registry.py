@@ -19,6 +19,7 @@ class ExtractorRegistry:
     """
 
     def __init__(self) -> None:
+        """Initialize empty registry with extension cache."""
         self._extractors: List[LanguageExtractor] = []
         self._extension_cache: Dict[str, LanguageExtractor] = {}
 
@@ -47,9 +48,22 @@ class ExtractorRegistry:
 
     @property
     def supported_languages(self) -> List[str]:
+        """Return list of registered language IDs.
+
+        Returns:
+            List of language ID strings (e.g., ["python", "rust"])
+        """
         return [e.language_id for e in self._extractors]
 
     def can_handle(self, file_path: str) -> bool:
+        """Check if any registered extractor can handle file.
+
+        Args:
+            file_path: Path to file
+
+        Returns:
+            True if file can be handled by a registered extractor
+        """
         return self.get_extractor(file_path) is not None
 
 

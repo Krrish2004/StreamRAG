@@ -1,246 +1,217 @@
-# StreamRAG Comprehensive Benchmark Report
+# StreamRAG Benchmark Report
 
-**Date**: 2026-02-16
-**Branch**: v2
-**Project Under Test**: Incredible-API
+**Date:** 2026-02-21 00:16:49
+**Project:** `/Users/krrish/Incredible/Incredible-Voice`
+**Tests:** 8
+**Results:** `/Users/krrish/StreamRAG/benchmarks/results/20260220_233528`
 
 ---
 
 ## Executive Summary
 
-This report compares three configurations across 8 real-world code understanding tasks run through the Claude CLI:
+![Radar Summary](results/20260220_233528/charts/radar_summary.png)
 
-| Configuration | Description |
-|---|---|
-| **Without StreamRAG** | Plain Claude Code, no plugin |
-| **With StreamRAG v1** | StreamRAG v1 (main branch, run 2026-02-15) |
-| **With StreamRAG v2** | StreamRAG v2 (current branch, run 2026-02-16) |
+| Metric | Without StreamRAG | With StreamRAG | Delta |
+|--------|:-:|:-:|:-:|
+| **Accuracy** | 90% | 89% | **-1.4pp** |
+| **Total Time** | 1162.6s | 1306.5s | **-12.4% slower** |
+| **Total Tokens** | 800,114 | 1,793,646 | **-124.2% more** |
+| **Total Turns** | 21 | 57 | **-36** |
+| **Total Cost** | $7.10 | $9.61 | **-35.3% more** |
+| **Tests at 100%** | 4/8 | 3/8 | **-1** |
 
-Plus a synthetic engine benchmark comparing StreamRAG's incremental graph engine vs a naive full-reparse baseline.
+### Key Findings
+
+- StreamRAG decreased accuracy by 1.4pp
+- 144s slower total (12.4% increase)
+- $2.51 more expensive
 
 ---
 
-## 1. Real-World Benchmark Results (Claude CLI)
+## Performance Comparison
 
-### Overall Comparison
+![Performance Comparison](results/20260220_233528/charts/performance_comparison.png)
 
-| Metric | Without StreamRAG | StreamRAG v1 | StreamRAG v2 |
-|--------|:-:|:-:|:-:|
-| **Avg Accuracy** | **95%** | 72% | 88% |
-| **Total Time** | 566.9s | 1489.5s | 649.4s |
-| **Total Tokens** | 2,760,808 | 3,102,868 | **1,470,835** |
-| **Total Turns** | 85 | 105 | **69** |
-| **Total Cost** | **$3.46** | $3.93 | $4.00 |
-| **Tests Passed (100%)** | **6/8** | 4/8 | 5/8 |
-
-### Key Takeaways
-
-**v2 vs v1 improvements:**
-- Accuracy: **88% vs 72%** (+16pp improvement)
-- Time: **649s vs 1490s** (2.3x faster)
-- Tokens: **1.47M vs 3.10M** (53% fewer tokens)
-- Turns: **69 vs 105** (34% fewer turns)
-- Tests at 100%: **5/8 vs 4/8**
-
-**v2 vs Without StreamRAG:**
-- Tokens: **1.47M vs 2.76M** (46.7% reduction - huge savings)
-- Turns: **69 vs 85** (19% fewer turns)
-- Accuracy: 88% vs 95% (-7pp, slight tradeoff)
-- Time: 649s vs 567s (14.5% slower due to plugin overhead)
-
-### Per-Test Comparison
-
-| # | Test | Without SR | v1 | v2 |
-|---|------|:-:|:-:|:-:|
-| 1 | dependency_callers | 100% | 0%* | **100%** |
-| 2 | dependency_chain | 100% | 100% | **100%** |
-| 3 | refactor_impact | 80% | 60% | 60% |
-| 4 | models_dict_impact | 100% | 75% | 75% |
-| 5 | chat_completion_trace | 83% | 83% | **83%** |
-| 6 | integration_registry_trace | 100% | 100% | **100%** |
-| 7 | auth_credit_relationship | 100% | 60% | **100%** |
-| 8 | llm_providers | 100% | 100% | 83% |
-
-*v1 test 01 timed out (600s)
-
-### Per-Test Time Comparison (seconds)
-
-| # | Test | Without SR | v1 | v2 |
-|---|------|--:|--:|--:|
-| 1 | dependency_callers | 21.3 | 600.0* | **24.8** |
-| 2 | dependency_chain | 42.5 | 49.2 | 45.7 |
-| 3 | refactor_impact | 32.9 | 43.6 | 40.1 |
-| 4 | models_dict_impact | 66.0 | 53.3 | **37.9** |
-| 5 | chat_completion_trace | 114.6 | 143.4 | **105.1** |
-| 6 | integration_registry_trace | 136.1 | 446.6 | 229.3 |
-| 7 | auth_credit_relationship | 86.6 | 93.2 | 100.1 |
-| 8 | llm_providers | 67.0 | 60.2 | **66.6** |
-
-### Per-Test Token Usage Comparison
-
-| # | Test | Without SR | v1 | v2 |
-|---|------|--:|--:|--:|
-| 1 | dependency_callers | 88,361 | 0* | 119,240 |
-| 2 | dependency_chain | 130,143 | 167,821 | 166,140 |
-| 3 | refactor_impact | 90,166 | 91,571 | 154,512 |
-| 4 | models_dict_impact | 59,863 | 91,527 | 108,876 |
-| 5 | chat_completion_trace | 769,540 | 568,905 | **667,811** |
-| 6 | integration_registry_trace | 1,465,572 | 1,875,165 | **64,653** |
-| 7 | auth_credit_relationship | 66,226 | 64,882 | 68,332 |
-| 8 | llm_providers | 90,937 | 242,997 | 121,271 |
-
-### Per-Test Turns Comparison
-
-| # | Test | Without SR | v1 | v2 |
-|---|------|--:|--:|--:|
-| 1 | dependency_callers | 3 | 0* | 4 |
-| 2 | dependency_chain | 5 | 12 | 12 |
-| 3 | refactor_impact | 6 | 6 | 10 |
-| 4 | models_dict_impact | 2 | 7 | 7 |
-| 5 | chat_completion_trace | 32 | 34 | **25** |
-| 6 | integration_registry_trace | 28 | 27 | **2** |
-| 7 | auth_credit_relationship | 4 | 3 | 4 |
-| 8 | llm_providers | 5 | 16 | **5** |
+| # | Test | Time (w/o) | Time (w/) | Tokens (w/o) | Tokens (w/) | Accuracy (w/o) | Accuracy (w/) | Cost (w/o) | Cost (w/) |
+|---|------|--:|--:|--:|--:|:-:|:-:|--:|--:|
+| 1 | 01_state_machine_deps | 17.8s | 18.3s | 88,994 | 89,252 | 75% | 75% | $0.1607 | $0.1607 |
+| 2 | 02_context_manager_chain | 78.7s | 134.2s | 92,761 | 92,627 | 100% | 100% | $0.3568 | $1.1126 |
+| 3 | 03_llm_refactor_impact | 39.0s | 39.2s | 137,176 | 137,954 | 80% | 100% | $0.2248 | $0.2261 |
+| 4 | 04_action_queue_impact | 156.4s | 69.7s | 93,169 | 315,709 | 100% | 100% | $0.5164 | $0.4181 |
+| 5 | 05_voice_pipeline_trace | 212.2s | 208.1s | 98,285 | 97,160 | 100% | 86% | $1.7089 | $1.7183 |
+| 6 | 06_context_stack_trace | 252.1s | 225.8s | 97,686 | 97,736 | 83% | 83% | $1.9116 | $1.7086 |
+| 7 | 07_tauri_frontend_bridge | 186.9s | 240.7s | 96,779 | 99,926 | 83% | 83% | $0.9652 | $1.4326 |
+| 8 | 08_auth_persistence | 219.4s | 370.6s | 95,264 | 863,282 | 100% | 83% | $1.2575 | $2.8336 |
 
 ---
 
-## 2. Per-Category Analysis
+## Accuracy by Category
 
-### Dependency Analysis (Tests 1-2)
-| Metric | Without SR | v1 | v2 |
-|--------|:-:|:-:|:-:|
-| Avg Accuracy | 100% | 50% | **100%** |
-| Avg Time | 31.9s | 324.6s | **35.2s** |
-| Avg Turns | 4.0 | 6.0 | 8.0 |
+![Accuracy by Category](results/20260220_233528/charts/accuracy_by_category.png)
 
-**Analysis**: v2 matches baseline accuracy (100%) while v1 had a critical timeout on test 01. v2 time is nearly identical to baseline.
+### Dependency Analysis
+- **Accuracy:** 88% (without) → 88% (with) (+0pp)
+- **Avg Time:** 48.3s (without) → 76.2s (with)
+- **Avg Tokens:** 90,878 (without) → 90,940 (with)
 
-### Impact Analysis (Tests 3-4)
-| Metric | Without SR | v1 | v2 |
-|--------|:-:|:-:|:-:|
-| Avg Accuracy | **90%** | 68% | 68% |
-| Avg Time | 49.4s | 48.4s | **39.0s** |
-| Avg Turns | 4.0 | 6.5 | 8.5 |
+### Impact Analysis
+- **Accuracy:** 90% (without) → 100% (with) (+10pp)
+- **Avg Time:** 97.7s (without) → 54.4s (with)
+- **Avg Tokens:** 115,172 (without) → 226,832 (with)
 
-**Analysis**: Both v1 and v2 miss the same expected mentions. v2 is fastest at 39s average. The accuracy gap is due to specific mentions like `chat_completion` and `llm/models.py` not being referenced explicitly.
+### Architecture Tracing
+- **Accuracy:** 92% (without) → 84% (with) (-7pp)
+- **Avg Time:** 232.2s (without) → 216.9s (with)
+- **Avg Tokens:** 97,986 (without) → 97,448 (with)
 
-### Architecture Tracing (Tests 5-6)
-| Metric | Without SR | v1 | v2 |
-|--------|:-:|:-:|:-:|
-| Avg Accuracy | 92% | 92% | **92%** |
-| Avg Time | 125.3s | 295.0s | 167.2s |
-| Avg Tokens | 1,117,556 | 1,222,035 | **366,232** |
-| Avg Turns | 30.0 | 30.5 | **13.5** |
-
-**Analysis**: This is StreamRAG v2's strongest category. Equal accuracy to all others, but with **67% fewer tokens** and **55% fewer turns** than baseline. Test 06 (integration registry) is the standout: v2 answered in just 2 turns with 65K tokens vs 28 turns and 1.47M tokens without StreamRAG.
-
-### Cross-Module Understanding (Tests 7-8)
-| Metric | Without SR | v1 | v2 |
-|--------|:-:|:-:|:-:|
-| Avg Accuracy | **100%** | 80% | 92% |
-| Avg Time | 76.8s | 76.7s | 83.3s |
-| Avg Turns | 4.5 | 9.5 | **4.5** |
-
-**Analysis**: v2 improved significantly over v1 (92% vs 80%), matching baseline turn count. Test 07 went from 60% (v1) to 100% (v2).
+### Cross-Module Understanding
+- **Accuracy:** 92% (without) → 83% (with) (-8pp)
+- **Avg Time:** 203.2s (without) → 305.6s (with)
+- **Avg Tokens:** 96,022 (without) → 481,604 (with)
 
 ---
 
-## 3. Synthetic Engine Benchmark
+## Token Usage Breakdown
 
-StreamRAG's internal graph engine vs a Naive full-reparse baseline (20 Python files, ~1,055 lines).
+![Token Usage Breakdown](results/20260220_233528/charts/token_usage_breakdown.png)
 
-| Scenario | StreamRAG | Naive | Speedup | Ops Saved |
-|----------|-----------|-------|---------|-----------|
-| Cold Start (full project) | 44.18ms | 58.17ms | 1.3x | - |
-| Single function body edit | 6.08ms | 3.45ms | 0.6x | 42 |
-| Whitespace/comment change | **0.78ms** | 3.40ms | **4.4x** | 44 |
-| Function rename | 1.52ms | 3.47ms | 2.3x | 43 |
-| Add new file | 1.38ms | 3.78ms | 2.7x | 44 |
-| Keystroke storm (50 edits) | 155.89ms | 189.36ms | 1.2x | 50 |
-| **TOTAL** | **209.83ms** | **261.62ms** | **1.2x** | **223** |
-
-### Engine Key Insights
-- **Semantic Gate**: 0 ops for whitespace/comment changes vs 44 ops (naive). StreamRAG skips the entire rebuild.
-- **Rename Detection**: Detected with 1 op. Naive loses all edges and rebuilds from scratch.
-- **Keystroke Storm**: 100% of non-semantic edits correctly skipped.
-- **Cross-file Dependencies**: 36 cross-file edges tracked, enabling precise impact analysis.
-
-### What StreamRAG Provides (that Naive doesn't)
-- Entity-level change tracking (function/class/variable granularity)
-- Cross-file dependency graph with call edges
-- Rename detection via structure hash matching
-- Semantic gating (skip whitespace/comment-only changes)
-- Affected file propagation via BFS on dependency index
-- Incremental updates (only changed entities rebuilt)
+| Test | Input (w/o) | Input (w/) | Output (w/o) | Output (w/) | Cache Read (w/o) | Cache Read (w/) |
+|------|--:|--:|--:|--:|--:|--:|
+| 01_state_machine_deps | 4 | 4 | 286 | 248 | 69,719 | 69,867 |
+| 02_context_manager_chain | 4 | 4 | 1,191 | 1,347 | 69,726 | 69,874 |
+| 03_llm_refactor_impact | 5 | 5 | 1,559 | 1,542 | 115,088 | 115,664 |
+| 04_action_queue_impact | 4 | 10 | 1,252 | 2,054 | 69,722 | 279,214 |
+| 05_voice_pipeline_trace | 4 | 4 | 2,529 | 2,429 | 69,719 | 69,867 |
+| 06_context_stack_trace | 4 | 4 | 3,092 | 2,440 | 69,728 | 69,876 |
+| 07_tauri_frontend_bridge | 4 | 4 | 2,061 | 2,126 | 69,719 | 69,867 |
+| 08_auth_persistence | 4 | 67 | 2,530 | 5,130 | 69,718 | 780,035 |
 
 ---
 
-## 4. Standout Results
+## Cost Analysis
 
-### Best v2 Result: Integration Registry Trace (Test 06)
+![Cost Analysis](results/20260220_233528/charts/cost_analysis.png)
 
-| Metric | Without SR | v1 | v2 |
+**Total cost without StreamRAG:** $7.10
+**Total cost with StreamRAG:** $9.61
+**Additional cost:** $2.51 (35.3%)
+
+---
+
+## Historical Trends
+
+![Historical Trends](results/20260220_233528/charts/historical_trends.png)
+
+Showing data from **8 benchmark runs**.
+
+- **Accuracy trend (with SR):** 23% → 89% (+66pp)
+- **Cost trend (with SR):** $0.34 → $9.61 (+9.27)
+
+---
+
+## Individual Test Details
+
+### 1. 01_state_machine_deps [Dependency Analysis]
+
+| Metric | Without | With | Delta |
 |--------|--:|--:|--:|
-| Accuracy | 100% | 100% | **100%** |
-| Time | 136s | 447s | 229s |
-| Tokens | 1,465,572 | 1,875,165 | **64,653** |
-| Turns | 28 | 27 | **2** |
+| Accuracy | 75% | 75% | +0pp |
+| Time | 17.8s | 18.3s | +0.5s |
+| Tokens | 88,994 | 89,252 | +258 |
+| Turns | 2 | 2 | +0 |
+| Cost | $0.1607 | $0.1607 | $+0.0000 |
 
-StreamRAG v2 answered this complex architecture question in **2 turns** with **96% fewer tokens** than baseline. The code graph provided the dependency information directly, eliminating 26 turns of file exploration.
+**Found:** App.tsx, useAppStateMachine, useEventListeners
+**Missed:** processAudio
 
-### Biggest v2 Improvement vs v1: Dependency Callers (Test 01)
+### 2. 02_context_manager_chain [Dependency Analysis]
 
-| Metric | v1 | v2 |
-|--------|--:|--:|
-| Accuracy | 0% (timeout) | **100%** |
-| Time | 600s (timeout) | **24.75s** |
+| Metric | Without | With | Delta |
+|--------|--:|--:|--:|
+| Accuracy | 100% | 100% | +0pp |
+| Time | 78.7s | 134.2s | +55.5s |
+| Tokens | 92,761 | 92,627 | -134 |
+| Turns | 2 | 2 | +0 |
+| Cost | $0.3568 | $1.1126 | $+0.7558 |
 
-v1 completely failed this test (timed out after 600s). v2 answered correctly in 25 seconds.
+**Found:** contextManager, messageBuilder, appStore, applySlopeDecay, slope
 
-### Best Cost Efficiency: Chat Completion Trace (Test 05)
+### 3. 03_llm_refactor_impact [Impact Analysis]
 
-| Metric | Without SR | v2 |
-|--------|--:|--:|
-| Tokens | 769,540 | 667,811 |
-| Turns | 32 | **25** |
-| Cost | $0.72 | **$0.63** |
-| Accuracy | 83% | 83% |
+| Metric | Without | With | Delta |
+|--------|--:|--:|--:|
+| Accuracy | 80% | 100% | +20pp |
+| Time | 39.0s | 39.2s | +0.2s |
+| Tokens | 137,176 | 137,954 | +778 |
+| Turns | 7 | 7 | +0 |
+| Cost | $0.2248 | $0.2261 | $+0.0012 |
 
-Same accuracy, 13% fewer tokens, 22% fewer turns, 12% cheaper.
+**Found:** requestCommon, openrouter, callLLMStreaming, processAudio, route
+
+### 4. 04_action_queue_impact [Impact Analysis]
+
+| Metric | Without | With | Delta |
+|--------|--:|--:|--:|
+| Accuracy | 100% | 100% | +0pp |
+| Time | 156.4s | 69.7s | -86.7s |
+| Tokens | 93,169 | 315,709 | +222,540 |
+| Turns | 2 | 10 | +8 |
+| Cost | $0.5164 | $0.4181 | $-0.0982 |
+
+**Found:** useActionQueue, App.tsx, processAudio, execute_sequence, resolveAttachScreenshot
+
+### 5. 05_voice_pipeline_trace [Architecture Tracing]
+
+| Metric | Without | With | Delta |
+|--------|--:|--:|--:|
+| Accuracy | 100% | 86% | -14pp |
+| Time | 212.2s | 208.1s | -4.1s |
+| Tokens | 98,285 | 97,160 | -1,125 |
+| Turns | 2 | 2 | +0 |
+| Cost | $1.7089 | $1.7183 | $+0.0094 |
+
+**Found:** recording, processAudio, transcription, callLLMStreaming, messageBuilder, useActionQueue
+**Missed:** shortcuts
+
+### 6. 06_context_stack_trace [Architecture Tracing]
+
+| Metric | Without | With | Delta |
+|--------|--:|--:|--:|
+| Accuracy | 83% | 83% | +0pp |
+| Time | 252.1s | 225.8s | -26.4s |
+| Tokens | 97,686 | 97,736 | +50 |
+| Turns | 2 | 2 | +0 |
+| Cost | $1.9116 | $1.7086 | $-0.2031 |
+
+**Found:** contextStack, appStore, contextManager, messageBuilder, screenshot
+**Missed:** slopeDecay
+
+### 7. 07_tauri_frontend_bridge [Cross-Module Understanding]
+
+| Metric | Without | With | Delta |
+|--------|--:|--:|--:|
+| Accuracy | 83% | 83% | +0pp |
+| Time | 186.9s | 240.7s | +53.8s |
+| Tokens | 96,779 | 99,926 | +3,147 |
+| Turns | 2 | 2 | +0 |
+| Cost | $0.9652 | $1.4326 | $+0.4674 |
+
+**Found:** invoke, commands, start_recording, screenshot, execute_sequence
+**Missed:** inject
+
+### 8. 08_auth_persistence [Cross-Module Understanding]
+
+| Metric | Without | With | Delta |
+|--------|--:|--:|--:|
+| Accuracy | 100% | 83% | -17pp |
+| Time | 219.4s | 370.6s | +151.1s |
+| Tokens | 95,264 | 863,282 | +768,018 |
+| Turns | 2 | 30 | +28 |
+| Cost | $1.2575 | $2.8336 | $+1.5761 |
+
+**Found:** supabase, LoginGate, ActivationGate, storage, Store
+**Missed:** usePersistence
 
 ---
 
-## 5. Summary & Conclusions
-
-### v2 vs v1 Improvement Summary
-
-| Metric | Improvement |
-|--------|:-:|
-| Accuracy | +16 percentage points (72% -> 88%) |
-| Speed | 2.3x faster (1490s -> 649s) |
-| Token Usage | 53% reduction (3.1M -> 1.5M) |
-| Turns | 34% reduction (105 -> 69) |
-| Tests at 100% | +1 (4/8 -> 5/8) |
-
-### v2 vs No StreamRAG Tradeoffs
-
-| Wins | Losses |
-|------|--------|
-| 47% fewer tokens | 7pp lower accuracy |
-| 19% fewer turns | 14.5% slower (plugin overhead) |
-| Massive savings on complex traces | Slightly higher cost (+$0.54) |
-| 2-turn answers for graph queries | Some detail mentions missed |
-
-### When StreamRAG v2 Excels
-1. **Architecture tracing** - Questions about call chains and module interactions
-2. **Integration/registry discovery** - Cross-file dependency mapping
-3. **Complex multi-file analysis** - Where baseline needs 20-30+ turns of exploration
-
-### When StreamRAG v2 Needs Improvement
-1. **Impact analysis** - Misses some specific function/path mentions
-2. **Plugin latency** - Adds overhead for simpler queries
-3. **Cost** - Higher per-token costs from cache patterns with plugin
-
----
-
-*Report generated from benchmark runs on 2026-02-15 (v1) and 2026-02-16 (v2) against the Incredible-API codebase.*
+*Report generated on 2026-02-21 00:16:49 by StreamRAG Benchmark Suite*

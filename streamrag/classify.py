@@ -16,15 +16,35 @@ except ImportError:
 RELATIONSHIP_COMMANDS = {"callers", "callees", "rdeps", "deps", "impact", "dead", "cycles", "path"}
 
 EXPLORE_PATTERNS = [
+    # Dependency analysis
     (r"(?:find|search\s+for)\s+(?:all\s+)?(?:usages?|references?|uses?)\s+(?:of\s+)?(\S+)", "callers"),
-    (r"(?:trace|follow|understand)\s+(?:the\s+)?(?:call|dependency|dep)\s+(?:chain|graph|tree)\s+(?:of\s+|for\s+|from\s+)?(\S+)", "callers"),
     (r"(?:all\s+)?files?\s+that\s+(?:import|use|call|depend\s+on)\s+(\S+)", "rdeps"),
     (r"(?:how|where)\s+is\s+(\S+)\s+(?:used|called|imported|referenced)", "callers"),
-    (r"(?:impact|ripple|blast\s+radius)\s+(?:of\s+)?(?:changing|modifying|editing)\s+(\S+)", "impact"),
-    (r"(?:want|going|need)\s+to\s+(?:modify|change|edit)\s+(\S+).*?(?:affect|impact)", "impact"),
-    (r"(?:files?|modules?)\s+(?:would|will|could|are|get)\s+(?:be\s+)?(?:affected|impacted).*?(?:modify|change|edit)\w*\s+(\S+)", "impact"),
+    (r"(?:list\s+)?(?:every|all)\s+files?\s+that\s+(?:imports?\s+from|depends?\s+on)\s+(\S+)", "rdeps"),
+    (r"what\s+(?:files?|functions?|modules?)\s+(?:depend|rely)\s+on\s+(\S+)", "rdeps"),
+    # Impact analysis
+    (r"(?:impact|ripple|blast\s+radius)\s+(?:of\s+)?(?:changing|modifying|editing|refactor)\s+(\S+)", "impact"),
+    (r"(?:want|going|need)\s+to\s+(?:modify|change|edit|refactor)\s+(\S+).*?(?:affect|impact|break)", "impact"),
+    (r"(?:files?|modules?)\s+(?:would|will|could|are|get)\s+(?:be\s+)?(?:affected|impacted|broken).*?(?:modify|change|edit|refactor)\w*\s+(\S+)", "impact"),
+    (r"(?:if\s+I\s+)?(?:refactor|change|modify)\s+(?:the\s+)?(?:\w+\s+)?(?:in\s+)?(\S+).*?(?:what|which).*?(?:break|affect)", "impact"),
+    (r"what\s+(?:would|could)\s+(?:be\s+)?(?:affected|break|change)\s+if\s+(?:I\s+)?(?:refactor|change|modify)\s+(\S+)", "impact"),
+    (r"what\s+(?:other\s+)?files?\s+would\s+break", "impact"),
+    # Architecture tracing
+    (r"(?:trace|follow|understand)\s+(?:the\s+)?(?:complete\s+)?(?:call|dependency|dep|execution)\s+(?:chain|graph|tree|path|flow)\s+(?:of\s+|for\s+|from\s+|when\s+)?(\S+)", "path"),
+    (r"trace\s+(?:the\s+)?(?:complete\s+)?(?:call\s+)?(?:chain|flow|path).*?(?:from|start)\s+(\S+)", "path"),
+    (r"(?:call\s+chain|execution\s+path|data\s+flow)\s+(?:from|when|through)\s+(\S+)", "path"),
+    (r"how\s+does\s+(\S+)\s+(?:flow|work|connect)\s+(?:end.to.end|through|from|to)", "path"),
+    # Cross-module / IPC
+    (r"(?:relationship|connection|bridge)\s+between\s+(?:the\s+)?(\S+)\s+(?:and|&)\s+(?:the\s+)?(\S+)", "path"),
+    (r"(?:IPC|bridge|interface)\s+(?:points?|between|from).*?(?:invoke|call|command)", "rdeps"),
+    (r"(?:which|what)\s+(?:\w+\s+)?files?\s+invoke\s+(?:which|what)\s+(?:\w+\s+)?commands?", "rdeps"),
+    (r"(?:Tauri|Electron|IPC)\s+(?:command|bridge|invoke)", "rdeps"),
+    # Structural analysis
     (r"(?:find|detect|check\s+for)\s+(?:circular|cyclic)\s+(?:dep|import)", "cycles"),
     (r"(?:find|detect|check\s+for)\s+(?:dead|unused|orphan)\s+(?:code|function|class)", "dead"),
+    # Persistence / auth patterns
+    (r"(?:list|show)\s+(?:all\s+)?(?:persistence|storage|auth)\s+(?:mechanisms?|patterns?|layers?)", "rdeps"),
+    (r"how\s+does\s+(?:the\s+)?(?:auth|login|authentication)\s+(?:flow|gate|guard)\s+work", "path"),
 ]
 
 GREP_CLASSIFIERS = [
@@ -95,4 +115,5 @@ def command_description(command: str) -> str:
         "callers": "callers of", "callees": "callees of",
         "rdeps": "reverse dependencies of", "deps": "dependencies of",
         "impact": "impact of", "entity": "details about", "exports": "exports of",
+        "path": "call path through",
     }.get(command, command)

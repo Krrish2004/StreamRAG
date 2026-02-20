@@ -19,6 +19,12 @@ class NativeParserBridge:
     """Connect to a parser daemon via Unix domain socket."""
 
     def __init__(self, socket_path: str, timeout: float = 5.0) -> None:
+        """Initialize parser bridge with socket path and caching.
+
+        Args:
+            socket_path: Path to Unix domain socket
+            timeout: Socket operation timeout in seconds (default 5.0)
+        """
         self._socket_path = socket_path
         self._timeout = timeout
         # Parse result cache: file_path -> entities (LRU ordered)

@@ -44,6 +44,11 @@ class AdaptiveDebouncer:
     """
 
     def __init__(self, max_buffer_size: int = 1000) -> None:
+        """Initialize debouncer with circular buffer and parsing state.
+
+        Args:
+            max_buffer_size: Maximum number of lines to buffer (default 1000)
+        """
         self._buffer: Deque[str] = deque(maxlen=max_buffer_size)
         self._bracket_depth: int = 0
         self._in_string: bool = False
@@ -147,6 +152,11 @@ class AdaptiveDebouncer:
 
     @property
     def buffer_size(self) -> int:
+        """Return current number of buffered lines.
+
+        Returns:
+            Number of lines in circular buffer
+        """
         return len(self._buffer)
 
     @property
@@ -161,6 +171,11 @@ class AdaptiveDebouncer:
         return semantic / self.total_keystrokes
 
     def get_stats(self) -> Dict:
+        """Return debouncer statistics.
+
+        Returns:
+            Dict with keystrokes, tier triggers, batches, and rates
+        """
         return {
             "total_keystrokes": self.total_keystrokes,
             "tier_triggers": {t.name: c for t, c in self.tier_triggers.items()},

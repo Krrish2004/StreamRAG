@@ -66,6 +66,7 @@ class CppExtractor(RegexExtractor):
             Source code with comments and strings replaced by spaces
         """
         def _replace(m: re.Match) -> str:
+            """Replace matched text with spaces, preserving newlines."""
             return re.sub(r'[^\n]', ' ', m.group(0))
         return self._CPP_STRIP_PATTERN.sub(_replace, source)
 

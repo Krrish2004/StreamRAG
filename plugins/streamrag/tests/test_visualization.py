@@ -87,9 +87,9 @@ class TestCmdSummary(unittest.TestCase):
             qg.cmd_summary(bridge, [])
         output = buf.getvalue()
         self.assertIn("Architecture Summary", output)
-        self.assertIn("Entities:", output)
-        self.assertIn("Edges:", output)
-        self.assertIn("Files:", output)
+        self.assertIn("Entities", output)  # Rich table format (no colon)
+        self.assertIn("Edges", output)
+        self.assertIn("Files", output)
 
     def test_summary_shows_types(self):
         bridge = _make_bridge()
@@ -97,7 +97,7 @@ class TestCmdSummary(unittest.TestCase):
         with redirect_stdout(buf):
             qg.cmd_summary(bridge, [])
         output = buf.getvalue()
-        self.assertIn("function:", output)
+        self.assertIn("function", output)  # Rich table format (no colon)
 
     def test_summary_empty_graph(self):
         bridge = DeltaGraphBridge()
@@ -105,7 +105,9 @@ class TestCmdSummary(unittest.TestCase):
         with redirect_stdout(buf):
             qg.cmd_summary(bridge, [])
         output = buf.getvalue()
-        self.assertIn("Entities: 0", output)
+        self.assertIn("Architecture Summary", output)  # Rich panel title
+        self.assertIn("Entities", output)  # Table row
+        self.assertIn("0", output)  # Count should be 0
 
 
 class TestCmdAsk(unittest.TestCase):

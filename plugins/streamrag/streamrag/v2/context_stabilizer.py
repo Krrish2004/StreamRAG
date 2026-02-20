@@ -95,6 +95,11 @@ class ContextStabilizer:
     """
 
     def __init__(self, stability_window_ms: float = 300.0) -> None:
+        """Initialize context stabilizer with stability window.
+
+        Args:
+            stability_window_ms: Milliseconds to wait for stability (default 300.0)
+        """
         self.stability_window_ms = stability_window_ms
         self._cached_stable: Optional[StableContext] = None
         self._last_rebuild_time: float = 0.0
@@ -164,6 +169,14 @@ class AdaptiveContextStabilizer(ContextStabilizer):
         fast_threshold_ms: float = 100.0,
         slow_threshold_ms: float = 500.0,
     ) -> None:
+        """Initialize adaptive stabilizer with dynamic window tuning.
+
+        Args:
+            min_window_ms: Minimum stability window (default 100.0)
+            max_window_ms: Maximum stability window (default 500.0)
+            fast_threshold_ms: Threshold for fast typing (default 100.0)
+            slow_threshold_ms: Threshold for slow typing (default 500.0)
+        """
         super().__init__(stability_window_ms=min_window_ms)
         self._min_window = min_window_ms
         self._max_window = max_window_ms

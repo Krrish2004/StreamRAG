@@ -365,8 +365,8 @@ class TestPreExploreRedirect(unittest.TestCase):
         self.assertNotIn("decision", result)
         msg = result.get("systemMessage", "")
         self.assertIn("[StreamRAG]", msg)
-        # Auto-executed: actual callers output
-        self.assertIn("Callers of foo", msg)
+        # Auto-executed: actual callers output - now shows tree format
+        self.assertIn("foo", msg)
         self.assertIn("bar", msg)
 
     def test_explore_with_text_prompt_allowed(self):
@@ -418,8 +418,8 @@ class TestPreExploreRedirect(unittest.TestCase):
         self.assertIn("systemMessage", result)
         msg = result["systemMessage"]
         self.assertIn("[StreamRAG]", msg)
-        # Auto-executed: actual callers output
-        self.assertIn("Callers of foo", msg)
+        # Auto-executed: actual callers output - now shows tree format
+        self.assertIn("foo", msg)
         self.assertIn("bar", msg)
 
     def test_grep_import_pattern_returns_rdeps(self):
@@ -498,8 +498,9 @@ class TestPreExploreRedirect(unittest.TestCase):
         self.assertNotIn("decision", result)
         msg = result.get("systemMessage", "")
         self.assertIn("[StreamRAG]", msg)
-        # Auto-executed callers query for 'foo'
-        self.assertIn("Callers of foo", msg)
+        # Auto-executed callers query for 'foo' - now shows tree format
+        self.assertIn("foo", msg)
+        self.assertIn("bar", msg)  # Should show callers in the tree
 
     def test_explore_deps_prompt_augments(self):
         """'what depends on a.py' augments with actual rdeps results."""
@@ -648,6 +649,36 @@ class TestPreUserPrompt(unittest.TestCase):
         self.assertIn("systemMessage", result)
         msg = result["systemMessage"]
         self.assertIn("[StreamRAG]", msg)
+
+
+    def test_rdeps_passes_depth_2(self):
+        """rdeps query passes --depth 2 for transitive dependency coverage."""
+        # Build a 3-file chain: models -> service -> api
+        bridge = DeltaGraphBridge()
+        bridge.process_change(CodeChange(
+            file_path="models.py", old_content="",
+            new_content="class User:\n    pass\n\ndef get_user():\n    return User()\n",
+        ))
+        bridge.process_change(CodeChange(
+            file_path="service.py", old_content="",
+            new_content="from models import get_user\n\ndef fetch_user():\n    return get_user()\n",
+        ))
+        bridge.process_change(CodeChange(
+            file_path="api.py", old_content="",
+            new_content="from service import fetch_user\n\ndef handle_request():\n    return fetch_user()\n",
+        ))
+        with patch('signal.signal'), patch('signal.alarm'):
+            result = _capture_hook_output(self._main_fn, {
+                "hook_event_name": "UserPromptSubmit",
+                "user_prompt": "what files depend on models.py",
+                "session_id": "test",
+                "project_path": "/tmp/test",
+            }, bridge=bridge)
+        self.assertIn("systemMessage", result)
+        msg = result["systemMessage"]
+        self.assertIn("[StreamRAG]", msg)
+        # With --depth 2, transitive dep api.py should appear
+        self.assertIn("api.py", msg)
 
 
 if __name__ == "__main__":

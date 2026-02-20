@@ -44,7 +44,46 @@ from streamrag.parsers.manager import ParserDaemonManager
 
 logger = logging.getLogger("streamrag.daemon")
 
-SAVE_INTERVAL_S = 60.0
+# ============================================================================
+# Constants: Magic numbers extracted for maintainability
+# ============================================================================
+
+# Auto-initialization timeouts and limits
+AUTO_INIT_TIMEOUT_SECONDS: float = 7.0  # Max time for auto-init discovery (balance: quick enough for IDE, long enough for medium projects)
+AUTO_INIT_MAX_FILES: int = 200  # Max files to process during auto-init (prevents blocking on huge repos)
+AUTO_INIT_BATCH_SIZE: int = 20  # Files per batch during auto-init (allows progress reporting)
+
+# Context and output limits
+DEFAULT_CONTEXT_BUDGET: int = 1000  # Token budget when STREAMRAG_CONTEXT_BUDGET not set (fits in typical IDE context window)
+MAX_OUTPUT_LENGTH: int = 2000  # Truncate command outputs longer than this (prevents overwhelming context)
+MAX_USER_PROMPT_CONTEXT: int = 500  # Max chars of graph context to inject into user prompts (prevents context pollution)
+
+# Background task intervals (seconds)
+SAVE_INTERVAL_SECONDS: float = 60.0  # How often to save graph to disk (balance: frequent enough to prevent loss, infrequent enough to not thrash disk)
+DEBOUNCE_DELAY_SECONDS: float = 0.5  # Delay before processing buffered file changes (allows multiple keystrokes to settle)
+PROPAGATION_LOOP_INTERVAL: float = 0.2  # How often to drain async propagation queue (fast enough for responsiveness)
+FILE_WATCH_INTERVAL: float = 2.0  # Base interval for filesystem polling (slow enough to not thrash CPU)
+
+# File change detection
+MAX_BATCH_SIZE: int = 50  # Max files to process in one batch (prevents blocking event loop for too long)
+FILE_WATCH_BATCH_SIZE: int = 20  # Max files to process per file-watch cycle (prevents blocking on large changesets)
+FILE_WATCH_MAX_BACKOFF: float = 60.0  # Max backoff interval on repeated errors (prevents spinning on persistent failures)
+
+# Graph statistics thresholds
+LARGE_GRAPH_NODE_COUNT: int = 1000  # Warn if graph exceeds this size (indicates performance may degrade)
+LARGE_GRAPH_EDGE_COUNT: int = 5000  # Warn if edges exceed this (indicates complex dependency graph)
+MAX_CROSS_FILE_DEPS_DISPLAY: int = 10  # Max cross-file deps to show in compact summary (prevents overwhelming output)
+MAX_AFFECTED_FILES_DISPLAY: int = 4  # Max affected files to show per entity (keeps output concise)
+MAX_CALLERS_DISPLAY: int = 3  # Max callers to show in breaking change warnings (keeps output focused)
+MAX_ENTITY_MATCHES: int = 5  # Max entity matches to show in user prompt classification (prevents spam)
+
+# Network/RPC timeouts
+CLIENT_READ_TIMEOUT: float = 10.0  # Max time to wait for client request (prevents hung connections)
+
+# Cleanup and maintenance
+CLEANUP_MODULO: int = 10  # Run cleanup every Nth process_change call (balances overhead vs staleness)
+
+SAVE_INTERVAL_S = SAVE_INTERVAL_SECONDS  # Legacy alias for backward compatibility
 SKIP_DIRS = {
     ".git", "__pycache__", "node_modules", "venv", ".venv",
     ".tox", ".mypy_cache", ".pytest_cache", "dist", "build", ".eggs",
@@ -53,20 +92,81 @@ SKIP_DIRS = {
 
 
 def _get_state_dir() -> str:
+    """Get the state directory for StreamRAG daemon data.
+
+    Creates ~/.claude/streamrag directory for storing:
+    - Unix domain sockets for daemon communication
+    - PID files for process management
+    - Graph snapshots and metadata
+
+    Returns:
+        Absolute path to ~/.claude/streamrag directory
+
+    Note:
+        Directory is created if it doesn't exist.
+    """
     d = os.path.expanduser("~/.claude/streamrag")
     os.makedirs(d, exist_ok=True)
     return d
 
 
 def _project_hash(project_path: str) -> str:
+    """Generate a stable hash identifier for a project path.
+
+    Creates a 12-character SHA256 hash of the absolute project path to
+    uniquely identify daemon instances per project. This allows multiple
+    projects to run separate daemon instances without conflicts.
+
+    Args:
+        project_path: Path to project root directory (relative or absolute)
+
+    Returns:
+        12-character hexadecimal hash string
+
+    Example:
+        >>> _project_hash("/Users/me/myproject")
+        "a3f9d8e2b1c4"
+    """
     return hashlib.sha256(os.path.abspath(project_path).encode()).hexdigest()[:12]
 
 
 def get_socket_path(project_path: str) -> str:
+    """Get the Unix domain socket path for a project's daemon.
+
+    Socket path is unique per project, allowing multiple daemon instances
+    to run simultaneously for different projects.
+
+    Args:
+        project_path: Path to project root directory
+
+    Returns:
+        Absolute path to Unix domain socket file
+
+    Example:
+        >>> get_socket_path("/Users/me/myproject")
+        "/Users/me/.claude/streamrag/daemon_a3f9d8e2b1c4.sock"
+    """
     return os.path.join(_get_state_dir(), f"daemon_{_project_hash(project_path)}.sock")
 
 
 def get_pid_path(project_path: str) -> str:
+    """Get the PID file path for a project's daemon.
+
+    PID file is used to:
+    - Track daemon process ID
+    - Check if daemon is running
+    - Send signals for shutdown/restart
+
+    Args:
+        project_path: Path to project root directory
+
+    Returns:
+        Absolute path to PID file
+
+    Example:
+        >>> get_pid_path("/Users/me/myproject")
+        "/Users/me/.claude/streamrag/daemon_a3f9d8e2b1c4.pid"
+    """
     return os.path.join(_get_state_dir(), f"daemon_{_project_hash(project_path)}.pid")
 
 
@@ -74,6 +174,22 @@ class StreamRAGDaemon:
     """Single-process daemon keeping DeltaGraphBridge in memory."""
 
     def __init__(self, project_path: str) -> None:
+        """Initialize the StreamRAG daemon for a project.
+
+        Sets up the daemon infrastructure:
+        - Language extractor registry for parsing multiple languages
+        - Parser daemon manager for native AST parsers
+        - V2 features (debouncer, context stabilizer, session manager)
+        - File watcher state for background sync
+        - Background task handles (save, propagation, debounce, file watch)
+
+        Args:
+            project_path: Absolute or relative path to project root directory
+
+        Note:
+            Bridge is lazily initialized on first request to minimize startup time.
+            V2 features (context stabilizer, session manager) are enabled if available.
+        """
         self.project_path = os.path.abspath(project_path)
         self.bridge: Optional[DeltaGraphBridge] = None
         self.registry = create_default_registry()
@@ -98,6 +214,15 @@ class StreamRAGDaemon:
 
     def _load_or_create_bridge(self) -> DeltaGraphBridge:
         """Load existing state or create fresh bridge."""
+        bridge = self._load_or_create_base_bridge()
+        self._enable_v2_features(bridge)
+        return bridge
+
+    def _load_or_create_base_bridge(self) -> DeltaGraphBridge:
+        """Load existing bridge from disk or create new one.
+
+        Returns bridge with registry set.
+        """
         bridge = None
         if not is_state_stale(self.project_path):
             bridge = load_project_state(self.project_path)
@@ -105,8 +230,20 @@ class StreamRAGDaemon:
             bridge = DeltaGraphBridge(extractor_registry=self.registry)
         if bridge._registry is None:
             bridge._registry = self.registry
+        return bridge
 
-        # Enable versioned graph
+    def _enable_v2_features(self, bridge: DeltaGraphBridge) -> None:
+        """Enable V2 features (versioning, hierarchy, propagation, stabilization).
+
+        Modifies bridge in-place to add V2 capabilities.
+        """
+        self._enable_versioned_graph(bridge)
+        self._enable_hierarchical_graph(bridge)
+        self._enable_context_stabilizer()
+        self._enable_session_manager(bridge)
+
+    def _enable_versioned_graph(self, bridge: DeltaGraphBridge) -> None:
+        """Enable versioned graph if not already enabled."""
         if bridge._versioned is None:
             try:
                 from streamrag.v2.versioned_graph import VersionedGraph
@@ -114,7 +251,8 @@ class StreamRAGDaemon:
             except ImportError:
                 pass
 
-        # Enable hierarchical graph + propagator
+    def _enable_hierarchical_graph(self, bridge: DeltaGraphBridge) -> None:
+        """Enable hierarchical graph and propagator if available."""
         try:
             from streamrag.v2.hierarchical_graph import HierarchicalGraph
             from streamrag.v2.bounded_propagator import BoundedPropagator
@@ -127,14 +265,16 @@ class StreamRAGDaemon:
         except ImportError:
             pass
 
-        # Enable context stabilizer
+    def _enable_context_stabilizer(self) -> None:
+        """Enable context stabilizer if available."""
         try:
             from streamrag.v2.context_stabilizer import AdaptiveContextStabilizer
             self._context_stabilizer = AdaptiveContextStabilizer()
         except ImportError:
             pass
 
-        # Enable session manager (requires versioned graph)
+    def _enable_session_manager(self, bridge: DeltaGraphBridge) -> None:
+        """Enable session manager if versioned graph is available."""
         if bridge._versioned:
             try:
                 from streamrag.v2.versioned_graph import AISessionManager
@@ -142,15 +282,13 @@ class StreamRAGDaemon:
             except ImportError:
                 pass
 
-        return bridge
-
     def _ensure_bridge(self) -> DeltaGraphBridge:
         """Get or lazily create the bridge."""
         if self.bridge is None:
             self.bridge = self._load_or_create_bridge()
         return self.bridge
 
-    def _maybe_auto_init(self, max_files: int = 200, timeout_s: float = 7.0) -> None:
+    def _maybe_auto_init(self, max_files: int = AUTO_INIT_MAX_FILES, timeout_s: float = AUTO_INIT_TIMEOUT_SECONDS) -> None:
         """Auto-initialize graph from project directory (idempotent)."""
         if self._initialized:
             return
@@ -158,15 +296,35 @@ class StreamRAGDaemon:
         bridge = self._ensure_bridge()
         tracked = bridge._tracked_files or set(bridge._file_contents.keys())
 
-        # Skip if already populated
-        if len(tracked) >= max_files and bridge.graph.node_count > 0:
+        # Skip if already populated or project path invalid
+        if self._should_skip_auto_init(tracked, max_files, bridge.graph.node_count):
             self._initialized = True
             return
 
+        # Walk project and process new files
+        new_count = self._process_new_files(tracked, max_files, timeout_s, bridge)
+        if new_count > 0:
+            self._dirty = True
+
+        self._initialized = True
+
+    def _should_skip_auto_init(self, tracked: Set[str], max_files: int, node_count: int) -> bool:
+        """Check if auto-init should be skipped.
+
+        Returns True if graph already populated or project path invalid.
+        """
+        if len(tracked) >= max_files and node_count > 0:
+            return True
         if not os.path.isdir(self.project_path):
-            self._initialized = True
-            return
+            return True
+        return False
 
+    def _process_new_files(self, tracked: Set[str], max_files: int,
+                          timeout_s: float, bridge: DeltaGraphBridge) -> int:
+        """Walk project directory and process new files.
+
+        Returns count of files processed.
+        """
         supported_count = 0
         new_count = 0
         start = time.time()
@@ -176,36 +334,40 @@ class StreamRAGDaemon:
             for fname in files:
                 if not self.registry.can_handle(fname):
                     continue
+
                 supported_count += 1
-                if supported_count > max_files:
-                    break
+                if supported_count > max_files or time.time() - start > timeout_s:
+                    return new_count
+
                 fpath = os.path.join(root, fname)
                 rel_path = os.path.relpath(fpath, self.project_path)
                 if rel_path in tracked:
                     continue
-                if time.time() - start > timeout_s:
-                    break
-                try:
-                    with open(fpath, "r") as f:
-                        content = f.read()
-                except (IOError, UnicodeDecodeError):
-                    continue
-                change = CodeChange(file_path=rel_path, old_content="", new_content=content)
-                bridge.process_change(change)
-                new_count += 1
-            else:
-                continue
-            break
 
-        if new_count > 0:
-            self._dirty = True
+                if self._process_single_file(rel_path, fpath, bridge):
+                    new_count += 1
 
-        self._initialized = True
+        return new_count
+
+    def _process_single_file(self, rel_path: str, fpath: str, bridge: DeltaGraphBridge) -> bool:
+        """Process a single file into the bridge.
+
+        Returns True if file was processed successfully, False otherwise.
+        """
+        try:
+            with open(fpath, "r") as f:
+                content = f.read()
+        except (IOError, UnicodeDecodeError):
+            return False
+
+        change = CodeChange(file_path=rel_path, old_content="", new_content=content)
+        bridge.process_change(change)
+        return True
 
     def _cleanup_deleted_files(self) -> None:
-        """Remove nodes for files that no longer exist on disk (every 10th call)."""
+        """Remove nodes for files that no longer exist on disk (every Nth call)."""
         self._cleanup_counter += 1
-        if self._cleanup_counter % 10 != 1:
+        if self._cleanup_counter % CLEANUP_MODULO != 1:
             return
 
         bridge = self._ensure_bridge()
@@ -282,6 +444,22 @@ class StreamRAGDaemon:
     # ---- RPC handlers -----------------------------------------------------
 
     def handle_ping(self, _req: dict) -> dict:
+        """Handle ping request for daemon health check.
+
+        Used by clients to verify daemon is alive and get basic graph stats.
+
+        Args:
+            _req: Request dictionary (unused)
+
+        Returns:
+            Dict with keys:
+                - alive: Always True
+                - nodes: Current node count in graph
+                - edges: Current edge count in graph
+
+        Note:
+            Ensures bridge is loaded if not already in memory.
+        """
         bridge = self._ensure_bridge()
         return {
             "alive": True,
@@ -290,6 +468,21 @@ class StreamRAGDaemon:
         }
 
     def handle_shutdown(self, _req: dict) -> dict:
+        """Handle graceful shutdown request from client.
+
+        Saves any dirty state to disk, stops the Unix server, and signals
+        the event loop to clean up background tasks.
+
+        Args:
+            _req: Request dictionary (unused)
+
+        Returns:
+            Dict with key 'ok': True
+
+        Note:
+            Full cleanup (socket removal, parser daemon shutdown) happens
+            in _cleanup() after the server loop exits.
+        """
         self._save_if_dirty()
         if self._server:
             self._server.close()
@@ -301,106 +494,33 @@ class StreamRAGDaemon:
         abs_file_path = req.get("abs_file_path", "") or file_path
         project_path = req.get("project_path", self.project_path)
 
-        if not file_path:
-            return {}
-
-        # Check if supported
-        if not self.registry.can_handle(file_path):
+        if not file_path or not self.registry.can_handle(file_path):
             return {}
 
         bridge = self._ensure_bridge()
-
-        # Normalize to relative path
-        if os.path.isabs(file_path) and project_path:
-            try:
-                rel = os.path.relpath(file_path, project_path)
-                if not rel.startswith(".."):
-                    file_path = rel
-            except ValueError:
-                pass
+        file_path = self._normalize_file_path(file_path, project_path)
 
         # Auto-init on first change
         self._maybe_auto_init()
-
-        # Cleanup deleted files periodically
         self._cleanup_deleted_files()
 
-        # Get old content from cache
+        # Read file contents
         old_content = bridge._file_contents.get(file_path, "")
-
-        # Read new content from disk
-        read_path = abs_file_path if os.path.isabs(abs_file_path) else os.path.join(self.project_path, file_path)
-        try:
-            with open(read_path, "r") as f:
-                new_content = f.read()
-        except (IOError, OSError):
+        new_content = self._read_file_content(file_path, abs_file_path)
+        if new_content is None:
             return {}
 
-        # Debounce: classify change tier
-        try:
-            from streamrag.v2.debouncer import DebounceTier
-            tier = self._classify_change_tier(old_content, new_content)
-            now = time.time()
-            if tier < DebounceTier.STATEMENT:
-                # Buffer this change
-                self._debounce_buffers[file_path] = {
-                    "new_content": new_content,
-                    "old_content": old_content,
-                    "timestamp": now,
-                    "abs_file_path": abs_file_path,
-                    "project_path": project_path,
-                }
-                return {}
-            else:
-                # Clear buffer for this file if any
-                self._debounce_buffers.pop(file_path, None)
-        except ImportError:
-            pass  # Debouncer not available, process immediately
+        # Check if should debounce
+        if self._should_debounce_change(file_path, old_content, new_content, abs_file_path, project_path):
+            return {}
 
-        change = CodeChange(
-            file_path=file_path,
-            old_content=old_content,
-            new_content=new_content,
-        )
-        ops = bridge.process_change(change)
-        self._dirty = True
-
+        # Process change
+        ops = self._process_file_change(bridge, file_path, old_content, new_content)
         if not ops:
             return {}
 
-        # Build minimal summary
-        real_ops = [op for op in ops if op.node_type != "propagation"]
-        msg = f"StreamRAG: {len(real_ops)} ops"
-
-        # Surface breaking changes
-        breaking = []
-        for op in ops:
-            if op.op_type == "remove_node" and op.properties.get("had_callers"):
-                callers = op.properties["had_callers"]
-                breaking.append(
-                    f"{op.properties['name']} removed (used by {', '.join(callers[:3])})"
-                )
-        if breaking:
-            msg += " | BREAKING: " + "; ".join(breaking)
-
-        # Proactive intelligence (when enabled)
-        if os.environ.get("STREAMRAG_PROACTIVE", ""):
-            warnings = []
-            t0 = time.time()
-            try:
-                cycles = bridge.check_new_cycles(file_path)
-                if cycles:
-                    warnings.append(f"Circular dep: {' -> '.join(cycles[0][:4])}")
-                if time.time() - t0 < 3.0:
-                    dead = bridge.check_new_dead_code(file_path)
-                    new_adds = {op.properties.get("name") for op in ops if op.op_type == "add_node"}
-                    new_dead = [n for n in dead if n.name in new_adds]
-                    if new_dead:
-                        warnings.append(f"New unused: {', '.join(n.name for n in new_dead[:3])}")
-            except Exception:
-                pass
-            if warnings:
-                msg += " | WARNINGS: " + "; ".join(warnings)
+        # Build response message
+        msg = self._build_change_summary(ops, file_path, bridge)
 
         # Invalidate context stabilizer cache
         if self._context_stabilizer:
@@ -408,13 +528,126 @@ class StreamRAGDaemon:
 
         return {"systemMessage": msg}
 
+    def _normalize_file_path(self, file_path: str, project_path: str) -> str:
+        """Normalize file path to relative path if possible."""
+        if os.path.isabs(file_path) and project_path:
+            try:
+                rel = os.path.relpath(file_path, project_path)
+                if not rel.startswith(".."):
+                    return rel
+            except ValueError:
+                pass
+        return file_path
+
+    def _read_file_content(self, file_path: str, abs_file_path: str) -> Optional[str]:
+        """Read file content from disk.
+
+        Returns file content string, or None if read failed.
+        """
+        read_path = abs_file_path if os.path.isabs(abs_file_path) else os.path.join(self.project_path, file_path)
+        try:
+            with open(read_path, "r") as f:
+                return f.read()
+        except (IOError, OSError):
+            return None
+
+    def _should_debounce_change(self, file_path: str, old_content: str, new_content: str,
+                                abs_file_path: str, project_path: str) -> bool:
+        """Check if change should be debounced (buffered).
+
+        Returns True if change should be buffered, False to process immediately.
+        """
+        try:
+            from streamrag.v2.debouncer import DebounceTier
+            tier = self._classify_change_tier(old_content, new_content)
+            if tier < DebounceTier.STATEMENT:
+                # Buffer this change
+                self._debounce_buffers[file_path] = {
+                    "new_content": new_content,
+                    "old_content": old_content,
+                    "timestamp": time.time(),
+                    "abs_file_path": abs_file_path,
+                    "project_path": project_path,
+                }
+                return True
+            # Clear buffer for this file if any
+            self._debounce_buffers.pop(file_path, None)
+            return False
+        except ImportError:
+            return False  # Debouncer not available, process immediately
+
+    def _process_file_change(self, bridge: DeltaGraphBridge, file_path: str,
+                            old_content: str, new_content: str) -> List:
+        """Process file change through bridge and return operations."""
+        change = CodeChange(
+            file_path=file_path,
+            old_content=old_content,
+            new_content=new_content,
+        )
+        ops = bridge.process_change(change)
+        self._dirty = True
+        return ops
+
+    def _build_change_summary(self, ops: List, file_path: str, bridge: DeltaGraphBridge) -> str:
+        """Build summary message for change operations.
+
+        Includes operation count, breaking changes, and proactive warnings.
+        """
+        real_ops = [op for op in ops if op.node_type != "propagation"]
+        msg = f"StreamRAG: {len(real_ops)} ops"
+
+        # Surface breaking changes
+        breaking = self._collect_breaking_changes(ops)
+        if breaking:
+            msg += " | BREAKING: " + "; ".join(breaking)
+
+        # Proactive intelligence (when enabled)
+        if os.environ.get("STREAMRAG_PROACTIVE", ""):
+            warnings = self._collect_proactive_warnings(file_path, ops, bridge)
+            if warnings:
+                msg += " | WARNINGS: " + "; ".join(warnings)
+
+        return msg
+
+    def _collect_breaking_changes(self, ops: List) -> List[str]:
+        """Collect breaking changes from operations.
+
+        Returns list of formatted breaking change descriptions.
+        """
+        breaking = []
+        for op in ops:
+            if op.op_type == "remove_node" and op.properties.get("had_callers"):
+                callers = op.properties["had_callers"]
+                breaking.append(
+                    f"{op.properties['name']} removed (used by {', '.join(callers[:MAX_CALLERS_DISPLAY])})"
+                )
+        return breaking
+
+    def _collect_proactive_warnings(self, file_path: str, ops: List, bridge: DeltaGraphBridge) -> List[str]:
+        """Collect proactive warnings (cycles, dead code).
+
+        Returns list of warning messages.
+        """
+        warnings = []
+        t0 = time.time()
+        try:
+            cycles = bridge.check_new_cycles(file_path)
+            if cycles:
+                warnings.append(f"Circular dep: {' -> '.join(cycles[0][:4])}")
+            if time.time() - t0 < 3.0:
+                dead = bridge.check_new_dead_code(file_path)
+                new_adds = {op.properties.get("name") for op in ops if op.op_type == "add_node"}
+                new_dead = [n for n in dead if n.name in new_adds]
+                if new_dead:
+                    warnings.append(f"New unused: {', '.join(n.name for n in new_dead[:MAX_CALLERS_DISPLAY])}")
+        except Exception:
+            pass
+        return warnings
+
     def handle_get_read_context(self, req: dict) -> dict:
         """Get context for a file Read."""
         file_path = req.get("file_path", "")
-        if not file_path:
-            return {}
-
-        if not any(file_path.endswith(ext) for ext in SUPPORTED_EXTENSIONS):
+        if not file_path or not any(file_path.endswith(ext) for ext in SUPPORTED_EXTENSIONS):
             return {}
 
         bridge = self._ensure_bridge()
@@ -426,14 +659,7 @@ class StreamRAGDaemon:
             }
 
         # Find nodes in this file
-        nodes = bridge.graph.get_nodes_by_file(file_path)
-        if not nodes:
-            for fp in set(n.file_path for n in bridge.graph._nodes.values()):
-                if fp.endswith(file_path) or file_path.endswith(fp) or file_path in fp:
-                    nodes = bridge.graph.get_nodes_by_file(fp)
-                    file_path = fp
-                    break
-
+        file_path, nodes = self._find_file_nodes(file_path, bridge)
         if not nodes:
             return {}
 
@@ -441,41 +667,72 @@ class StreamRAGDaemon:
         if bridge._hierarchical:
             bridge._hierarchical.access_file(file_path)
 
-        # Use context stabilizer if available
-        if self._context_stabilizer:
-            def _build_stable_context(fp):
-                from streamrag.v2.context_stabilizer import StableContext
-                file_nodes = bridge.graph.get_nodes_by_file(fp)
-                entities = [n.name for n in file_nodes if n.type in ("function", "class")]
-                imports = [n.name for n in file_nodes if n.type == "import"]
-                return StableContext(
-                    file_path=fp,
-                    imports=imports,
-                    available_symbols=entities,
-                )
-            ctx = self._context_stabilizer.get_context(
-                file_path, line=0, column=0, current_token="",
-                stable_builder=_build_stable_context,
-            )
-            if ctx.is_within_stability_window:
-                # Return cached result — skip expensive context rebuild
-                if hasattr(self, '_last_read_context') and self._last_read_context.get("file") == file_path:
-                    return self._last_read_context.get("result", {})
+        # Check if can use cached context
+        cached_result = self._try_get_cached_context(file_path, bridge)
+        if cached_result:
+            return cached_result
 
-        budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", "1000"))
-        try:
-            from streamrag.agent.context_builder import get_context_for_file, format_rich_context
-            context = get_context_for_file(bridge, file_path)
-            msg = format_rich_context(context, max_chars=budget)
-        except Exception:
-            basename = os.path.basename(file_path)
-            entity_count = len([n for n in nodes if n.type in ("function", "class")])
-            msg = f"[StreamRAG] {basename}: {entity_count} entities"
-
+        # Build context message
+        msg = self._build_context_message(file_path, nodes, bridge)
         result = {"systemMessage": msg}
+
+        # Cache result if stabilizer available
         if self._context_stabilizer:
             self._last_read_context = {"file": file_path, "result": result}
         return result
+
+    def _find_file_nodes(self, file_path: str, bridge: DeltaGraphBridge) -> tuple[str, List]:
+        """Find nodes for a file, trying fuzzy matching if exact match fails.
+
+        Returns tuple of (matched_file_path, nodes_list).
+        """
+        nodes = bridge.graph.get_nodes_by_file(file_path)
+        if nodes:
+            return file_path, nodes
+
+        # Try fuzzy matching
+        for fp in set(n.file_path for n in bridge.graph._nodes.values()):
+            if fp.endswith(file_path) or file_path.endswith(fp) or file_path in fp:
+                nodes = bridge.graph.get_nodes_by_file(fp)
+                return fp, nodes
+
+        return file_path, []
+
+    def _try_get_cached_context(self, file_path: str, bridge: DeltaGraphBridge) -> Optional[dict]:
+        """Try to get cached context from stabilizer.
+
+        Returns cached result dict if available and valid, None otherwise.
+        """
+        if not self._context_stabilizer:
+            return None
+
+        ctx = self._context_stabilizer.get_context(
+            file_path, line=0, column=0, current_token="",
+            stable_builder=lambda fp: self._build_stable_context(fp, bridge),
+        )
+        if not ctx.is_within_stability_window:
+            return None
+
+        # Return cached result — skip expensive context rebuild
+        if hasattr(self, '_last_read_context') and self._last_read_context.get("file") == file_path:
+            return self._last_read_context.get("result", {})
+
+        return None
+
+    def _build_context_message(self, file_path: str, nodes: List, bridge: DeltaGraphBridge) -> str:
+        """Build context message for file read.
+
+        Tries rich context builder, falls back to simple entity count.
+        """
+        budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", str(DEFAULT_CONTEXT_BUDGET)))
+        try:
+            from streamrag.agent.context_builder import get_context_for_file, format_rich_context
+            context = get_context_for_file(bridge, file_path)
+            return format_rich_context(context, max_chars=budget)
+        except Exception:
+            basename = os.path.basename(file_path)
+            entity_count = len([n for n in nodes if n.type in ("function", "class")])
+            return f"[StreamRAG] {basename}: {entity_count} entities"
 
     def handle_classify_query(self, req: dict) -> dict:
         """Classify and optionally execute a relationship query (Explore/Grep redirect)."""
@@ -493,6 +750,34 @@ class StreamRAGDaemon:
         elif tool_name == "Grep":
             return self._handle_grep_classify(tool_input, bridge)
         return {}
+
+    def _build_stable_context(self, fp: str, bridge: DeltaGraphBridge) -> "StableContext":
+        """Build a stable context snapshot for a file.
+
+        Extracts file-level entities (functions, classes, imports) to
+        create a StableContext object for use by the context stabilizer.
+        This enables caching of context across multiple reads when the
+        file structure hasn't changed.
+
+        Args:
+            fp: File path
+            bridge: DeltaGraphBridge instance containing the graph
+
+        Returns:
+            StableContext object with file entities and imports
+
+        Note:
+            Requires streamrag.v2.context_stabilizer to be available.
+        """
+        from streamrag.v2.context_stabilizer import StableContext
+        file_nodes = bridge.graph.get_nodes_by_file(fp)
+        entities = [n.name for n in file_nodes if n.type in ("function", "class")]
+        imports = [n.name for n in file_nodes if n.type == "import"]
+        return StableContext(
+            file_path=fp,
+            imports=imports,
+            available_symbols=entities,
+        )
 
     def _handle_task_classify(self, tool_input: dict, bridge: DeltaGraphBridge) -> dict:
         """Handle Task/Explore classification."""
@@ -557,18 +842,42 @@ class StreamRAGDaemon:
             return {}
 
         # Try classifying as a relationship query
-        from streamrag.classify import classify_explore_prompt
-        result = classify_explore_prompt(user_prompt)
-        if result is not None:
-            command, args = result
-            output = self._execute_command(bridge, command, args)
-            if output:
-                # Truncate for prompt context (500 chars max)
-                if len(output) > 500:
-                    output = output[:500] + "\n... (truncated)"
-                return {"systemMessage": f"[StreamRAG] Relevant graph context:\n{output}"}
+        query_result = self._try_classify_as_query(user_prompt, bridge)
+        if query_result:
+            return query_result
 
         # Scan for entity/file mentions in the prompt
+        words = self._extract_words_from_prompt(user_prompt)
+        matches = self._find_entity_matches(words, bridge)
+        matches.extend(self._find_file_matches(words, bridge, matches))
+
+        return self._format_matches_response(matches)
+
+    def _try_classify_as_query(self, user_prompt: str, bridge: DeltaGraphBridge) -> Optional[dict]:
+        """Try classifying prompt as a relationship query.
+
+        Returns systemMessage dict if successful, None otherwise.
+        """
+        from streamrag.classify import classify_explore_prompt
+        result = classify_explore_prompt(user_prompt)
+        if result is None:
+            return None
+
+        command, args = result
+        output = self._execute_command(bridge, command, args)
+        if not output:
+            return None
+
+        # Truncate for prompt context
+        if len(output) > MAX_USER_PROMPT_CONTEXT:
+            output = output[:MAX_USER_PROMPT_CONTEXT] + "\n... (truncated)"
+        return {"systemMessage": f"[StreamRAG] Relevant graph context:\n{output}"}
+
+    def _extract_words_from_prompt(self, user_prompt: str) -> Set[str]:
+        """Extract meaningful words from user prompt.
+
+        Splits on delimiters and filters by length.
+        """
         import re
         tokens = re.split(r'[\s,;:?!`\'"()\[\]{}]+', user_prompt)
         words = set()
@@ -576,55 +885,83 @@ class StreamRAGDaemon:
             token = token.strip('./')
             if len(token) >= 2:
                 words.add(token)
+        return words
 
+    def _find_entity_matches(self, words: Set[str], bridge: DeltaGraphBridge) -> List[str]:
+        """Find entity matches for words in the graph.
+
+        Returns formatted entity info strings with callers and affected files.
+        """
         matches = []
         for word in words:
             node = bridge.graph.get_node_by_name(word)
-            if node:
-                incoming = bridge.graph.get_incoming_edges(node.id)
-                cross_callers = []
-                for e in incoming:
-                    src = bridge.graph.get_node(e.source_id)
-                    if src and src.file_path != node.file_path:
-                        cross_callers.append(f"{os.path.basename(src.file_path)}:{src.name}")
+            if not node:
+                continue
 
-                affected = bridge.get_affected_files(node.file_path, node.name)
+            cross_callers = self._get_cross_file_callers(node, bridge)
+            affected = bridge.get_affected_files(node.file_path, node.name)
 
-                info = f"{node.name} ({node.type}, {os.path.basename(node.file_path)} L{node.line_start}-{node.line_end})"
-                if cross_callers:
-                    info += f" -- called by: {', '.join(cross_callers[:3])}"
-                if affected:
-                    aff_names = sorted(set(os.path.basename(f) for f in affected))[:4]
-                    info += f" -- affects: {', '.join(aff_names)}"
-                matches.append(info)
+            info = f"{node.name} ({node.type}, {os.path.basename(node.file_path)} L{node.line_start}-{node.line_end})"
+            if cross_callers:
+                info += f" -- called by: {', '.join(cross_callers[:MAX_CALLERS_DISPLAY])}"
+            if affected:
+                aff_names = sorted(set(os.path.basename(f) for f in affected))[:MAX_AFFECTED_FILES_DISPLAY]
+                info += f" -- affects: {', '.join(aff_names)}"
+            matches.append(info)
+        return matches
 
-        # Check for file path mentions
-        tracked_files = set()
-        for node in bridge.graph.get_all_nodes():
-            tracked_files.add(node.file_path)
+    def _get_cross_file_callers(self, node, bridge: DeltaGraphBridge) -> List[str]:
+        """Get list of cross-file callers for a node.
+
+        Returns formatted caller strings like "file.py:function_name".
+        """
+        incoming = bridge.graph.get_incoming_edges(node.id)
+        cross_callers = []
+        for e in incoming:
+            src = bridge.graph.get_node(e.source_id)
+            if src and src.file_path != node.file_path:
+                cross_callers.append(f"{os.path.basename(src.file_path)}:{src.name}")
+        return cross_callers
+
+    def _find_file_matches(self, words: Set[str], bridge: DeltaGraphBridge, existing_matches: List[str]) -> List[str]:
+        """Find file path matches for words.
+
+        Returns formatted file info strings with affected files.
+        """
+        tracked_files = {node.file_path for node in bridge.graph.get_all_nodes()}
+        matched_entities = {m.split(' ')[0] for m in existing_matches}
+        matches = []
 
         for word in words:
             for fp in tracked_files:
-                if word in fp and word not in [m.split(' ')[0] for m in matches]:
-                    affected = set()
-                    for node in bridge.graph.get_nodes_by_file(fp):
-                        for f in bridge.get_affected_files(fp, node.name):
-                            affected.add(f)
+                if word in fp and word not in matched_entities:
+                    affected = self._get_file_affected_files(fp, bridge)
                     if affected:
-                        aff_names = sorted(set(os.path.basename(f) for f in affected))[:4]
+                        aff_names = sorted(set(os.path.basename(f) for f in affected))[:MAX_AFFECTED_FILES_DISPLAY]
                         matches.append(f"{fp} -- affects: {', '.join(aff_names)}")
                     else:
                         matches.append(fp)
                     break
+        return matches
 
-        matches = matches[:5]
-        if matches:
-            lines = ["[StreamRAG] Relevant graph context:"]
-            for m in matches:
-                lines.append(f"  {m}")
-            return {"systemMessage": "\n".join(lines)}
+    def _get_file_affected_files(self, file_path: str, bridge: DeltaGraphBridge) -> Set[str]:
+        """Get all files affected by entities in a file."""
+        affected = set()
+        for node in bridge.graph.get_nodes_by_file(file_path):
+            for f in bridge.get_affected_files(file_path, node.name):
+                affected.add(f)
+        return affected
 
-        return {}
+    def _format_matches_response(self, matches: List[str]) -> dict:
+        """Format entity/file matches into a systemMessage response."""
+        matches = matches[:MAX_ENTITY_MATCHES]
+        if not matches:
+            return {}
+
+        lines = ["[StreamRAG] Relevant graph context:"]
+        for m in matches:
+            lines.append(f"  {m}")
+        return {"systemMessage": "\n".join(lines)}
 
     def handle_get_compact_summary(self, req: dict) -> dict:
         """Get compact summary for context preservation (pre_compact)."""
@@ -658,7 +995,7 @@ class StreamRAGDaemon:
 
         if cross_file:
             lines.append(f"Cross-file deps ({len(cross_file)}):")
-            for dep in cross_file[:10]:
+            for dep in cross_file[:MAX_CROSS_FILE_DEPS_DISPLAY]:
                 lines.append(f"  {dep}")
 
         return {"systemMessage": "\n".join(lines)}
@@ -689,8 +1026,8 @@ class StreamRAGDaemon:
             output = buf.getvalue().strip()
             if not output:
                 return None
-            if len(output) > 2000:
-                output = output[:2000] + "\n... (truncated)"
+            if len(output) > MAX_OUTPUT_LENGTH:
+                output = output[:MAX_OUTPUT_LENGTH] + "\n... (truncated)"
             return output
         except Exception:
             return None
@@ -729,9 +1066,9 @@ class StreamRAGDaemon:
         }
 
     async def _periodic_propagation_loop(self) -> None:
-        """Drain async propagation queue every 200ms."""
+        """Drain async propagation queue periodically."""
         while True:
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(PROPAGATION_LOOP_INTERVAL)
             try:
                 if self.bridge and self.bridge._propagator:
                     if self.bridge._propagator.async_queue_size > 0:
@@ -743,10 +1080,10 @@ class StreamRAGDaemon:
                 logger.debug("Propagation queue error: %s", e)
 
     async def _file_watch_loop(self) -> None:
-        """Poll filesystem for new, modified, and deleted files every 2 seconds."""
+        """Poll filesystem for new, modified, and deleted files periodically."""
         consecutive_errors = 0
         while True:
-            interval = min(2.0 * (2 ** consecutive_errors), 60.0)
+            interval = min(FILE_WATCH_INTERVAL * (2 ** consecutive_errors), FILE_WATCH_MAX_BACKOFF)
             await asyncio.sleep(interval)
             try:
                 self._scan_for_file_changes()
@@ -761,9 +1098,36 @@ class StreamRAGDaemon:
             return 0
 
         bridge = self._ensure_bridge()
-        current_files: Dict[str, float] = {}
-        changes_processed = 0
+        current_files = self._collect_current_files()
 
+        if not self._file_watch_initialized:
+            # First scan: just populate the mtime cache, don't process
+            self._file_mtimes = current_files
+            self._file_watch_initialized = True
+            return 0
+
+        # Detect changes
+        changed_files = self._detect_changed_files(current_files)
+        deleted_files = self._detect_deleted_files(current_files)
+
+        # Process changes
+        changes_processed = self._process_file_modifications(changed_files, current_files, bridge)
+        changes_processed += self._process_file_deletions(deleted_files, bridge)
+
+        # Update mtime cache
+        self._update_mtime_cache(changed_files, deleted_files, current_files)
+
+        if changes_processed > 0:
+            logger.info("File watcher: processed %d changes", changes_processed)
+
+        return changes_processed
+
+    def _collect_current_files(self) -> Dict[str, float]:
+        """Walk project directory and collect current file mtimes.
+
+        Returns dict mapping relative file paths to modification times.
+        """
+        current_files: Dict[str, float] = {}
         for root, dirs, files in os.walk(self.project_path):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
             for fname in files:
@@ -776,32 +1140,40 @@ class StreamRAGDaemon:
                 except OSError:
                     continue
                 current_files[rel_path] = mtime
+        return current_files
 
-        if not self._file_watch_initialized:
-            # First scan: just populate the mtime cache, don't process
-            self._file_mtimes = current_files
-            self._file_watch_initialized = True
-            return 0
+    def _detect_changed_files(self, current_files: Dict[str, float]) -> List[str]:
+        """Detect new and modified files.
 
-        # Detect new and modified files
+        Returns sorted list of changed files (most recent first), capped at batch size.
+        """
         changed_files: List[str] = []
         for rel_path, mtime in current_files.items():
             old_mtime = self._file_mtimes.get(rel_path)
             if old_mtime is None or mtime > old_mtime:
                 changed_files.append(rel_path)
 
-        # Detect deleted files
-        deleted_files = set(self._file_mtimes.keys()) - set(current_files.keys())
-
         # Sort by mtime descending so most recently changed files are processed first
         changed_files.sort(key=lambda p: current_files.get(p, 0), reverse=True)
+        return changed_files[:FILE_WATCH_BATCH_SIZE]
 
-        # Cap at 20 file changes per cycle to avoid blocking
-        capped_changes = changed_files[:20]
-        capped_deletes = list(deleted_files)[:20]
+    def _detect_deleted_files(self, current_files: Dict[str, float]) -> List[str]:
+        """Detect deleted files.
 
-        # Process modifications and additions
-        for rel_path in capped_changes:
+        Returns list of deleted file paths, capped at batch size.
+        """
+        deleted_files = set(self._file_mtimes.keys()) - set(current_files.keys())
+        return list(deleted_files)[:FILE_WATCH_BATCH_SIZE]
+
+    def _process_file_modifications(self, changed_files: List[str],
+                                    current_files: Dict[str, float],
+                                    bridge: DeltaGraphBridge) -> int:
+        """Process modified and new files.
+
+        Returns count of files processed.
+        """
+        changes_processed = 0
+        for rel_path in changed_files:
             fpath = os.path.join(self.project_path, rel_path)
             try:
                 with open(fpath, "r") as f:
@@ -818,35 +1190,45 @@ class StreamRAGDaemon:
             bridge.process_change(change)
             changes_processed += 1
             self._dirty = True
+        return changes_processed
 
-        # Process deletions (capped)
-        for rel_path in capped_deletes:
+    def _process_file_deletions(self, deleted_files: List[str], bridge: DeltaGraphBridge) -> int:
+        """Process deleted files.
+
+        Returns count of files processed.
+        """
+        for rel_path in deleted_files:
             bridge.remove_file(rel_path)
-            changes_processed += 1
             self._dirty = True
+        return len(deleted_files)
 
-        # Update mtime cache: only update processed files so overflow files
-        # are re-detected on the next cycle
-        processed_set = set(capped_changes)
-        for rel_path in processed_set:
+    def _update_mtime_cache(self, changed_files: List[str], deleted_files: List[str],
+                           current_files: Dict[str, float]) -> None:
+        """Update mtime cache with processed changes.
+
+        Only updates processed files so overflow files are re-detected on next cycle.
+        """
+        # Update mtimes for processed changes
+        for rel_path in changed_files:
             if rel_path in current_files:
                 self._file_mtimes[rel_path] = current_files[rel_path]
-        for rel_path in capped_deletes:
+
+        # Remove deleted files
+        for rel_path in deleted_files:
             self._file_mtimes.pop(rel_path, None)
-        # Add mtimes for unchanged files (new files not in changed list)
+
+        # Add mtimes ONLY for files that haven't changed (prevents adding overflow files)
         for rel_path, mtime in current_files.items():
-            if rel_path not in self._file_mtimes and rel_path not in changed_files:
+            old_mtime = self._file_mtimes.get(rel_path)
+            # Only add if file exists in cache and mtime hasn't changed
+            # This preserves overflow detection (changed files not in changed_files list)
+            if old_mtime is not None and old_mtime == mtime:
                 self._file_mtimes[rel_path] = mtime
-
-        if changes_processed > 0:
-            logger.info("File watcher: processed %d changes", changes_processed)
-
-        return changes_processed
 
     def handle_rescan(self, _req: dict) -> dict:
         """Force a full project re-scan and return file count.
 
-        Loops until all files are processed (the per-cycle cap of 20 means
+        Loops until all files are processed (the per-cycle cap means
         a single _scan_for_file_changes call may not cover the whole project).
         """
         if not self._file_watch_initialized:
@@ -866,13 +1248,13 @@ class StreamRAGDaemon:
         return {"files_updated": total}
 
     async def _debounce_flush_loop(self) -> None:
-        """Flush stale debounce buffers after 500ms of inactivity."""
+        """Flush stale debounce buffers after inactivity."""
         while True:
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(DEBOUNCE_DELAY_SECONDS)
             now = time.time()
             stale = [
                 fp for fp, buf in self._debounce_buffers.items()
-                if now - buf["timestamp"] > 0.5
+                if now - buf["timestamp"] > DEBOUNCE_DELAY_SECONDS
             ]
             for fp in stale:
                 buf = self._debounce_buffers.pop(fp, None)
@@ -906,6 +1288,27 @@ class StreamRAGDaemon:
     }
 
     def dispatch(self, request: dict) -> dict:
+        """Dispatch a JSON-RPC request to the appropriate handler.
+
+        Maps command strings to handler methods and catches exceptions to
+        return error responses instead of crashing the daemon.
+
+        Args:
+            request: Dict with required key 'cmd' and optional handler-specific keys
+
+        Returns:
+            Handler response dict, or {"error": "..."} on failure
+
+        Raises:
+            No exceptions are raised; all errors are caught and returned as
+            {"error": str(exception)} responses.
+
+        Example:
+            >>> daemon.dispatch({"cmd": "ping"})
+            {"alive": True, "nodes": 42, "edges": 123}
+            >>> daemon.dispatch({"cmd": "unknown"})
+            {"error": "Unknown command: unknown"}
+        """
         cmd = request.get("cmd", "")
         handler_name = self.HANDLERS.get(cmd)
         if handler_name is None:
@@ -922,7 +1325,7 @@ class StreamRAGDaemon:
     async def _handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Handle a single client connection."""
         try:
-            data = await asyncio.wait_for(reader.readline(), timeout=10.0)
+            data = await asyncio.wait_for(reader.readline(), timeout=CLIENT_READ_TIMEOUT)
             if not data:
                 return
 

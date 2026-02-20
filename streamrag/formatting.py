@@ -46,7 +46,9 @@ def get_console():
     else:
         # Fallback: simple wrapper that just prints
         class SimplePrinter:
+            """Fallback printer when rich is unavailable."""
             def print(self, *args, **kwargs):
+                """Print using built-in print function."""
                 print(*args)
         return SimplePrinter()
 

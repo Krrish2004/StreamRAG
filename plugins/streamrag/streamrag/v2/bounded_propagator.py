@@ -11,6 +11,7 @@ from streamrag.graph import LiquidGraph
 
 @dataclass
 class PropagatorConfig:
+    """Configuration for bounded change propagation."""
     max_sync_updates: int = 5
     max_async_updates: int = 50
     max_depth: int = 3
@@ -34,6 +35,7 @@ class PropagationResult:
     """Result of a propagation pass."""
 
     def __init__(self) -> None:
+        """Initialize empty propagation result."""
         self.sync_processed: List[str] = []
         self.async_queued: List[str] = []
         self.deferred: List[str] = []
@@ -64,6 +66,12 @@ class BoundedPropagator:
         graph: Optional[LiquidGraph] = None,
         config: Optional[PropagatorConfig] = None,
     ) -> None:
+        """Initialize bounded propagator with graph and config.
+
+        Args:
+            graph: Optional LiquidGraph (creates new if None)
+            config: Optional PropagatorConfig (uses defaults if None)
+        """
         self.graph = graph or LiquidGraph()
         self.config = config or PropagatorConfig()
         self._async_queue: List[PendingPropagation] = []
@@ -212,7 +220,13 @@ class BoundedPropagator:
 
     @property
     def async_queue_size(self) -> int:
+        """Return current async queue size.
+
+        Returns:
+            Number of pending async propagations
+        """
         return len(self._async_queue)
 
     def clear_async_queue(self) -> None:
+        """Clear all pending async propagations."""
         self._async_queue = []

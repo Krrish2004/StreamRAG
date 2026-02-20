@@ -92,6 +92,12 @@ class RegexExtractor(LanguageExtractor):
     _CALL_PATTERN = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
     _QUALIFIED_CALL_PATTERN = re.compile(r'\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*\(')
 
+    # IPC / event dispatch patterns — extract string literal arguments as call targets
+    # Matches: invoke("cmd"), emit("event"), dispatch("action"), listen("event"), on("event")
+    _IPC_CALL_PATTERN = re.compile(
+        r'\b(?:invoke|emit|dispatch|listen|on|once)\s*\(\s*[\'"]([A-Za-z_]\w*)[\'"]',
+    )
+
     def _extract_calls_from_body(self, body: str) -> List[str]:
         """Extract function/method calls from a body of code."""
         builtins = self._get_builtin_names()
@@ -119,6 +125,22 @@ class RegexExtractor(LanguageExtractor):
                     continue
             calls.append(name)
         return calls
+
+    def _extract_ipc_calls_from_body(self, original_body: str) -> List[str]:
+        """Extract IPC/event dispatch string literal arguments as call targets.
+
+        Parses original (non-stripped) source to capture string arguments to
+        invoke(), emit(), dispatch(), listen(), on(), once() calls.
+        These become additional call references for cross-language edge creation.
+        """
+        targets = []
+        seen = set()
+        for m in self._IPC_CALL_PATTERN.finditer(original_body):
+            name = m.group(1)
+            if name not in seen:
+                seen.add(name)
+                targets.append(name)
+        return targets
 
     # ── Hash computation ────────────────────────────────────────────────
 
@@ -329,6 +351,10 @@ class RegexExtractor(LanguageExtractor):
 
                     # Extract calls
                     calls = self._extract_calls_from_body(stripped_body)
+
+                    # Extract IPC string literal calls (from original source)
+                    ipc_calls = self._extract_ipc_calls_from_body(body_text)
+                    calls.extend(c for c in ipc_calls if c not in calls)
 
                     # Extract JSX components (TS/JS only)
                     jsx = self._extract_jsx_components(stripped_body)

@@ -9,6 +9,15 @@ from streamrag.models import ASTEntity
 
 
 def _sha256_short(text: str, length: int = 16) -> str:
+    """Compute truncated SHA256 hash of text.
+
+    Args:
+        text: Input text to hash
+        length: Number of hex digits to return (default 16)
+
+    Returns:
+        Truncated hexadecimal hash string
+    """
     return hashlib.sha256(text.encode()).hexdigest()[:length]
 
 
@@ -36,6 +45,7 @@ class SemanticPath:
 
     @property
     def scope_depth(self) -> int:
+        """Number of nested scopes (0 = module-level)."""
         return len(self.scope_chain)
 
 
@@ -50,6 +60,11 @@ class ScopeAwareExtractor(ast.NodeVisitor):
     """
 
     def __init__(self, file_path: str = "") -> None:
+        """Initialize extractor for given file path.
+
+        Args:
+            file_path: Optional default file path for extracted entities
+        """
         self._file_path = file_path
         self._scope_chain: List[str] = []
         self._paths: List[SemanticPath] = []
@@ -72,12 +87,23 @@ class ScopeAwareExtractor(ast.NodeVisitor):
         return self._paths
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        """Visit synchronous function definition."""
         self._visit_function(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        """Visit asynchronous function definition."""
         self._visit_function(node)
 
     def _visit_function(self, node) -> None:
+        """Extract function entity and parameters.
+
+        Creates SemanticPath for function with signature hash including
+        arg names, default count, and body hash. Extracts each parameter
+        as first-class entity in function scope.
+
+        Args:
+            node: ast.FunctionDef or ast.AsyncFunctionDef node
+        """
         scope = tuple(self._scope_chain)
         args = [arg.arg for arg in node.args.args]
         defaults_count = len(node.args.defaults)
@@ -113,6 +139,14 @@ class ScopeAwareExtractor(ast.NodeVisitor):
         self._scope_chain.pop()
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        """Extract class entity with base class signature.
+
+        Creates SemanticPath with signature hash including base class names
+        and body hash.
+
+        Args:
+            node: ast.ClassDef node
+        """
         scope = tuple(self._scope_chain)
         base_names = []
         for base in node.bases:
@@ -151,6 +185,13 @@ class ScopeAwareExtractor(ast.NodeVisitor):
                 ))
 
     def visit_Import(self, node: ast.Import) -> None:
+        """Extract import statement entities.
+
+        Creates SemanticPath for each imported name, using alias if present.
+
+        Args:
+            node: ast.Import node
+        """
         scope = tuple(self._scope_chain)
         for alias in node.names:
             name = alias.asname or alias.name
@@ -165,6 +206,13 @@ class ScopeAwareExtractor(ast.NodeVisitor):
             ))
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        """Extract from-import statement entities.
+
+        Creates SemanticPath for each imported name, using alias if present.
+
+        Args:
+            node: ast.ImportFrom node
+        """
         scope = tuple(self._scope_chain)
         for alias in (node.names or []):
             name = alias.asname or alias.name

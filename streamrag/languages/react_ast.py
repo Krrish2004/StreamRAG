@@ -878,6 +878,12 @@ class ReactASTExtractor(LanguageExtractor):
         self._walk_calls(node, source_bytes, calls, seen)
         return calls
 
+    # IPC/event dispatch function names whose first string argument should be a call target
+    _IPC_CALLEES = frozenset({"invoke", "emit", "dispatch", "listen", "on", "once"})
+
+    # Event handler registration functions whose handler argument should be a call target
+    _HANDLER_CALLEES = frozenset({"addEventListener", "removeEventListener"})
+
     def _walk_calls(
         self, node, source_bytes: bytes, calls: List[str], seen: set,
     ) -> None:
@@ -890,6 +896,8 @@ class ReactASTExtractor(LanguageExtractor):
         Special handling:
         - this.method() extraction: Extracts "method" from member expressions
         - JSX filtering: Only includes capitalized component names (React components)
+        - IPC string literal extraction: invoke("cmd") → adds "cmd" as call target
+        - Event handler extraction: addEventListener("click", handler) → adds handler
         - Deduplication: Uses seen set to avoid duplicate entries
         - Receiver filtering: Excludes "this" and "super" prefixes
 
@@ -929,6 +937,14 @@ class ReactASTExtractor(LanguageExtractor):
                         seen.add(name)
                         calls.append(name)
 
+                # IPC string literal extraction: invoke("cmd_name") → add "cmd_name"
+                if bare in self._IPC_CALLEES:
+                    self._extract_ipc_string_target(node, source_bytes, calls, seen)
+
+                # Event handler extraction: addEventListener("click", handler) → add handler
+                if bare in self._HANDLER_CALLEES:
+                    self._extract_handler_target(node, source_bytes, calls, seen)
+
         elif node.type in ("jsx_element", "jsx_self_closing_element"):
             tag = self._jsx_tag_name(node, source_bytes)
             if tag and tag[0].isupper() and tag not in seen:
@@ -938,6 +954,46 @@ class ReactASTExtractor(LanguageExtractor):
 
         for child in node.children:
             self._walk_calls(child, source_bytes, calls, seen)
+
+    def _extract_ipc_string_target(
+        self, call_node, source_bytes: bytes, calls: List[str], seen: set,
+    ) -> None:
+        """Extract the first string argument from an IPC call as a call target.
+
+        For invoke("start_recording"), extracts "start_recording" as a call reference
+        to enable cross-language edge creation (TS → Rust command).
+        """
+        args_node = self._find_child(call_node, "arguments")
+        if not args_node:
+            return
+        for arg in args_node.children:
+            if arg.type == "string":
+                raw = self._node_text(arg, source_bytes).strip("'\"")
+                # Only add valid identifiers (not paths, URLs, etc.)
+                if raw and re.match(r'^[A-Za-z_]\w*$', raw) and raw not in seen:
+                    seen.add(raw)
+                    calls.append(raw)
+                return  # Only first string argument
+
+    def _extract_handler_target(
+        self, call_node, source_bytes: bytes, calls: List[str], seen: set,
+    ) -> None:
+        """Extract the handler function from addEventListener/on calls.
+
+        For addEventListener("click", handleClick), extracts "handleClick" as a call.
+        For addEventListener("keydown", (e) => { ... }), extracts calls inside the arrow.
+        """
+        args_node = self._find_child(call_node, "arguments")
+        if not args_node:
+            return
+        arg_children = [c for c in args_node.children if c.type not in (",", "(", ")")]
+        if len(arg_children) >= 2:
+            handler_arg = arg_children[1]
+            if handler_arg.type == "identifier":
+                name = self._node_text(handler_arg, source_bytes)
+                if name not in seen and name not in _COMBINED_BUILTINS:
+                    seen.add(name)
+                    calls.append(name)
 
     def _call_callee_name(self, call_node, source_bytes: bytes) -> Optional[str]:
         """Extract the callee name from a call_expression node.

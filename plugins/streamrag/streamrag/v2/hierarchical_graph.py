@@ -11,6 +11,7 @@ from streamrag.models import GraphNode
 
 
 class Zone(Enum):
+    """File zones for hierarchical caching."""
     HOT = "HOT"    # Open files, sync updates, <10ms target
     WARM = "WARM"  # Transitive deps / recent files, async queue
     COLD = "COLD"  # Everything else, lazy/on-demand
@@ -18,6 +19,7 @@ class Zone(Enum):
 
 @dataclass
 class HierarchicalGraphConfig:
+    """Configuration for hierarchical graph zones."""
     max_hot_files: int = 10
     max_warm_files: int = 50
     warm_delay_ms: float = 100.0
@@ -55,6 +57,12 @@ class HierarchicalGraph:
         graph: Optional[LiquidGraph] = None,
         config: Optional[HierarchicalGraphConfig] = None,
     ) -> None:
+        """Initialize hierarchical graph with zones.
+
+        Args:
+            graph: Optional LiquidGraph (creates new if None)
+            config: Optional HierarchicalGraphConfig (uses defaults if None)
+        """
         self.graph = graph or LiquidGraph()
         self.config = config or HierarchicalGraphConfig()
         self._file_states: Dict[str, FileState] = {}
@@ -63,6 +71,14 @@ class HierarchicalGraph:
         self._cold_files: Set[str] = set()
 
     def _ensure_file_state(self, file_path: str) -> FileState:
+        """Get or create file state, initializing in COLD zone.
+
+        Args:
+            file_path: Path to file
+
+        Returns:
+            FileState for the file
+        """
         if file_path not in self._file_states:
             state = FileState(file_path=file_path, last_access=time.monotonic())
             self._file_states[file_path] = state
@@ -162,6 +178,11 @@ class HierarchicalGraph:
             self._promote_to_zone(oldest, Zone.WARM)
 
     def get_stats(self) -> Dict:
+        """Return zone distribution statistics.
+
+        Returns:
+            Dict with hot_files, warm_files, cold_files, total_files counts
+        """
         return {
             "hot_files": len(self._hot_files),
             "warm_files": len(self._warm_files),

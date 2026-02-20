@@ -25,6 +25,14 @@ _executor_is_shutdown = True
 
 
 def _get_executor() -> ThreadPoolExecutor:
+    """Get or create shared thread pool for async bridge calls.
+
+    Thread-safe singleton pattern with 4 worker threads for running
+    async parser daemon requests from synchronous code.
+
+    Returns:
+        Shared ThreadPoolExecutor instance
+    """
     global _executor, _executor_is_shutdown
     with _executor_lock:
         if _executor is None or _executor_is_shutdown:
@@ -69,6 +77,14 @@ class NativeExtractor(LanguageExtractor):
         bridge: NativeParserBridge,
         fallback: LanguageExtractor,
     ) -> None:
+        """Initialize native extractor with daemon bridge and fallback.
+
+        Args:
+            language_id: Language identifier (e.g., "typescript", "rust")
+            extensions: List of file extensions (e.g., [".ts", ".tsx"])
+            bridge: NativeParserBridge for communicating with daemon
+            fallback: Regex-based extractor to use when daemon unavailable
+        """
         self._language_id = language_id
         self._extensions = extensions
         self._bridge = bridge
@@ -78,13 +94,31 @@ class NativeExtractor(LanguageExtractor):
 
     @property
     def language_id(self) -> str:
+        """Return language identifier.
+
+        Returns:
+            Language ID string (e.g., "typescript", "rust")
+        """
         return self._language_id
 
     @property
     def supported_extensions(self) -> List[str]:
+        """Return supported file extensions.
+
+        Returns:
+            List of extension strings (e.g., [".ts", ".tsx"])
+        """
         return self._extensions
 
     def can_handle(self, file_path: str) -> bool:
+        """Check if file extension is supported.
+
+        Args:
+            file_path: Path to file
+
+        Returns:
+            True if file extension in supported_extensions
+        """
         _, ext = os.path.splitext(file_path)
         return ext in self._extensions
 

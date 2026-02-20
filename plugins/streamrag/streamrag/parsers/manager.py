@@ -45,6 +45,11 @@ class ParserDaemonManager:
 
     @staticmethod
     def _default_socket_dir() -> str:
+        """Return default directory for parser daemon sockets.
+
+        Returns:
+            Path to ~/.claude/streamrag/parsers
+        """
         return os.path.expanduser("~/.claude/streamrag/parsers")
 
     # -- Path helpers ----------------------------------------------------------

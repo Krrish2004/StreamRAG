@@ -1,0 +1,119 @@
+\relax 
+\providecommand\zref@newlabel[2]{}
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{copilot2023}
+\citation{cursor2024}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {I-A}}The Multi-Language Parsing Challenge}{1}{subsection.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {I-B}}Contributions}{1}{subsection.1.2}\protected@file@percent }
+\citation{lewis2020retrieval}
+\citation{codegraph2023}
+\citation{grace2024}
+\citation{repomap2024}
+\citation{treesitter}
+\citation{lsp2016}
+\citation{streamragv1}
+\@writefile{toc}{\contentsline {section}{\numberline {II}Background and Related Work}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-A}}Retrieval-Augmented Generation}{2}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-B}}Graph-Based Code Understanding}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-C}}Incremental Parsing and Language Servers}{2}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {III}Problem Formalization}{2}{section.3}\protected@file@percent }
+\newlabel{eq:incremental}{{2}{2}{Problem Formalization}{equation.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IV}StreamRAG v2 Architecture}{2}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {V}Core Components (v1 Foundations)}{2}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}LiquidGraph: In-Memory Graph Engine}{2}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}DeltaGraphBridge: Incremental Pipeline}{2}{subsection.5.2}\protected@file@percent }
+\citation{javaparser}
+\citation{msgpack}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces StreamRAG v2 full system architecture. Claude Code hooks feed into the StreamRAG Daemon, driving the 10-stage DeltaGraphBridge pipeline. The Three-Tier Extraction system routes each language through native parser daemons (purple), tree-sitter AST, or regex extractors. The V2 Subsystem provides adaptive debouncing, context stabilization, versioned operations, and bounded propagation. Native parser daemons are managed by the ParserDaemonManager.}}{3}{figure.1}\protected@file@percent }
+\newlabel{fig:architecture}{{1}{3}{StreamRAG v2 full system architecture. Claude Code hooks feed into the StreamRAG Daemon, driving the 10-stage DeltaGraphBridge pipeline. The Three-Tier Extraction system routes each language through native parser daemons (purple), tree-sitter AST, or regex extractors. The V2 Subsystem provides adaptive debouncing, context stabilization, versioned operations, and bounded propagation. Native parser daemons are managed by the ParserDaemonManager}{figure.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces DeltaGraphBridge 10-stage incremental pipeline. Each \texttt  {CodeChange} passes through a semantic gate (skipping whitespace/comment-only edits), delta computation, entity processing (removals~$\to $ additions~$\to $ modifications), two-pass edge resolution, cache updates, and v2-specific stages (version recording, bounded propagation, hierarchy tracking). The output is invertible \texttt  {GraphOperation}s applied to the \texttt  {LiquidGraph}.}}{3}{figure.2}\protected@file@percent }
+\newlabel{fig:pipeline}{{2}{3}{DeltaGraphBridge 10-stage incremental pipeline. Each \texttt {CodeChange} passes through a semantic gate (skipping whitespace/comment-only edits), delta computation, entity processing (removals~$\to $ additions~$\to $ modifications), two-pass edge resolution, cache updates, and v2-specific stages (version recording, bounded propagation, hierarchy tracking). The output is invertible \texttt {GraphOperation}s applied to the \texttt {LiquidGraph}}{figure.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Supporting Components}{3}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Native Parser Daemons}{3}{section.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Native Parser Daemon Specifications}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:daemons}{{I}{3}{Native Parser Daemon Specifications}{table.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-A}}Architecture Overview}{3}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-B}}Wire Protocol}{3}{subsection.6.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Native parser wire protocol. The \texttt  {NativeExtractor} delegates to \texttt  {NativeParserBridge}, which communicates with the native daemon over a Unix domain socket using 4-byte length-prefixed msgpack frames. On daemon failure, the fallback extractor (tree-sitter or regex) is used transparently.}}{4}{figure.3}\protected@file@percent }
+\newlabel{fig:wire_protocol}{{3}{4}{Native parser wire protocol. The \texttt {NativeExtractor} delegates to \texttt {NativeParserBridge}, which communicates with the native daemon over a Unix domain socket using 4-byte length-prefixed msgpack frames. On daemon failure, the fallback extractor (tree-sitter or regex) is used transparently}{figure.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-C}}Daemon Lifecycle Management}{4}{subsection.6.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Daemon lifecycle state machine. The \texttt  {ParserDaemonManager} transitions each daemon through IDLE $\to $ spawn $\to $ RUNNING states, with health-check-driven restart and graceful multi-stage shutdown (bridge shutdown $\to $ SIGTERM $\to $ SIGKILL).}}{4}{figure.4}\protected@file@percent }
+\newlabel{fig:daemon_lifecycle}{{4}{4}{Daemon lifecycle state machine. The \texttt {ParserDaemonManager} transitions each daemon through IDLE $\to $ spawn $\to $ RUNNING states, with health-check-driven restart and graceful multi-stage shutdown (bridge shutdown $\to $ SIGTERM $\to $ SIGKILL)}{figure.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-D}}NativeExtractor Wrapper}{4}{subsection.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Three-Tier Extraction Hierarchy}{4}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-A}}Tier Architecture}{4}{subsection.7.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Three-tier extraction hierarchy. Python uses the stdlib \texttt  {ast} module directly. All other languages route through \texttt  {NativeExtractor}, which attempts the native parser daemon first, falls back to tree-sitter AST (where available), and finally to regex extraction. All tiers produce the same \texttt  {ASTEntity} schema.}}{5}{figure.5}\protected@file@percent }
+\newlabel{fig:three_tier}{{5}{5}{Three-tier extraction hierarchy. Python uses the stdlib \texttt {ast} module directly. All other languages route through \texttt {NativeExtractor}, which attempts the native parser daemon first, falls back to tree-sitter AST (where available), and finally to regex extraction. All tiers produce the same \texttt {ASTEntity} schema}{figure.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Three-Tier Language Support Matrix}}{5}{table.2}\protected@file@percent }
+\newlabel{tab:tiers}{{II}{5}{Three-Tier Language Support Matrix}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-B}}Extraction Capabilities Comparison}{5}{subsection.7.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Extraction Capabilities by Tier}}{5}{table.3}\protected@file@percent }
+\newlabel{tab:capabilities}{{III}{5}{Extraction Capabilities by Tier}{table.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-C}}Registry and Fallback Chain}{5}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VIII}V2 Subsystem}{6}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-A}}Adaptive Debouncing}{6}{subsection.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-B}}Context Stabilization}{6}{subsection.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-C}}Fine-Grained Invertible Operations}{6}{subsection.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-D}}Semantic Path Addressing}{6}{subsection.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-E}}Native Parser Caching}{6}{subsection.8.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-F}}Semantic Similarity Scoring}{6}{subsection.8.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-G}}LLM-Guided Edge Resolution}{6}{subsection.8.7}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces V2 subsystem interconnections. File edits flow through the \texttt  {AdaptiveDebouncer} (keystroke classification into BUFFER/TOKEN/STATEMENT/SEMANTIC tiers), a \texttt  {Parser Cache} (SHA256 LRU), \texttt  {ShadowAST} (broken code recovery), \texttt  {SemanticPath} (fully-qualified name resolution) with \texttt  {SimilarityScorer} (5-signal weighted ranking), invertible \texttt  {GraphOps} (atomic transactions with rollback), \texttt  {VersionedGraph} (per-file version vectors), and \texttt  {BoundedPropagator} (three-phase cascade control). Ambiguous edges are queued for \texttt  {LLM Resolution}. File reads trigger the \texttt  {AdaptiveContextStabilizer} to prevent AI suggestion flickering. The \texttt  {FileWatcher} polls for external changes via mtime, and \texttt  {ConventionResolverRegistry} handles cross-language edge resolution (Tauri commands, barrel re-exports).}}{7}{figure.6}\protected@file@percent }
+\newlabel{fig:v2_subsystem}{{6}{7}{V2 subsystem interconnections. File edits flow through the \texttt {AdaptiveDebouncer} (keystroke classification into BUFFER/TOKEN/STATEMENT/SEMANTIC tiers), a \texttt {Parser Cache} (SHA256 LRU), \texttt {ShadowAST} (broken code recovery), \texttt {SemanticPath} (fully-qualified name resolution) with \texttt {SimilarityScorer} (5-signal weighted ranking), invertible \texttt {GraphOps} (atomic transactions with rollback), \texttt {VersionedGraph} (per-file version vectors), and \texttt {BoundedPropagator} (three-phase cascade control). Ambiguous edges are queued for \texttt {LLM Resolution}. File reads trigger the \texttt {AdaptiveContextStabilizer} to prevent AI suggestion flickering. The \texttt {FileWatcher} polls for external changes via mtime, and \texttt {ConventionResolverRegistry} handles cross-language edge resolution (Tauri commands, barrel re-exports)}{figure.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-H}}File Watcher}{7}{subsection.8.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-I}}Convention Resolvers}{7}{subsection.8.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VIII-J}}Accuracy Enhancements}{8}{subsection.8.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {IX}Daemon Architecture}{8}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IX-A}}V1 Daemon (Unchanged)}{8}{subsection.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IX-B}}V2 Daemon Enhancements}{8}{subsection.9.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces V2 daemon architecture. The daemon now manages three native parser daemon processes alongside the core bridge and graph engine.}}{8}{figure.7}\protected@file@percent }
+\newlabel{fig:daemon}{{7}{8}{V2 daemon architecture. The daemon now manages three native parser daemon processes alongside the core bridge and graph engine}{figure.7}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Hook Integration Points}}{8}{table.4}\protected@file@percent }
+\newlabel{tab:hooks}{{IV}{8}{Hook Integration Points}{table.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IX-C}}Hook Integration}{8}{subsection.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {X}Experimental Evaluation}{8}{section.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {X-A}}Experimental Setup}{8}{subsection.10.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Micro-Benchmark: Per-Operation Latency}}{9}{table.5}\protected@file@percent }
+\newlabel{tab:micro}{{V}{9}{Micro-Benchmark: Per-Operation Latency}{table.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {VI}{\ignorespaces Speedup Analysis: StreamRAG vs Batch GraphRAG}}{9}{table.6}\protected@file@percent }
+\newlabel{tab:speedup}{{VI}{9}{Speedup Analysis: StreamRAG vs Batch GraphRAG}{table.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {X-B}}Micro-Benchmark: Incremental Processing}{9}{subsection.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {X-C}}Comparison: StreamRAG vs Batch GraphRAG}{9}{subsection.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {X-D}}Real-World Benchmark: Claude CLI}{9}{subsection.10.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {VII}{\ignorespaces Real-World Benchmark: 8 Code Understanding Tasks}}{9}{table.7}\protected@file@percent }
+\newlabel{tab:realworld}{{VII}{9}{Real-World Benchmark: 8 Code Understanding Tasks}{table.7}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {VIII}{\ignorespaces Per-Category Accuracy and Efficiency (v2 vs Baseline)}}{9}{table.8}\protected@file@percent }
+\newlabel{tab:percategory}{{VIII}{9}{Per-Category Accuracy and Efficiency (v2 vs Baseline)}{table.8}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {\mbox  {X-D}1}Per-Category Analysis}{9}{subsubsection.10.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {X-E}}Synthetic Engine Benchmark}{9}{subsection.10.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {X-F}}Test Coverage}{9}{subsection.10.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {IX}{\ignorespaces Engine Benchmark: Incremental vs Naive Full-Reparse}}{10}{table.9}\protected@file@percent }
+\newlabel{tab:engine}{{IX}{10}{Engine Benchmark: Incremental vs Naive Full-Reparse}{table.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Test distribution across 14 functional areas (1,020 total). Language extractors (210 tests across 7 languages with native/tree-sitter/regex), v2 subsystem (122 tests), and native parsers (80 tests) account for the largest shares. Accuracy features (53 tests) cover convention resolvers, confidence-filtered cycles, structured impact, and workspace-aware dead code.}}{10}{figure.8}\protected@file@percent }
+\newlabel{fig:test_dist}{{8}{10}{Test distribution across 14 functional areas (1,020 total). Language extractors (210 tests across 7 languages with native/tree-sitter/regex), v2 subsystem (122 tests), and native parsers (80 tests) account for the largest shares. Accuracy features (53 tests) cover convention resolvers, confidence-filtered cycles, structured impact, and workspace-aware dead code}{figure.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {XI}Case Study: Architecture Tracing}{10}{section.11}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {X}{\ignorespaces Core Data Structures}}{10}{table.10}\protected@file@percent }
+\newlabel{tab:datastructures}{{X}{10}{Core Data Structures}{table.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {XII}Data Structure Summary}{10}{section.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {XIII}Discussion}{10}{section.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {XIII-A}}Design Decisions}{10}{subsection.13.1}\protected@file@percent }
+\bibcite{streamragv1}{1}
+\bibcite{lewis2020retrieval}{2}
+\bibcite{treesitter}{3}
+\bibcite{codegraph2023}{4}
+\bibcite{grace2024}{5}
+\bibcite{repomap2024}{6}
+\bibcite{cursor2024}{7}
+\bibcite{copilot2023}{8}
+\bibcite{graphrag2024}{9}
+\bibcite{lsp2016}{10}
+\bibcite{msgpack}{11}
+\bibcite{javaparser}{12}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {XIII-B}}Limitations}{11}{subsection.13.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {XIII-C}}Filtering False Edges}{11}{subsection.13.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {XIV}Conclusion}{11}{section.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{11}{section.14}\protected@file@percent }
+\gdef \@abspage@last{11}

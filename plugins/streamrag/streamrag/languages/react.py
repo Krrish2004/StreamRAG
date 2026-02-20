@@ -21,13 +21,31 @@ class ReactExtractor(TypeScriptExtractor):
 
     @property
     def language_id(self) -> str:
+        """Return language identifier.
+
+        Returns:
+            "react"
+        """
         return "react"
 
     @property
     def supported_extensions(self) -> List[str]:
+        """Return supported file extensions.
+
+        Returns:
+            List containing .tsx and .jsx
+        """
         return [".tsx", ".jsx"]
 
     def can_handle(self, file_path: str) -> bool:
+        """Check if file has .tsx or .jsx extension.
+
+        Args:
+            file_path: Path to file
+
+        Returns:
+            True if file has supported extension
+        """
         return any(file_path.endswith(ext) for ext in self.supported_extensions)
 
     # ── React-specific declaration patterns ──────────────────────────────
@@ -95,9 +113,19 @@ class ReactExtractor(TypeScriptExtractor):
     _COMBINED_TYPE_BUILTINS: FrozenSet[str] = TS_TYPE_BUILTINS | REACT_TYPE_BUILTINS
 
     def _get_builtin_names(self) -> FrozenSet[str]:
+        """Return TypeScript + React builtins and hooks.
+
+        Returns:
+            Frozen set of builtin names (TS + React + React hooks)
+        """
         return self._COMBINED_BUILTINS
 
     def _get_common_methods(self) -> FrozenSet[str]:
+        """Return TypeScript + React common methods.
+
+        Returns:
+            Frozen set of common method names (TS + React)
+        """
         return self._COMBINED_COMMON
 
     def _extract_type_refs_from_text(self, text: str) -> List[str]:
@@ -115,6 +143,18 @@ class ReactExtractor(TypeScriptExtractor):
     # ── Post-processing pipeline ─────────────────────────────────────────
 
     def extract(self, source: str, file_path: str = "") -> List[ASTEntity]:
+        """Extract entities with React-specific enrichment.
+
+        Extends TypeScript extraction with React semantics: custom hooks,
+        component classification, and Props type linking.
+
+        Args:
+            source: React source code
+            file_path: Optional file path
+
+        Returns:
+            List of ASTEntity with React-specific decorators and type_refs
+        """
         entities = super().extract(source, file_path)
         entities = self._detect_custom_hooks(entities)
         entities = self._classify_components(entities, source)

@@ -73,7 +73,7 @@ class DeltaGraphBridge:
         self._language = language
 
         # Initialize focused modules (for future use)
-        self.external_detector = ExternalDetector(language)
+        self.external_detector = ExternalDetector(language, graph=self.graph)
         self.node_finder = NodeFinder(self.graph, self.external_detector)
         self.edge_creator = EdgeCreator(self.graph, self.node_finder)
         self.edge_resolver = EdgeResolver(self.graph, self.node_finder)

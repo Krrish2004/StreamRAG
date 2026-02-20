@@ -8,12 +8,27 @@ from streamrag.models import ASTEntity, BUILTINS, COMMON_ATTR_METHODS, KNOWN_EXT
 
 
 def _sha256_short(text: str, length: int = 12) -> str:
-    """Compute SHA256 and return first `length` hex chars."""
+    """Compute SHA256 and return first `length` hex chars.
+
+    Args:
+        text: String to hash
+        length: Number of hex characters to return (default: 12)
+
+    Returns:
+        Truncated SHA256 hash as hex string
+    """
     return hashlib.sha256(text.encode()).hexdigest()[:length]
 
 
 def _walk_excluding_nested(node):
-    """Walk AST nodes but skip bodies of nested functions/classes."""
+    """Walk AST nodes but skip bodies of nested functions/classes.
+
+    Args:
+        node: AST node to walk
+
+    Yields:
+        AST nodes in breadth-first order, excluding nested function/class bodies
+    """
     from collections import deque
     queue = deque([node])
     while queue:
@@ -33,6 +48,7 @@ class ASTExtractor(ast.NodeVisitor):
     """
 
     def __init__(self) -> None:
+        """Initialize extractor with empty state."""
         self._current_scope: List[str] = []
         self._entities: List[ASTEntity] = []
         self._stdlib_names: set = set()
@@ -139,13 +155,19 @@ class ASTExtractor(ast.NodeVisitor):
         return name
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        """Visit synchronous function definition."""
         self._visit_function(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        """Visit asynchronous function definition."""
         self._visit_function(node)
 
     def _visit_function(self, node) -> None:
-        """Handle both sync and async function definitions."""
+        """Handle both sync and async function definitions.
+
+        Args:
+            node: FunctionDef or AsyncFunctionDef AST node
+        """
         name = self._scoped_name(node.name)
         type_ctx = self._extract_type_context(node)
         old_ctx = self._type_context
@@ -174,6 +196,11 @@ class ASTExtractor(ast.NodeVisitor):
         self._current_scope.pop()
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        """Visit class definition and extract class entity.
+
+        Args:
+            node: ast.ClassDef node
+        """
         name = self._scoped_name(node.name)
         base_names = []
         for base in node.bases:
@@ -339,6 +366,11 @@ class ASTExtractor(ast.NodeVisitor):
         seen = set()
 
         def _collect_names(ann_node):
+            """Recursively collect type names from annotation AST node.
+
+            Args:
+                ann_node: Annotation AST node (Name, Attribute, Subscript, Tuple)
+            """
             if ann_node is None:
                 return
             if isinstance(ann_node, ast.Name):
@@ -452,10 +484,26 @@ class ASTExtractor(ast.NodeVisitor):
     def _extract_type_context(node) -> dict:
         """Extract variable-to-type mappings from annotations and assignments.
 
-        Sources:
-        - Parameter annotations: def foo(x: SomeClass) -> {"x": "SomeClass"}
-        - Constructor assignments: x = SomeClass() -> {"x": "SomeClass"}
-        - Annotated assignments: x: SomeClass = ... -> {"x": "SomeClass"}
+        Builds type inference map from three sources:
+        1. Function parameter annotations: `def foo(x: int)` -> {"x": "int"}
+        2. Constructor assignments: `self.field = value` -> infer type from value
+        3. Annotated assignments: `x: int = 5` -> {"x": "int"}
+
+        Uses custom walk (_walk_excluding_nested) that skips nested function/class bodies
+        to avoid capturing variables from inner scopes.
+
+        Algorithm:
+        - Walk AST nodes in current scope only
+        - Extract type annotations from FunctionDef parameters
+        - Extract type annotations from AnnAssign nodes
+        - Extract inferred types from Assign to self.* in __init__
+
+        Args:
+            node: AST node (typically FunctionDef or ClassDef)
+
+        Returns:
+            Dict mapping variable names to type names, e.g.:
+            {"x": "int", "data": "List[str]", "self.field": "MyClass"}
         """
         type_map: dict = {}
         # Parameter annotations
@@ -546,5 +594,13 @@ class ASTExtractor(ast.NodeVisitor):
 
 
 def extract(source: str, file_path: str = "") -> List[ASTEntity]:
-    """Module-level convenience function for extraction."""
+    """Module-level convenience function for extraction.
+
+    Args:
+        source: Python source code to parse
+        file_path: Optional file path for context
+
+    Returns:
+        List of extracted AST entities
+    """
     return ASTExtractor().extract(source, file_path)

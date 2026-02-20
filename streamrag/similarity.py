@@ -41,6 +41,11 @@ class EntitySimilarityScorer:
     """
 
     def __init__(self, graph: LiquidGraph) -> None:
+        """Initialize similarity calculator with graph.
+
+        Args:
+            graph: LiquidGraph to analyze for similarity metrics
+        """
         self._graph = graph
         self._import_index: Dict[str, Set[str]] = {}  # file -> files it imports from
         self._coref_index: Dict[str, Set[str]] = {}   # entity_name -> files referencing it

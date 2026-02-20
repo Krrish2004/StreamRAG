@@ -29,6 +29,14 @@ class AddNode(GraphOp):
     edges: List[GraphEdge] = field(default_factory=list)
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Add node and edges to graph if node doesn't already exist.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if node was added, False if node already exists
+        """
         if graph.get_node(self.node.id) is not None:
             return False
         graph.add_node(self.node)
@@ -37,6 +45,11 @@ class AddNode(GraphOp):
         return True
 
     def inverse(self) -> "RemoveNode":
+        """Return RemoveNode operation that undoes this addition.
+
+        Returns:
+            RemoveNode operation pre-populated with node and edges
+        """
         return RemoveNode(node_id=self.node.id, _captured_node=self.node, _captured_edges=list(self.edges))
 
 
@@ -48,6 +61,17 @@ class RemoveNode(GraphOp):
     _captured_edges: List[GraphEdge] = field(default_factory=list, repr=False)
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Remove node and capture state for potential rollback.
+
+        Captures node data and outgoing edges before removal to enable
+        inverse operation reconstruction.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if node was removed, False if node not found
+        """
         node = graph.get_node(self.node_id)
         if node is None:
             return False
@@ -62,6 +86,14 @@ class RemoveNode(GraphOp):
         return True
 
     def inverse(self) -> AddNode:
+        """Return AddNode operation that undoes this removal.
+
+        Uses captured node and edges if available, otherwise creates
+        minimal placeholder node.
+
+        Returns:
+            AddNode operation with captured or placeholder data
+        """
         if self._captured_node is None:
             return AddNode(node=GraphNode(id=self.node_id, type="", name="",
                                           file_path="", line_start=0, line_end=0))
@@ -76,6 +108,17 @@ class UpdateNode(GraphOp):
     _previous_values: Dict[str, Any] = field(default_factory=dict, repr=False)
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Update node properties and capture previous values.
+
+        Applies all property updates from updates dict and stores
+        previous values for rollback.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if node was updated, False if node not found
+        """
         node = graph.get_node(self.node_id)
         if node is None:
             return False
@@ -86,6 +129,13 @@ class UpdateNode(GraphOp):
         return True
 
     def inverse(self) -> "UpdateNode":
+        """Return UpdateNode operation that undoes this update.
+
+        Swaps updates and previous_values to restore original state.
+
+        Returns:
+            UpdateNode operation with inverted property changes
+        """
         return UpdateNode(
             node_id=self.node_id,
             updates=dict(self._previous_values),
@@ -101,6 +151,17 @@ class RenameNode(GraphOp):
     new_name: str
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Rename node and update name index.
+
+        Updates node.name, maintains nodes_by_name index consistency,
+        and tracks rename history in properties.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if node was renamed, False if node not found
+        """
         node = graph.get_node(self.node_id)
         if node is None:
             return False
@@ -125,6 +186,13 @@ class RenameNode(GraphOp):
         return True
 
     def inverse(self) -> "RenameNode":
+        """Return RenameNode operation that undoes this rename.
+
+        Swaps old_name and new_name, preserves renamed_from history.
+
+        Returns:
+            RenameNode operation with inverted name change
+        """
         inv = RenameNode(node_id=self.node_id, old_name=self.new_name, new_name=self.old_name)
         inv._restore_renamed_from = getattr(self, '_prev_renamed_from', None)
         return inv
@@ -142,6 +210,17 @@ class MoveNode(GraphOp):
     new_line_end: int = 0
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Move node to new file location and update file index.
+
+        Updates node file_path and line numbers, maintains nodes_by_file
+        index consistency.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if node was moved, False if node not found
+        """
         node = graph.get_node(self.node_id)
         if node is None:
             return False
@@ -160,6 +239,13 @@ class MoveNode(GraphOp):
         return True
 
     def inverse(self) -> "MoveNode":
+        """Return MoveNode operation that undoes this move.
+
+        Swaps old and new file paths and line numbers.
+
+        Returns:
+            MoveNode operation with inverted location change
+        """
         return MoveNode(
             node_id=self.node_id,
             old_file_path=self.new_file_path, new_file_path=self.old_file_path,
@@ -174,10 +260,23 @@ class AddEdge(GraphOp):
     edge: GraphEdge
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Add edge to graph.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            Always True (graph.add_edge is idempotent)
+        """
         graph.add_edge(self.edge)
         return True
 
     def inverse(self) -> "RemoveEdge":
+        """Return RemoveEdge operation that undoes this addition.
+
+        Returns:
+            RemoveEdge operation targeting the added edge
+        """
         return RemoveEdge(
             source_id=self.edge.source_id,
             target_id=self.edge.target_id,
@@ -194,6 +293,14 @@ class RemoveEdge(GraphOp):
     _captured_edge: Optional[GraphEdge] = field(default=None, repr=False)
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Remove edge and capture it for potential rollback.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if edge was removed, False if edge not found
+        """
         removed = graph.remove_edge(self.source_id, self.target_id, self.edge_type)
         if removed:
             self._captured_edge = removed
@@ -201,6 +308,13 @@ class RemoveEdge(GraphOp):
         return False
 
     def inverse(self) -> AddEdge:
+        """Return AddEdge operation that undoes this removal.
+
+        Uses captured edge if available, otherwise creates minimal edge.
+
+        Returns:
+            AddEdge operation with captured or reconstructed edge
+        """
         if self._captured_edge:
             return AddEdge(edge=self._captured_edge)
         return AddEdge(edge=GraphEdge(
@@ -218,6 +332,16 @@ class RetargetEdge(GraphOp):
     edge_type: str
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Retarget edge to new destination, preserving properties.
+
+        Removes old edge and creates new edge with same properties.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if edge was retargeted, False if old edge not found
+        """
         removed = graph.remove_edge(self.source_id, self.old_target_id, self.edge_type)
         if removed is None:
             return False
@@ -228,6 +352,13 @@ class RetargetEdge(GraphOp):
         return True
 
     def inverse(self) -> "RetargetEdge":
+        """Return RetargetEdge operation that undoes this retarget.
+
+        Swaps old_target_id and new_target_id.
+
+        Returns:
+            RetargetEdge operation with inverted target change
+        """
         return RetargetEdge(
             source_id=self.source_id,
             old_target_id=self.new_target_id,
@@ -245,6 +376,14 @@ class SetNodeProperty(GraphOp):
     _old_value: Any = field(default=None, repr=False)
 
     def apply(self, graph: LiquidGraph) -> bool:
+        """Set single property on node and capture old value.
+
+        Args:
+            graph: Target graph to modify
+
+        Returns:
+            True if property was set, False if node not found
+        """
         node = graph.get_node(self.node_id)
         if node is None:
             return False
@@ -253,6 +392,13 @@ class SetNodeProperty(GraphOp):
         return True
 
     def inverse(self) -> "SetNodeProperty":
+        """Return SetNodeProperty operation that undoes this change.
+
+        Swaps new_value and old_value to restore previous state.
+
+        Returns:
+            SetNodeProperty operation with inverted value change
+        """
         return SetNodeProperty(
             node_id=self.node_id, key=self.key,
             new_value=self._old_value, _old_value=self.new_value,
@@ -263,6 +409,11 @@ class OperationBatch:
     """Atomic transaction: applies all ops or rolls back on failure."""
 
     def __init__(self, operations: List[GraphOp]) -> None:
+        """Initialize atomic batch with operations list.
+
+        Args:
+            operations: List of GraphOp instances to apply atomically
+        """
         self.operations = operations
         self._applied: List[GraphOp] = []
 
