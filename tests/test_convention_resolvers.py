@@ -335,3 +335,59 @@ class TestCamelToSnake:
         """Trailing acronym like parseURL → parse_url."""
         result = TauriCommandResolver._camel_to_snake("parseURL")
         assert result == "parse_url"
+
+
+class TestTauriEventIntegration:
+    """End-to-end: Rust emit + TS listen creates cross-language edge."""
+
+    def test_rust_emit_ts_listen_creates_edge(self):
+        """process_change for Rust emit + TS listen → edge exists."""
+        bridge = DeltaGraphBridge()
+
+        # First, add Rust file with emit_all
+        bridge.process_change(CodeChange(
+            file_path="src-tauri/shortcuts.rs",
+            old_content="",
+            new_content=(
+                '#[command]\n'
+                'fn register_escape_shortcut(app: AppHandle) {\n'
+                '    app.emit_all("escape_pressed", ());\n'
+                '}\n'
+            ),
+        ))
+
+        # Then, add TS file with listen
+        bridge.process_change(CodeChange(
+            file_path="src/hooks/useEventListeners.ts",
+            old_content="",
+            new_content=(
+                'export function useEventListeners() {\n'
+                '    listen("escape_pressed", (event) => {\n'
+                '        handleEscape(event);\n'
+                '    });\n'
+                '}\n'
+            ),
+        ))
+
+        # Verify graph has nodes for both files
+        rs_nodes = bridge.graph.get_nodes_by_file("src-tauri/shortcuts.rs")
+        ts_nodes = bridge.graph.get_nodes_by_file("src/hooks/useEventListeners.ts")
+        assert len(rs_nodes) >= 1
+        assert len(ts_nodes) >= 1
+
+        # Check for cross-file edge in either direction
+        has_cross_edge = False
+        for node in rs_nodes:
+            for edge in bridge.graph.get_outgoing_edges(node.id):
+                target = bridge.graph.get_node(edge.target_id)
+                if target and target.file_path.endswith("useEventListeners.ts"):
+                    has_cross_edge = True
+        for node in ts_nodes:
+            for edge in bridge.graph.get_outgoing_edges(node.id):
+                target = bridge.graph.get_node(edge.target_id)
+                if target and target.file_path.endswith("shortcuts.rs"):
+                    has_cross_edge = True
+
+        assert has_cross_edge, (
+            "Expected cross-language edge between Rust emit and TS listen via 'escape_pressed'"
+        )
