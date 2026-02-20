@@ -2,6 +2,12 @@
 """Query the StreamRAG code graph.
 
 Usage:
+    query_graph.py [--no-color] <command> [args]
+
+Global Flags:
+    --no-color                             — Disable colored output
+
+Commands:
     query_graph.py callers <name>          — Who calls/imports/inherits this?
     query_graph.py callees <name>          — What does this call/import/inherit?
     query_graph.py deps <file>             — Forward file dependencies
@@ -1052,6 +1058,11 @@ NO_GRAPH_COMMANDS = {"daemon-start", "daemon-stop", "daemon-status", "rescan"}
 
 
 def main():
+    # Check for --no-color flag globally
+    if "--no-color" in sys.argv:
+        os.environ["STREAMRAG_NO_COLOR"] = "1"
+        sys.argv.remove("--no-color")
+
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         print(__doc__)
         print("Available commands:", ", ".join(sorted(COMMANDS.keys())))
