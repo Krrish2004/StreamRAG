@@ -550,6 +550,8 @@ def cmd_exports(bridge, args):
 
 def cmd_stats(bridge, args):
     """Show resolution statistics."""
+    from streamrag.formatting import format_stats, get_console
+
     stats = getattr(bridge, '_resolution_stats', {})
     total = stats.get("total_attempted", 0)
     resolved = stats.get("resolved", 0)
@@ -557,19 +559,23 @@ def cmd_stats(bridge, args):
     to_test = stats.get("to_test_file", 0)
     external_skipped = stats.get("external_skipped", 0)
     rate = (resolved / total * 100) if total > 0 else 0.0
-    effective_total = total - external_skipped
-    effective_rate = (resolved / effective_total * 100) if effective_total > 0 else 0.0
 
-    print(f"\nResolution Statistics:")
-    print(f"  Total attempted:    {total}")
-    print(f"  External skipped:   {external_skipped}")
-    print(f"  Resolved:           {resolved} ({rate:.1f}%)")
-    print(f"  Effective rate:     {resolved}/{effective_total} ({effective_rate:.1f}%)")
-    print(f"  Ambiguous:          {ambiguous}")
-    print(f"  Resolved to test:   {to_test}")
-    print(f"\n  Graph: {bridge.graph.node_count} nodes, {bridge.graph.edge_count} edges")
     files = set(n.file_path for n in bridge.graph._nodes.values())
-    print(f"  Files tracked:      {len(files)}")
+
+    data = {
+        "total_attempted": total,
+        "external_skipped": external_skipped,
+        "resolved": resolved,
+        "resolution_rate": f"{rate:.1f}%",
+        "ambiguous": ambiguous,
+        "resolved_to_test": to_test,
+        "node_count": bridge.graph.node_count,
+        "edge_count": bridge.graph.edge_count,
+        "file_count": len(files),
+    }
+
+    console = get_console()
+    console.print(format_stats(data))
 
 
 def cmd_ask(bridge, args):
