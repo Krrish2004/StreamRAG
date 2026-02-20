@@ -123,6 +123,6 @@ class EdgeCreator:
             for p in self._pending_edges
         ]
 
-    def clear_pending_edges(self):
+    def clear_pending_edges(self) -> None:
         """Clear pending edges list (after second pass)."""
         self._pending_edges.clear()

@@ -751,7 +751,7 @@ class StreamRAGDaemon:
             return self._handle_grep_classify(tool_input, bridge)
         return {}
 
-    def _build_stable_context(self, fp: str, bridge: DeltaGraphBridge):
+    def _build_stable_context(self, fp: str, bridge: DeltaGraphBridge) -> "StableContext":
         """Build a stable context snapshot for a file.
 
         Extracts file-level entities (functions, classes, imports) to

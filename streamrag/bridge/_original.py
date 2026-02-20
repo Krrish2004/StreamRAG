@@ -68,6 +68,15 @@ class DeltaGraphBridge:
                  versioned: bool = False,
                  memory_limit_mb: int = 2048,
                  batch_size: int = 100) -> None:
+        """Initialize delta graph bridge (original implementation).
+
+        Args:
+            graph: Optional LiquidGraph (creates new if None)
+            extractor_registry: Optional extractor registry
+            versioned: Enable version tracking (default False)
+            memory_limit_mb: Memory limit in MB (default 2048)
+            batch_size: Batch size for processing (default 100)
+        """
         self.graph = graph or LiquidGraph()
         self._file_contents: Dict[str, str] = {}
         self._tracked_files: Set[str] = set()
@@ -127,7 +136,12 @@ class DeltaGraphBridge:
         return self._versioned.version if self._versioned else 0
 
     @property
-    def _extractor_registry(self):
+    def _extractor_registry(self) -> "ExtractorRegistry":
+        """Get or create extractor registry lazily.
+
+        Returns:
+            ExtractorRegistry instance
+        """
         if self._registry is None:
             from streamrag.languages.registry import create_default_registry
             self._registry = create_default_registry()
@@ -164,7 +178,7 @@ class DeltaGraphBridge:
         current_mb = self.get_memory_usage()
         return current_mb >= (self._memory_limit_mb * threshold)
 
-    def process_file_addition(self, file_path):
+    def process_file_addition(self, file_path: str) -> List["GraphOperation"]:
         """Process a new file being added to the graph.
 
         Args:
@@ -186,7 +200,7 @@ class DeltaGraphBridge:
         )
         return self.process_change(change)
 
-    def process_files_batched(self, file_paths, show_progress=False):
+    def process_files_batched(self, file_paths: List[str], show_progress: bool = False) -> int:
         """Process multiple files in batches with memory management.
 
         Args:
@@ -233,7 +247,7 @@ class DeltaGraphBridge:
 
         return processed
 
-    def process_directory(self, directory, show_progress=True):
+    def process_directory(self, directory: str, show_progress: bool = True) -> int:
         """Process all files in a directory.
 
         Args:
