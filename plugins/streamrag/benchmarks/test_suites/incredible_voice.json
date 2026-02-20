@@ -1,0 +1,106 @@
+{
+  "name": "Incredible-Voice",
+  "description": "Benchmark test suite for Incredible-Voice (Tauri + React/TypeScript voice AI assistant)",
+  "test_cases": [
+    {
+      "id": "01_state_machine_deps",
+      "category": "Dependency Analysis",
+      "prompt": "List every file that imports from or depends on `src/hooks/useAppStateMachine.ts`. Give exact file paths and show what each file imports from it. Do NOT guess -- only list dependencies you can verify in the code.",
+      "expected_mentions": [
+        "App.tsx",
+        "useAppStateMachine",
+        "useEventListeners",
+        "processAudio"
+      ]
+    },
+    {
+      "id": "02_context_manager_chain",
+      "category": "Dependency Analysis",
+      "prompt": "What files and functions depend on `src/lib/contextManager.ts`? Show the full dependency chain -- which files import from it, and which functions call its exports like `applySlopeDecay` or `CONTEXT_DECAY_TIERS`.",
+      "expected_mentions": [
+        "contextManager",
+        "messageBuilder",
+        "appStore",
+        "applySlopeDecay",
+        "slope"
+      ]
+    },
+    {
+      "id": "03_llm_refactor_impact",
+      "category": "Impact Analysis",
+      "prompt": "If I refactor the LLM streaming interface in `src/services/llm/openrouter.ts`, what other files would break? List every file that imports from or calls into this module, including the orchestration layer.",
+      "expected_mentions": [
+        "requestCommon",
+        "openrouter",
+        "callLLMStreaming",
+        "processAudio",
+        "route"
+      ]
+    },
+    {
+      "id": "04_action_queue_impact",
+      "category": "Impact Analysis",
+      "prompt": "What would be affected if I change the `useActionQueue` hook in `src/hooks/useActionQueue.ts`? Which files import it, how is it used in the orchestration pipeline, and what Tauri commands does it invoke?",
+      "expected_mentions": [
+        "useActionQueue",
+        "App.tsx",
+        "processAudio",
+        "execute_sequence",
+        "resolveAttachScreenshot"
+      ]
+    },
+    {
+      "id": "05_voice_pipeline_trace",
+      "category": "Architecture Tracing",
+      "prompt": "Trace the complete call chain when a user presses the voice shortcut and speaks. Start from the shortcut handler, through audio recording, transcription, LLM processing, and action execution. List each file and function in order.",
+      "expected_mentions": [
+        "shortcuts",
+        "recording",
+        "processAudio",
+        "transcription",
+        "callLLMStreaming",
+        "messageBuilder",
+        "useActionQueue"
+      ]
+    },
+    {
+      "id": "06_context_stack_trace",
+      "category": "Architecture Tracing",
+      "prompt": "How does the context stack system work end-to-end? Trace from when a user captures a screenshot context (Fn+C), through storage in the appStore, slope decay processing in contextManager, to how it gets embedded in the LLM message by messageBuilder.",
+      "expected_mentions": [
+        "contextStack",
+        "appStore",
+        "contextManager",
+        "messageBuilder",
+        "slopeDecay",
+        "screenshot"
+      ]
+    },
+    {
+      "id": "07_tauri_frontend_bridge",
+      "category": "Cross-Module Understanding",
+      "prompt": "What is the relationship between the TypeScript frontend services and the Rust backend commands? List the Tauri IPC bridge points -- which TypeScript files invoke which Rust commands, especially for audio recording, screenshot capture, and text injection.",
+      "expected_mentions": [
+        "invoke",
+        "commands",
+        "start_recording",
+        "screenshot",
+        "inject",
+        "execute_sequence"
+      ]
+    },
+    {
+      "id": "08_auth_persistence",
+      "category": "Cross-Module Understanding",
+      "prompt": "List all the different persistence and authentication mechanisms in the app. For each one, what data does it store, which files manage it, and how does the LoginGate/ActivationGate flow work with Supabase?",
+      "expected_mentions": [
+        "supabase",
+        "LoginGate",
+        "ActivationGate",
+        "storage",
+        "usePersistence",
+        "Store"
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ from streamrag.convention_resolvers import (
     ConventionMatch,
     ConventionResolverRegistry,
     TauriCommandResolver,
+    TauriEventResolver,
     BarrelReExportResolver,
     create_default_convention_registry,
 )
@@ -120,6 +121,100 @@ class TestBarrelReExportResolver:
         assert resolver.can_resolve("app.ts", "Foo", nodes, nodes_by_name)
 
 
+class TestTauriEventResolver:
+    """TauriEventResolver: Rust emit("event") <-> TS listen("event")."""
+
+    def test_rust_emit_to_ts_listener(self):
+        """Rust function emitting event -> match TS function that listens."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "rs1": _make_node("rs1", "handle_shortcut", "src-tauri/shortcuts.rs",
+                               properties={"calls": ["emit_all", "escape_pressed"]}),
+            "ts1": _make_node("ts1", "useEventListeners", "src/hooks/useEventListeners.ts",
+                               properties={"calls": ["listen", "escape_pressed"]}),
+        }
+        nodes_by_name = {
+            "handle_shortcut": {"rs1"},
+            "useEventListeners": {"ts1"},
+        }
+
+        match = resolver.resolve(
+            "src-tauri/shortcuts.rs", "escape_pressed", nodes, nodes_by_name,
+        )
+        assert match is not None
+        assert match.target_name == "useEventListeners"
+        assert match.target_file == "src/hooks/useEventListeners.ts"
+        assert match.convention == "tauri_event"
+        assert match.confidence == "low"
+
+    def test_ts_emit_to_rust_listener(self):
+        """TS function emitting event -> match Rust function that listens."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "ts1": _make_node("ts1", "sendConfig", "src/settings.tsx",
+                               properties={"calls": ["emit", "config_update"]}),
+            "rs1": _make_node("rs1", "on_config", "src-tauri/config.rs",
+                               properties={"calls": ["listen", "config_update"]}),
+        }
+        nodes_by_name = {
+            "sendConfig": {"ts1"},
+            "on_config": {"rs1"},
+        }
+
+        match = resolver.resolve(
+            "src/settings.tsx", "config_update", nodes, nodes_by_name,
+        )
+        assert match is not None
+        assert match.target_name == "on_config"
+        assert match.target_file == "src-tauri/config.rs"
+
+    def test_no_match_when_no_listener(self):
+        """No cross-language listener -> no match."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "rs1": _make_node("rs1", "emitter", "src-tauri/lib.rs",
+                               properties={"calls": ["emit_all", "some_event"]}),
+        }
+        nodes_by_name = {"emitter": {"rs1"}}
+
+        match = resolver.resolve(
+            "src-tauri/lib.rs", "some_event", nodes, nodes_by_name,
+        )
+        assert match is None
+
+    def test_no_match_when_same_language(self):
+        """Both in same language -> resolver only matches cross-language."""
+        resolver = TauriEventResolver()
+        nodes = {
+            "ts1": _make_node("ts1", "emitter", "src/a.ts",
+                               properties={"calls": ["emit", "my_event"]}),
+            "ts2": _make_node("ts2", "listener", "src/b.ts",
+                               properties={"calls": ["listen", "my_event"]}),
+        }
+        nodes_by_name = {"emitter": {"ts1"}, "listener": {"ts2"}}
+
+        # From TS source looking for TS target -> no cross-language match
+        match = resolver.resolve("src/a.ts", "my_event", nodes, nodes_by_name)
+        assert match is None
+
+    def test_can_resolve_only_for_unresolved_names(self):
+        """can_resolve returns False when name has a function definition."""
+        resolver = TauriEventResolver()
+        nodes = {"fn1": _make_node("fn1", "escape_pressed", "lib.rs")}
+        nodes_by_name = {"escape_pressed": {"fn1"}}
+        assert not resolver.can_resolve("app.tsx", "escape_pressed", nodes, nodes_by_name)
+
+        # Name has no definition -> should activate
+        assert resolver.can_resolve("app.tsx", "escape_pressed", {}, {})
+
+    def test_can_resolve_only_for_rust_or_ts(self):
+        """can_resolve returns False for Python sources."""
+        resolver = TauriEventResolver()
+        assert not resolver.can_resolve("main.py", "event", {}, {})
+        assert resolver.can_resolve("app.tsx", "event", {}, {})
+        assert resolver.can_resolve("lib.rs", "event", {}, {})
+
+
 class TestConventionResolverRegistry:
     """Registry chains resolvers, first match wins."""
 
@@ -158,8 +253,8 @@ class TestConventionResolverRegistry:
 
     def test_default_registry_has_resolvers(self):
         registry = create_default_convention_registry()
-        # Should have at least 2 resolvers
-        assert len(registry._resolvers) >= 2
+        # Should have at least 3 resolvers
+        assert len(registry._resolvers) >= 3
 
 
 class TestConventionResolverIntegration:
@@ -240,3 +335,59 @@ class TestCamelToSnake:
         """Trailing acronym like parseURL → parse_url."""
         result = TauriCommandResolver._camel_to_snake("parseURL")
         assert result == "parse_url"
+
+
+class TestTauriEventIntegration:
+    """End-to-end: Rust emit + TS listen creates cross-language edge."""
+
+    def test_rust_emit_ts_listen_creates_edge(self):
+        """process_change for Rust emit + TS listen → edge exists."""
+        bridge = DeltaGraphBridge()
+
+        # First, add Rust file with emit_all
+        bridge.process_change(CodeChange(
+            file_path="src-tauri/shortcuts.rs",
+            old_content="",
+            new_content=(
+                '#[command]\n'
+                'fn register_escape_shortcut(app: AppHandle) {\n'
+                '    app.emit_all("escape_pressed", ());\n'
+                '}\n'
+            ),
+        ))
+
+        # Then, add TS file with listen
+        bridge.process_change(CodeChange(
+            file_path="src/hooks/useEventListeners.ts",
+            old_content="",
+            new_content=(
+                'export function useEventListeners() {\n'
+                '    listen("escape_pressed", (event) => {\n'
+                '        handleEscape(event);\n'
+                '    });\n'
+                '}\n'
+            ),
+        ))
+
+        # Verify graph has nodes for both files
+        rs_nodes = bridge.graph.get_nodes_by_file("src-tauri/shortcuts.rs")
+        ts_nodes = bridge.graph.get_nodes_by_file("src/hooks/useEventListeners.ts")
+        assert len(rs_nodes) >= 1
+        assert len(ts_nodes) >= 1
+
+        # Check for cross-file edge in either direction
+        has_cross_edge = False
+        for node in rs_nodes:
+            for edge in bridge.graph.get_outgoing_edges(node.id):
+                target = bridge.graph.get_node(edge.target_id)
+                if target and target.file_path.endswith("useEventListeners.ts"):
+                    has_cross_edge = True
+        for node in ts_nodes:
+            for edge in bridge.graph.get_outgoing_edges(node.id):
+                target = bridge.graph.get_node(edge.target_id)
+                if target and target.file_path.endswith("shortcuts.rs"):
+                    has_cross_edge = True
+
+        assert has_cross_edge, (
+            "Expected cross-language edge between Rust emit and TS listen via 'escape_pressed'"
+        )

@@ -1521,6 +1521,8 @@ class DeltaGraphBridge:
             called_name=name,
             graph_nodes=self.graph._nodes,
             nodes_by_name=self.graph._nodes_by_name,
+            nodes_by_type=self.graph._nodes_by_type,
+            callers_of=self.graph._callers_of,
         )
 
         if match is None:

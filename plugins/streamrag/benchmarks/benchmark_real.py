@@ -492,6 +492,7 @@ def run_benchmark(
     dry_run: bool = False,
     run_index: int = 0,
     randomize: bool = False,
+    live_monitor=None,
 ) -> List[RunResult]:
     """Run all test cases with and without StreamRAG."""
     all_results: List[RunResult] = []
@@ -559,6 +560,20 @@ def run_benchmark(
                 f"{result.total_tokens:,} tokens (${result.cost_usd:.4f}) | "
                 f"accuracy: {result.accuracy_score:.0%} | "
                 f"{result.num_turns} turns"
+            )
+
+        # Update live monitor if available
+        if live_monitor is not None:
+            live_monitor.update(
+                step=n,
+                test_id=tc.id,
+                mode=mode_label,
+                wall_time=result.wall_time_s,
+                accuracy=result.accuracy_score,
+                tokens=result.total_tokens,
+                cost=result.cost_usd,
+                turns=result.num_turns,
+                error=result.error,
             )
 
     return all_results
@@ -1069,6 +1084,10 @@ def main():
         help="Run only specific test IDs (e.g., 01_dependency_callers 03_refactor_impact)"
     )
     parser.add_argument(
+        "--test-suite",
+        help="Path to a JSON test suite file (overrides built-in test cases)"
+    )
+    parser.add_argument(
         "--runs", type=int, default=1,
         help="Number of runs (default: 1, recommended: 3 for statistical significance)"
     )
@@ -1086,8 +1105,25 @@ def main():
         print(f"Error: plugin directory not found: {args.plugin_dir}")
         sys.exit(1)
 
-    # Filter test cases if requested
+    # Load custom test suite or filter built-in test cases
     global TEST_CASES
+    if args.test_suite:
+        suite_path = os.path.abspath(args.test_suite)
+        if not os.path.isfile(suite_path):
+            print(f"Error: test suite not found: {suite_path}")
+            sys.exit(1)
+        with open(suite_path) as f:
+            suite = json.load(f)
+        TEST_CASES = [
+            TestCase(
+                id=tc["id"],
+                category=tc.get("category", "Custom"),
+                prompt=tc["prompt"],
+                expected_mentions=tc.get("expected_mentions", []),
+            )
+            for tc in suite["test_cases"]
+        ]
+        print(f"  Loaded test suite: {suite.get('name', suite_path)} ({len(TEST_CASES)} tests)")
     if args.test_ids:
         TEST_CASES = [tc for tc in TEST_CASES if tc.id in args.test_ids]
         if not TEST_CASES:
@@ -1139,6 +1175,17 @@ def main():
             except Exception as e:
                 print(f"  {YELLOW}Graph init warning: {e}{NC}")
 
+    # Initialize live monitor
+    monitor = None
+    try:
+        from visualization.live_monitor import LiveMonitor
+        monitor_path = os.path.join(results_dir, "live.html")
+        total_steps = len(TEST_CASES) * 2 * args.runs  # 2 modes per test * runs
+        monitor = LiveMonitor(monitor_path, total_steps, args.project_dir)
+        print(f"  Live:       {CYAN}{monitor_path}{NC}")
+    except ImportError:
+        pass
+
     # Run benchmark(s)
     start_time = time.perf_counter()
     all_run_results: List[List[RunResult]] = []
@@ -1152,6 +1199,7 @@ def main():
         run_results = run_benchmark(
             args.project_dir, args.plugin_dir, results_dir, args.dry_run,
             run_index=run_idx, randomize=args.randomize,
+            live_monitor=monitor,
         )
         all_run_results.append(run_results)
 
@@ -1188,6 +1236,40 @@ def main():
                 f"tok={agg.total_tokens_mean:,.0f}+/-{agg.total_tokens_std:,.0f}  "
                 f"turns={agg.turns_mean:.1f}+/-{agg.turns_std:.1f}"
             )
+
+    # Finish live monitor
+    if monitor is not None:
+        monitor.finish()
+
+    # Generate visualization report
+    try:
+        from analysis.stats import load_results as _load, pair_results as _pair, compute_summary as _summary
+        from analysis.historical import load_historical_data
+        from visualization.charts import generate_all_charts
+        from visualization.markdown_report import generate_markdown_report
+        from visualization.html_dashboard import generate_html_dashboard
+
+        print(f"\n  Generating visualizations...", end="", flush=True)
+        _results = _load(results_dir)
+        _pairs = _pair(_results)
+        _summ = _summary(_pairs)
+        charts_dir = os.path.join(results_dir, "charts")
+        results_base = os.path.join(script_dir, "results")
+        hist = load_historical_data(results_base)
+        chart_paths = generate_all_charts(_pairs, _summ, charts_dir, hist)
+        report_path = os.path.join(results_dir, "BENCHMARK_REPORT.md")
+        generate_markdown_report(_pairs, _summ, chart_paths, args.project_dir,
+                                 results_dir, historical_snapshots=hist,
+                                 output_path=report_path)
+        root_report = os.path.join(script_dir, "BENCHMARK_REPORT.md")
+        generate_markdown_report(_pairs, _summ, chart_paths, args.project_dir,
+                                 results_dir, historical_snapshots=hist,
+                                 output_path=root_report)
+        dash_path = os.path.join(results_dir, "dashboard.html")
+        generate_html_dashboard(_pairs, _summ, args.project_dir, dash_path)
+        print(f" {GREEN}done ({len(chart_paths)} charts){NC}")
+    except Exception as e:
+        print(f" {YELLOW}Warning: visualization failed: {e}{NC}")
 
     print(f"\n{BOLD}{'=' * 90}{NC}")
     print(f"  {GREEN}Benchmark complete in {total_time:.1f}s{NC}")

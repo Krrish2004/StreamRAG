@@ -327,3 +327,80 @@ def test_raw_string_stripping(ext):
     # fake functions inside raw strings should NOT be extracted
     assert "fake_function" not in fn_names
     assert "another_fake" not in fn_names
+
+
+# ── IPC emit string extraction (RustASTExtractor) ──────────────────────
+
+_ast_available = False
+try:
+    from streamrag.languages.rust_ast import RustASTExtractor
+    _ast_available = True
+except Exception:
+    pass
+
+needs_ast = pytest.mark.skipif(not _ast_available, reason="tree-sitter-rust not available")
+
+
+@needs_ast
+def test_rust_emit_string_extraction():
+    """Rust emit_all("event_name", ...) extracts event_name as call target."""
+    extractor = RustASTExtractor()
+    source = '''
+fn handle_shortcut(app: AppHandle) {
+    app.emit_all("escape_pressed", Payload { key: "Escape" });
+}
+'''
+    entities = extractor.extract(source, "shortcuts.rs")
+    fn_entity = next((e for e in entities if e.name == "handle_shortcut"), None)
+    assert fn_entity is not None
+    assert "escape_pressed" in fn_entity.calls
+
+
+@needs_ast
+def test_rust_emit_extracts_multiple_events():
+    """Multiple emit calls extract all event names."""
+    extractor = RustASTExtractor()
+    source = '''
+fn setup_events(window: Window) {
+    window.emit("audio_started", ());
+    window.emit("config_changed", data);
+}
+'''
+    entities = extractor.extract(source, "events.rs")
+    fn_entity = next((e for e in entities if e.name == "setup_events"), None)
+    assert fn_entity is not None
+    assert "audio_started" in fn_entity.calls
+    assert "config_changed" in fn_entity.calls
+
+
+@needs_ast
+def test_rust_emit_ignores_non_identifier_strings():
+    """emit with URL/path string should NOT extract it."""
+    extractor = RustASTExtractor()
+    source = '''
+fn log_event(app: AppHandle) {
+    app.emit_all("https://example.com", ());
+}
+'''
+    entities = extractor.extract(source, "logger.rs")
+    fn_entity = next((e for e in entities if e.name == "log_event"), None)
+    assert fn_entity is not None
+    # URL should not be extracted as a call target
+    assert "https://example.com" not in fn_entity.calls
+
+
+@needs_ast
+def test_rust_emit_to_extracts_event():
+    """emit_to also extracts the event name."""
+    extractor = RustASTExtractor()
+    source = '''
+fn notify_window(app: AppHandle) {
+    app.emit_to("main_window", "theme_changed", payload);
+}
+'''
+    entities = extractor.extract(source, "notify.rs")
+    fn_entity = next((e for e in entities if e.name == "notify_window"), None)
+    assert fn_entity is not None
+    # emit_to skips first string arg (window label), extracts second (event name)
+    assert "theme_changed" in fn_entity.calls
+    assert "main_window" not in fn_entity.calls

@@ -36,6 +36,8 @@ class LiquidGraph:
         self._nodes_by_name: Dict[str, Set[str]] = defaultdict(set)
         self._outgoing_edges: Dict[str, List[GraphEdge]] = defaultdict(list)
         self._incoming_edges: Dict[str, List[GraphEdge]] = defaultdict(list)
+        # Reverse calls index: called_name -> {node_ids that call it}
+        self._callers_of: Dict[str, Set[str]] = defaultdict(set)
 
     def add_node(self, node: GraphNode) -> None:
         """Add a node to the graph, updating all indexes."""
@@ -43,6 +45,9 @@ class LiquidGraph:
         self._nodes_by_file[node.file_path].add(node.id)
         self._nodes_by_type[node.type].add(node.id)
         self._nodes_by_name[node.name].add(node.id)
+        # Update reverse calls index from node's calls list
+        for called in node.properties.get("calls", []):
+            self._callers_of[called].add(node.id)
 
     def remove_node(self, node_id: str) -> Optional[GraphNode]:
         """Remove a node and cascade-remove all its edges."""
@@ -68,6 +73,14 @@ class LiquidGraph:
             name_set.discard(node_id)
             if not name_set:
                 del self._nodes_by_name[node.name]
+
+        # Clean reverse calls index
+        for called in node.properties.get("calls", []):
+            caller_set = self._callers_of.get(called)
+            if caller_set:
+                caller_set.discard(node_id)
+                if not caller_set:
+                    del self._callers_of[called]
 
         # Cascade-remove edges involving this node
         # Remove outgoing edges and their incoming references
@@ -152,6 +165,10 @@ class LiquidGraph:
     def get_all_nodes(self) -> List[GraphNode]:
         """Get all nodes in the graph."""
         return list(self._nodes.values())
+
+    def get_callers_of(self, called_name: str) -> Set[str]:
+        """Get node IDs of all nodes whose calls list contains called_name."""
+        return set(self._callers_of.get(called_name, set()))
 
     def get_all_edges(self) -> List[GraphEdge]:
         """Get all edges in the graph."""
@@ -663,6 +680,9 @@ class LiquidGraph:
         )
         new_graph._incoming_edges = defaultdict(
             list, {k: copy.deepcopy(v) for k, v in self._incoming_edges.items()}
+        )
+        new_graph._callers_of = defaultdict(
+            set, {k: set(v) for k, v in self._callers_of.items()}
         )
         return new_graph
 

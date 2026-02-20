@@ -38,6 +38,8 @@ class ConventionResolver(ABC):
         called_name: str,
         graph_nodes: Dict[str, GraphNode],
         nodes_by_name: Dict[str, Set[str]],
+        nodes_by_type: Optional[Dict[str, Set[str]]] = None,
+        callers_of: Optional[Dict[str, Set[str]]] = None,
     ) -> bool:
         """Check if this resolver might handle this call."""
         ...
@@ -49,6 +51,8 @@ class ConventionResolver(ABC):
         called_name: str,
         graph_nodes: Dict[str, GraphNode],
         nodes_by_name: Dict[str, Set[str]],
+        nodes_by_type: Optional[Dict[str, Set[str]]] = None,
+        callers_of: Optional[Dict[str, Set[str]]] = None,
     ) -> Optional[ConventionMatch]:
         """Try to resolve the called name using framework conventions."""
         ...
@@ -75,7 +79,8 @@ class TauriCommandResolver(ConventionResolver):
         """
         return "tauri_command"
 
-    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name,
+                    nodes_by_type=None, callers_of=None):
         """Check if source is TS/JS file that might call Rust commands.
 
         Args:
@@ -90,7 +95,8 @@ class TauriCommandResolver(ConventionResolver):
         # Source must be TS/JS
         return any(source_file.endswith(ext) for ext in self._TS_EXTENSIONS)
 
-    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name,
+                nodes_by_type=None, callers_of=None):
         """Resolve TS/JS invoke calls to Rust #[command] functions.
 
         Tries both original name and snake_case conversion (getUsers → get_users).
@@ -155,7 +161,8 @@ class TauriEventResolver(ConventionResolver):
     def name(self) -> str:
         return "tauri_event"
 
-    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name,
+                    nodes_by_type=None, callers_of=None):
         """Activate when called_name has no function/class definition in graph."""
         node_ids = nodes_by_name.get(called_name, set())
         for nid in node_ids:
@@ -167,7 +174,8 @@ class TauriEventResolver(ConventionResolver):
         is_ts = any(source_file.endswith(ext) for ext in self._TS_EXTENSIONS)
         return is_rust or is_ts
 
-    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name,
+                nodes_by_type=None, callers_of=None):
         """Find cross-language function whose calls list contains called_name."""
         is_rust_source = any(source_file.endswith(ext) for ext in self._RUST_EXTENSIONS)
 
@@ -177,14 +185,51 @@ class TauriEventResolver(ConventionResolver):
         else:
             target_exts = self._RUST_EXTENSIONS
 
-        # Scan all nodes in target language for matching calls
+        # Fast path: use reverse calls index for O(1) lookup
+        if callers_of is not None:
+            caller_ids = callers_of.get(called_name, set())
+            for nid in caller_ids:
+                node = graph_nodes.get(nid)
+                if node is None or node.type not in ("function", "class"):
+                    continue
+                if any(node.file_path.endswith(ext) for ext in target_exts):
+                    return ConventionMatch(
+                        source_name=called_name,
+                        target_name=node.name,
+                        target_file=node.file_path,
+                        confidence="low",
+                        convention="tauri_event",
+                    )
+            return None
+
+        # Medium path: use type index to narrow candidates
+        if nodes_by_type is not None:
+            candidate_ids = set()
+            for ntype in ("function", "class"):
+                candidate_ids.update(nodes_by_type.get(ntype, set()))
+            for nid in candidate_ids:
+                node = graph_nodes.get(nid)
+                if node is None:
+                    continue
+                if not any(node.file_path.endswith(ext) for ext in target_exts):
+                    continue
+                if called_name in node.properties.get("calls", []):
+                    return ConventionMatch(
+                        source_name=called_name,
+                        target_name=node.name,
+                        target_file=node.file_path,
+                        confidence="low",
+                        convention="tauri_event",
+                    )
+            return None
+
+        # Slow fallback: scan all nodes
         for node in graph_nodes.values():
             if node.type not in ("function", "class"):
                 continue
             if not any(node.file_path.endswith(ext) for ext in target_exts):
                 continue
-            calls = node.properties.get("calls", [])
-            if called_name in calls:
+            if called_name in node.properties.get("calls", []):
                 return ConventionMatch(
                     source_name=called_name,
                     target_name=node.name,
@@ -214,7 +259,8 @@ class BarrelReExportResolver(ConventionResolver):
         """
         return "barrel_reexport"
 
-    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+    def can_resolve(self, source_file, called_name, graph_nodes, nodes_by_name,
+                    nodes_by_type=None, callers_of=None):
         """Check if barrel file imports this name.
 
         Only activates when index.ts/mod.rs/__init__.py imports called_name.
@@ -228,15 +274,18 @@ class BarrelReExportResolver(ConventionResolver):
         Returns:
             True if barrel file imports this name
         """
-        # Only activate when a barrel file actually imports this name
-        for node in graph_nodes.values():
-            if node.type == "import" and node.name == called_name:
+        # Use name index to find import nodes with this name (O(k) vs O(N))
+        node_ids = nodes_by_name.get(called_name, set())
+        for nid in node_ids:
+            node = graph_nodes.get(nid)
+            if node and node.type == "import":
                 base = os.path.basename(node.file_path)
                 if base in self._BARREL_FILES:
                     return True
         return False
 
-    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name):
+    def resolve(self, source_file, called_name, graph_nodes, nodes_by_name,
+                nodes_by_type=None, callers_of=None):
         """Follow barrel re-exports to find actual definition.
 
         Finds barrel files (index.ts, mod.rs, __init__.py) that import called_name,
@@ -332,11 +381,15 @@ class ConventionResolverRegistry:
         called_name: str,
         graph_nodes: Dict[str, GraphNode],
         nodes_by_name: Dict[str, Set[str]],
+        nodes_by_type: Optional[Dict[str, Set[str]]] = None,
+        callers_of: Optional[Dict[str, Set[str]]] = None,
     ) -> Optional[ConventionMatch]:
         """Try each resolver in order, return first match."""
         for resolver in self._resolvers:
-            if resolver.can_resolve(source_file, called_name, graph_nodes, nodes_by_name):
-                match = resolver.resolve(source_file, called_name, graph_nodes, nodes_by_name)
+            if resolver.can_resolve(source_file, called_name, graph_nodes, nodes_by_name,
+                                    nodes_by_type=nodes_by_type, callers_of=callers_of):
+                match = resolver.resolve(source_file, called_name, graph_nodes, nodes_by_name,
+                                         nodes_by_type=nodes_by_type, callers_of=callers_of)
                 if match is not None:
                     return match
         return None

@@ -8,6 +8,10 @@ use regex::Regex;
 
 use crate::commands::{QueryCommand, VisualizeArgs, VisualizeFormat, VisualizeType};
 
+/// Regex to extract `--depth N` or `--depth=N` from a query string.
+static DEPTH_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"--depth[=\s]+(\d+)").unwrap());
+
 // ---------------------------------------------------------------------------
 // Pattern table
 // ---------------------------------------------------------------------------
@@ -52,6 +56,7 @@ static NL_PATTERNS: Lazy<Vec<NlPattern>> = Lazy::new(|| {
         p(r"(?i)(\S+)\s+(?:calls?|depends\s+on)\s+what", "callees", Some(1)),
 
         // ---- Reverse dependencies (before forward deps so "reverse deps" matches first) ----
+        p(r"(?i)^rdeps\s+(\S+)", "rdeps", Some(1)),
         p(r"(?i)reverse\s+dep(?:endencie)?s\s+(?:of\s+|for\s+)?(\S+)", "rdeps", Some(1)),
         p(r"(?i)what\s+depends\s+on\s+(\S+)", "rdeps", Some(1)),
         p(r"(?i)what\s+(?:files?|modules?)\s+(?:use|import|require)\s+(\S+)", "rdeps", Some(1)),
@@ -109,8 +114,19 @@ static NL_PATTERNS: Lazy<Vec<NlPattern>> = Lazy::new(|| {
 pub fn classify_query(query: &str) -> Option<QueryCommand> {
     let original = query.trim().trim_end_matches('?');
 
+    // Extract --depth N / --depth=N before pattern matching
+    let depth: Option<u32> = DEPTH_RE.captures(original).and_then(|cap| {
+        cap.get(1)
+            .and_then(|m| m.as_str().parse::<u32>().ok())
+            .map(|d| d.clamp(1, 10))
+    });
+
+    // Strip the --depth flag so it doesn't interfere with entity extraction
+    let cleaned = DEPTH_RE.replace(original, "");
+    let cleaned = cleaned.trim();
+
     for pat in NL_PATTERNS.iter() {
-        let m = match pat.regex.captures(original) {
+        let m = match pat.regex.captures(cleaned) {
             Some(cap) => cap,
             None => continue,
         };
@@ -151,7 +167,7 @@ pub fn classify_query(query: &str) -> Option<QueryCommand> {
                     "callers" => Some(QueryCommand::Callers(arg?)),
                     "callees" => Some(QueryCommand::Callees(arg?)),
                     "deps" => Some(QueryCommand::Deps(arg?)),
-                    "rdeps" => Some(QueryCommand::Rdeps(arg?, None)),
+                    "rdeps" => Some(QueryCommand::Rdeps(arg?, depth)),
                     "impact" => Some(QueryCommand::Impact(arg?, None)),
                     "dead" => Some(QueryCommand::Dead),
                     "cycles" => Some(QueryCommand::Cycles),
@@ -160,7 +176,7 @@ pub fn classify_query(query: &str) -> Option<QueryCommand> {
                     "visualize" => Some(QueryCommand::Visualize(VisualizeArgs {
                         format: VisualizeFormat::Mermaid,
                         viz_type: VisualizeType::File,
-                        depth: 2,
+                        depth: depth.unwrap_or(2),
                         target: arg,
                     })),
                     "entity" => Some(QueryCommand::Entity(arg?)),
@@ -434,5 +450,82 @@ mod tests {
     #[test]
     fn test_question_mark_stripped() {
         assert_cmd("what calls foo?", "callers");
+    }
+
+    // --- Depth extraction ---
+    #[test]
+    fn test_rdeps_with_depth_flag() {
+        let cmd = classify_query("rdeps bridge.py --depth 3");
+        assert!(cmd.is_some());
+        match cmd.unwrap() {
+            QueryCommand::Rdeps(file, depth) => {
+                assert_eq!(file, "bridge.py");
+                assert_eq!(depth, Some(3));
+            }
+            other => panic!("Expected Rdeps, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_rdeps_with_depth_equals() {
+        let cmd = classify_query("what depends on models.py --depth=5");
+        assert!(cmd.is_some());
+        match cmd.unwrap() {
+            QueryCommand::Rdeps(file, depth) => {
+                assert_eq!(file, "models.py");
+                assert_eq!(depth, Some(5));
+            }
+            other => panic!("Expected Rdeps, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_rdeps_depth_clamped_to_10() {
+        let cmd = classify_query("rdeps foo.py --depth 99");
+        assert!(cmd.is_some());
+        match cmd.unwrap() {
+            QueryCommand::Rdeps(_, depth) => {
+                assert_eq!(depth, Some(10));
+            }
+            other => panic!("Expected Rdeps, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_rdeps_no_depth() {
+        let cmd = classify_query("rdeps bridge.py");
+        assert!(cmd.is_some());
+        match cmd.unwrap() {
+            QueryCommand::Rdeps(file, depth) => {
+                assert_eq!(file, "bridge.py");
+                assert_eq!(depth, None);
+            }
+            other => panic!("Expected Rdeps, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_visualize_with_depth() {
+        let cmd = classify_query("visualize bridge.py --depth 4");
+        assert!(cmd.is_some());
+        match cmd.unwrap() {
+            QueryCommand::Visualize(args) => {
+                assert_eq!(args.target, Some("bridge.py".to_string()));
+                assert_eq!(args.depth, 4);
+            }
+            other => panic!("Expected Visualize, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_visualize_default_depth() {
+        let cmd = classify_query("visualize bridge.py");
+        assert!(cmd.is_some());
+        match cmd.unwrap() {
+            QueryCommand::Visualize(args) => {
+                assert_eq!(args.depth, 2);
+            }
+            other => panic!("Expected Visualize, got {:?}", other),
+        }
     }
 }

@@ -328,20 +328,29 @@ fn cmd_rdeps(
             data: json!({"file": file_path, "reverse_dependencies": rdep_list}),
         }
     } else {
-        // Multi-hop using bridge.get_affected_files()
+        // Multi-hop with direct/transitive grouping
         let nodes = graph.get_nodes_by_file(&file_path);
-        let mut all_affected: BTreeSet<String> = BTreeSet::new();
+        let mut all_direct: BTreeSet<String> = BTreeSet::new();
+        let mut all_transitive: BTreeSet<String> = BTreeSet::new();
         for node in &nodes {
-            let affected = bridge.get_affected_files(&file_path, &node.name, max_depth);
-            all_affected.extend(affected);
+            let (direct, transitive) =
+                bridge.get_affected_files_structured(&file_path, &node.name, max_depth);
+            all_direct.extend(direct);
+            all_transitive.extend(transitive);
         }
-        let affected_list: Vec<&str> = all_affected.iter().map(|s| s.as_str()).collect();
+        // Remove any file that appears in both (direct wins)
+        for d in &all_direct {
+            all_transitive.remove(d);
+        }
+        let direct_list: Vec<&str> = all_direct.iter().map(|s| s.as_str()).collect();
+        let transitive_list: Vec<&str> = all_transitive.iter().map(|s| s.as_str()).collect();
         QueryResult {
             command: "rdeps".to_string(),
             data: json!({
                 "file": file_path,
                 "depth": max_depth,
-                "reverse_dependencies": affected_list,
+                "direct": direct_list,
+                "transitive": transitive_list,
             }),
         }
     }
@@ -1011,8 +1020,10 @@ mod tests {
         let b = make_test_bridge(g.clone());
         let result = execute(&QueryCommand::Rdeps("src/lib.py".to_string(), Some(2)), &g, &b);
         assert_eq!(result.command, "rdeps");
-        let rdeps = &result.data["reverse_dependencies"];
-        assert!(rdeps.is_array());
+        // Structured output has direct and transitive keys
+        assert!(result.data["direct"].is_array());
+        assert!(result.data["transitive"].is_array());
+        assert_eq!(result.data["depth"], 2);
     }
 
     #[test]
