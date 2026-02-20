@@ -45,3 +45,21 @@ def register_all_tools(mcp: "FastMCP", server: "StreamRAGMCPServer") -> None:
 
     register_overview(mcp, server)
     logger.debug("register_all_tools: overview tools registered")
+
+    # Smart tools (ask_graph)
+    from streamrag.mcp_tools.smart import register as register_smart
+
+    register_smart(mcp, server)
+    logger.debug("register_all_tools: smart tools registered")
+
+    # Tracking tools (session_changes)
+    from streamrag.mcp_tools.tracking import register as register_tracking
+
+    register_tracking(mcp, server)
+    logger.debug("register_all_tools: tracking tools registered")
+
+    # Visualization tools (visualize_deps)
+    from streamrag.mcp_tools.visualization import register as register_visualization
+
+    register_visualization(mcp, server)
+    logger.debug("register_all_tools: visualization tools registered")
