@@ -1,7 +1,11 @@
 """External name detection for filtering non-user code."""
+from pathlib import Path
 from typing import Optional
 
-from streamrag.models import BUILTINS, STDLIB_MODULES, KNOWN_EXTERNAL_PACKAGES, COMMON_ATTR_METHODS
+from streamrag.models import (
+    BUILTINS, STDLIB_MODULES, KNOWN_EXTERNAL_PACKAGES, COMMON_ATTR_METHODS,
+    NODE_STDLIB_MODULES, KNOWN_RUST_CRATES, JAVA_EXTERNAL_PREFIXES,
+)
 from streamrag.languages.builtins import (
     TS_BUILTINS, RUST_BUILTINS, CPP_BUILTINS, C_BUILTINS, JAVA_BUILTINS,
     TS_COMMON_METHODS, RUST_COMMON_METHODS, CPP_COMMON_METHODS, C_COMMON_METHODS, JAVA_COMMON_METHODS,
@@ -76,7 +80,8 @@ class ExternalDetector:
         self,
         name: str,
         receiver: Optional[str] = None,
-        qualified_name: Optional[str] = None
+        qualified_name: Optional[str] = None,
+        current_file: str = ""
     ) -> bool:
         """Check if a name refers to external (non-user) code.
 
@@ -84,6 +89,7 @@ class ExternalDetector:
             name: The name to check
             receiver: Optional receiver object (e.g., 'os' in 'os.path')
             qualified_name: Optional fully qualified name (e.g., 'os.path.join')
+            current_file: Current file path for language-specific checks
 
         Returns:
             True if name is external, False if it's user code
@@ -120,6 +126,25 @@ class ExternalDetector:
                 return True
             if receiver in BUILTINS:
                 return True
+
+        # Extract file extension for language-specific checks
+        ext = Path(current_file).suffix if current_file else ""
+
+        # Node.js stdlib modules (for .ts/.js/.tsx/.jsx files)
+        if ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+            if receiver in NODE_STDLIB_MODULES:
+                return True
+
+        # Rust crates (for .rs files)
+        if ext == ".rs":
+            if receiver in KNOWN_RUST_CRATES:
+                return True
+
+        # Java external packages (for .java files)
+        if ext == ".java":
+            for prefix in JAVA_EXTERNAL_PREFIXES:
+                if name.startswith(prefix):
+                    return True
 
         # Check common attribute methods (when receiver unknown)
         if not receiver and name in self._common_methods:
