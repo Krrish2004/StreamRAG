@@ -7,7 +7,7 @@ All formatters produce concise, token-efficient plain text:
 - No Rich markup, no prose
 """
 
-from typing import Any, Dict, List, Tuple
+from typing import Dict, List, Tuple
 
 from streamrag.models import GraphNode
 
@@ -31,11 +31,6 @@ _TYPE_ABBREV: Dict[str, str] = {
 def _abbrev(node_type: str) -> str:
     """Return abbreviated type string, falling back to the raw type."""
     return _TYPE_ABBREV.get(node_type, node_type)
-
-
-def _short_path(file_path: str) -> str:
-    """Shorten file path by stripping common prefixes for readability."""
-    return file_path
 
 
 def fmt_node(node: GraphNode) -> str:
