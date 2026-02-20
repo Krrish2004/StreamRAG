@@ -589,3 +589,64 @@ def _format_summary_plain(summary_data):
             lines.append(f"  {os.path.basename(file_path)}: {count} cross-file edges")
 
     return "\n".join(lines)
+
+
+def format_error(error_data):
+    """Format error message as Rich Panel or plain text.
+
+    Args:
+        error_data: Dictionary with keys: message, details (optional),
+                   command (optional)
+
+    Returns:
+        Rich Panel in red if available, otherwise formatted string.
+    """
+    if RICH_AVAILABLE:
+        return _format_error_rich(error_data)
+    else:
+        return _format_error_plain(error_data)
+
+
+def _format_error_rich(error_data):
+    """Format error as Rich Panel with red border."""
+    from rich.panel import Panel
+    from rich.text import Text
+
+    message = error_data.get("message", "Error")
+    details = error_data.get("details", "")
+    command = error_data.get("command", "")
+
+    lines = []
+
+    if details:
+        lines.append(Text(details, style=COLORS["error"]))
+
+    if command:
+        lines.append(Text(f"\nCommand: {command}", style=COLORS["metadata"]))
+
+    from rich.console import Group
+    content = Group(*lines) if lines else Text(message, style=COLORS["error"])
+
+    return Panel(
+        content,
+        title=f"Error: {message}",
+        title_align="left",
+        border_style=COLORS["error"],
+    )
+
+
+def _format_error_plain(error_data):
+    """Format error as plain text (fallback)."""
+    message = error_data.get("message", "Error")
+    details = error_data.get("details", "")
+    command = error_data.get("command", "")
+
+    lines = [f"Error: {message}"]
+
+    if details:
+        lines.append(details)
+
+    if command:
+        lines.append(f"Command: {command}")
+
+    return "\n".join(lines)

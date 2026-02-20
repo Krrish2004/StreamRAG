@@ -184,3 +184,21 @@ def test_format_summary_returns_panel():
         assert result is not None
     else:
         assert isinstance(result, str)
+
+
+def test_format_error_returns_panel():
+    """Verify format_error returns Rich Panel or string."""
+    from streamrag.formatting import format_error, RICH_AVAILABLE
+
+    error_data = {
+        "message": "Entity not found",
+        "details": "No entity matching 'nonexistent' found in graph",
+        "command": "callers nonexistent",
+    }
+
+    result = format_error(error_data)
+
+    if RICH_AVAILABLE:
+        assert result is not None
+    else:
+        assert isinstance(result, str)
