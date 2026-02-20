@@ -6,6 +6,7 @@ is not installed (see registry.py).
 """
 
 import hashlib
+import re
 import threading
 from typing import FrozenSet, List, Optional, Tuple
 
@@ -53,6 +54,9 @@ def _create_rust_parser():
 
 _COMBINED_BUILTINS: FrozenSet[str] = RUST_BUILTINS
 _COMBINED_COMMON: FrozenSet[str] = RUST_COMMON_METHODS
+
+# Rust emit methods whose first string argument is an IPC event name
+_RUST_EMIT_METHODS = {"emit", "emit_all", "emit_to"}
 
 # Rust type builtins that should be filtered from type_refs
 _TYPE_BUILTINS: FrozenSet[str] = frozenset({
@@ -1008,6 +1012,9 @@ class RustASTExtractor(LanguageExtractor):
             if name:
                 bare = name.split(".")[-1] if "." in name else name
                 bare = bare.split("::")[-1] if "::" in bare else bare
+                # Check if this is an emit method -> extract string arg
+                if bare in _RUST_EMIT_METHODS:
+                    self._extract_rust_ipc_string(node, source_bytes, calls, seen)
                 is_builtin = bare in _COMBINED_BUILTINS or name in _COMBINED_BUILTINS
                 is_common = bare in _COMBINED_COMMON
                 if not is_builtin and not is_common and name not in seen:
@@ -1024,6 +1031,37 @@ class RustASTExtractor(LanguageExtractor):
 
         for child in node.children:
             self._walk_calls(child, source_bytes, calls, seen, scope)
+
+    def _extract_rust_ipc_string(
+        self, call_node, source_bytes: bytes, calls: List[str], seen: set,
+    ) -> None:
+        """Extract first string argument from Rust emit/emit_all/emit_to calls.
+
+        When a Rust function calls an IPC emit method like
+        ``app.emit_all("escape_pressed", payload)``, the first string literal
+        argument (``"escape_pressed"``) is the event name. This method extracts
+        that event name and appends it to *calls* so it can be used for
+        cross-language edge creation.
+
+        Only valid identifiers (matching ``[A-Za-z_]\\w*``) are extracted;
+        URLs, paths, or other non-identifier strings are ignored.
+
+        Args:
+            call_node: tree-sitter call_expression node
+            source_bytes: source code as bytes
+            calls: List to append extracted event names to (mutated in-place)
+            seen: Set for deduplication (mutated in-place)
+        """
+        for child in call_node.children:
+            if child.type == "arguments":
+                for arg in child.children:
+                    if arg.type == "string_literal":
+                        raw = self._node_text(arg, source_bytes).strip('"')
+                        if raw and re.match(r'^[A-Za-z_]\w*$', raw) and raw not in seen:
+                            seen.add(raw)
+                            calls.append(raw)
+                        return  # Only first string argument
+                return
 
     def _call_callee_name(
         self, call_node, source_bytes: bytes, scope: List[str],
