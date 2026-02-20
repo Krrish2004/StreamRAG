@@ -11,7 +11,7 @@ Commands:
     query_graph.py callers <name>          — Who calls/imports/inherits this?
     query_graph.py callees <name>          — What does this call/import/inherit?
     query_graph.py deps <file>             — Forward file dependencies
-    query_graph.py rdeps <file>            — Reverse file dependencies
+    query_graph.py rdeps <file> [--depth N] — Reverse file dependencies
     query_graph.py file <file>             — All entities + relationships in a file
     query_graph.py entity <name>           — Full detail for an entity
     query_graph.py impact <file> [name]    — Impact analysis (affected files)
@@ -241,9 +241,29 @@ def cmd_deps(bridge, args):
 def cmd_rdeps(bridge, args):
     """Show reverse file dependencies (what files depend on this file?)."""
     if not args:
-        print("Usage: query_graph.py rdeps <file>")
+        print("Usage: query_graph.py rdeps <file> [--depth N]")
         return
-    file_path = args[0]
+
+    # Parse --depth flag
+    depth = 1
+    filtered_args = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--depth" and i + 1 < len(args):
+            try:
+                depth = int(args[i + 1])
+            except ValueError:
+                depth = 1
+            i += 2
+        else:
+            filtered_args.append(args[i])
+            i += 1
+
+    if not filtered_args:
+        print("Usage: query_graph.py rdeps <file> [--depth N]")
+        return
+
+    file_path = filtered_args[0]
     nodes = bridge.graph.get_nodes_by_file(file_path)
     if not nodes:
         for fp in set(n.file_path for n in bridge.graph._nodes.values()):
@@ -252,21 +272,47 @@ def cmd_rdeps(bridge, args):
                 file_path = fp
                 break
     if not nodes:
-        print(f"No entities found in '{args[0]}'")
+        print(f"No entities found in '{filtered_args[0]}'")
         return
 
-    rdeps = set()
-    for node in nodes:
-        for edge in bridge.graph.get_incoming_edges(node.id):
-            source = bridge.graph.get_node(edge.source_id)
-            if source and source.file_path != file_path:
-                rdeps.add((source.file_path, edge.edge_type))
+    if depth <= 1:
+        # Original 1-hop behavior
+        rdeps = set()
+        for node in nodes:
+            for edge in bridge.graph.get_incoming_edges(node.id):
+                source = bridge.graph.get_node(edge.source_id)
+                if source and source.file_path != file_path:
+                    rdeps.add((source.file_path, edge.edge_type))
 
-    print(f"\nReverse dependencies of {file_path}:")
-    if not rdeps:
-        print("  (none)")
-    for dep_file, edge_type in sorted(rdeps):
-        print(f"  <-- {dep_file} ({edge_type})")
+        print(f"\nReverse dependencies of {file_path}:")
+        if not rdeps:
+            print("  (none)")
+        for dep_file, edge_type in sorted(rdeps):
+            print(f"  <-- {dep_file} ({edge_type})")
+    else:
+        # Multi-hop using get_affected_files_structured
+        all_direct = set()
+        all_transitive = set()
+        for node in nodes:
+            result = bridge.get_affected_files_structured(
+                file_path, node.name, max_depth=depth,
+            )
+            all_direct.update(result.get("direct", []))
+            all_transitive.update(result.get("transitive", []))
+        # Remove any overlap (direct takes priority)
+        all_transitive -= all_direct
+
+        print(f"\nReverse dependencies of {file_path} (depth={depth}):")
+        if not all_direct and not all_transitive:
+            print("  (none)")
+        if all_direct:
+            print("  Direct:")
+            for dep_file in sorted(all_direct):
+                print(f"    <-- {dep_file}")
+        if all_transitive:
+            print("  Transitive:")
+            for dep_file in sorted(all_transitive):
+                print(f"    <-- {dep_file}")
 
 
 def cmd_file(bridge, args):

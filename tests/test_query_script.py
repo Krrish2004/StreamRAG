@@ -166,6 +166,40 @@ def test_cmd_exports(capsys):
     assert "bar" in captured.out
 
 
+def test_cmd_rdeps_depth_2(capsys):
+    """rdeps --depth 2 shows transitive (2-hop) reverse dependencies."""
+    bridge = DeltaGraphBridge()
+    # Chain: api.py → service.py → models.py (2 hops from models.py)
+    bridge.process_change(CodeChange("models.py", "", (
+        "class User:\n"
+        "    pass\n"
+    )))
+    bridge.process_change(CodeChange("service.py", "", (
+        "from models import User\n\n"
+        "def get_user(uid):\n"
+        "    return User()\n"
+    )))
+    bridge.process_change(CodeChange("api.py", "", (
+        "from service import get_user\n\n"
+        "def handle_request():\n"
+        "    get_user(1)\n"
+    )))
+    cmd_rdeps(bridge, ["models.py", "--depth", "2"])
+    captured = capsys.readouterr()
+    # api.py depends on service.py which depends on models.py → 2-hop
+    assert "service.py" in captured.out  # direct (hop 1)
+    assert "api.py" in captured.out      # transitive (hop 2)
+
+
+def test_cmd_rdeps_depth_1_default(capsys):
+    """rdeps without --depth flag keeps default 1-hop behavior."""
+    bridge = _make_bridge()
+    cmd_rdeps(bridge, ["models.py"])
+    captured = capsys.readouterr()
+    assert "Reverse dependencies" in captured.out
+    assert "service.py" in captured.out
+
+
 def test_cmd_exports_no_all(capsys):
     bridge = DeltaGraphBridge()
     bridge.process_change(CodeChange("mymod.py", "", (
