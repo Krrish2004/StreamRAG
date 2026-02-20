@@ -1,6 +1,7 @@
 """DeltaGraphBridge: Main pipeline for incremental graph updates."""
 
 import hashlib
+import psutil
 from collections import defaultdict, deque
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -63,7 +64,8 @@ class DeltaGraphBridge:
 
     def __init__(self, graph: Optional[LiquidGraph] = None,
                  extractor_registry: Optional["ExtractorRegistry"] = None,
-                 versioned: bool = False) -> None:
+                 versioned: bool = False,
+                 memory_limit_mb: int = 2048) -> None:
         self.graph = graph or LiquidGraph()
         self._file_contents: Dict[str, str] = {}
         self._tracked_files: Set[str] = set()
@@ -79,6 +81,10 @@ class DeltaGraphBridge:
             "external_skipped": 0,
         }
         self._registry = extractor_registry
+
+        # Memory monitoring
+        self._memory_limit_mb = memory_limit_mb
+        self._process = psutil.Process()
 
         # V2 components (opt-in)
         self._op_log: List = []  # List of V2 GraphOp objects
@@ -132,6 +138,26 @@ class DeltaGraphBridge:
             Cached file content, or empty string if not cached
         """
         return self._file_contents.get(file_path, "")
+
+    def get_memory_usage(self) -> float:
+        """Get current memory usage in MB.
+
+        Returns:
+            Current memory usage in megabytes
+        """
+        return self._process.memory_info().rss / 1024 / 1024
+
+    def _is_near_memory_limit(self, threshold: float = 0.9) -> bool:
+        """Check if memory usage is near the configured limit.
+
+        Args:
+            threshold: Fraction of memory_limit_mb to consider "near" (default 0.9 = 90%)
+
+        Returns:
+            True if current memory usage >= threshold * memory_limit_mb
+        """
+        current_mb = self.get_memory_usage()
+        return current_mb >= (self._memory_limit_mb * threshold)
 
     def _extract(self, source: str, file_path: str = "",
                   shadow_fallback: bool = False) -> List[ASTEntity]:
