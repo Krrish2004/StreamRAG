@@ -8,12 +8,31 @@ from streamrag.extractor import extract
 from streamrag.graph import LiquidGraph
 from streamrag.models import (
     ASTEntity, BUILTINS, COMMON_ATTR_METHODS, SUPPORTED_EXTENSIONS,
+    STDLIB_MODULES, KNOWN_EXTERNAL_PACKAGES,
+    NODE_STDLIB_MODULES, KNOWN_RUST_CRATES, JAVA_EXTERNAL_PREFIXES,
     CodeChange, GraphEdge, GraphNode, GraphOperation,
     _is_test_file,
+)
+from streamrag.languages.builtins import (
+    TS_BUILTINS, RUST_BUILTINS, CPP_BUILTINS, C_BUILTINS, JAVA_BUILTINS,
+    REACT_HOOKS, REACT_BUILTINS,
 )
 
 
 MAX_FILE_CONTENTS = 500  # Max files to cache full content for
+
+# Language-specific builtins indexed by file extension.
+_LANG_BUILTINS = {
+    ".ts": TS_BUILTINS, ".tsx": TS_BUILTINS | REACT_BUILTINS | REACT_HOOKS,
+    ".js": TS_BUILTINS, ".jsx": TS_BUILTINS | REACT_BUILTINS | REACT_HOOKS,
+    ".mjs": TS_BUILTINS, ".cjs": TS_BUILTINS,
+    ".rs": RUST_BUILTINS,
+    ".cpp": CPP_BUILTINS, ".cc": CPP_BUILTINS, ".cxx": CPP_BUILTINS,
+    ".hpp": CPP_BUILTINS, ".hh": CPP_BUILTINS, ".hxx": CPP_BUILTINS,
+    ".h": CPP_BUILTINS | C_BUILTINS,
+    ".c": C_BUILTINS,
+    ".java": JAVA_BUILTINS,
+}
 
 
 def _path_similarity(file_a: str, file_b: str) -> int:
@@ -102,6 +121,17 @@ class DeltaGraphBridge:
             from streamrag.languages.registry import create_default_registry
             self._registry = create_default_registry()
         return self._registry
+
+    def get_file_content(self, file_path: str) -> str:
+        """Get the cached content for a file.
+
+        Args:
+            file_path: Path to the file
+
+        Returns:
+            Cached file content, or empty string if not cached
+        """
+        return self._file_contents.get(file_path, "")
 
     def _extract(self, source: str, file_path: str = "",
                   shadow_fallback: bool = False) -> List[ASTEntity]:
@@ -282,8 +312,10 @@ class DeltaGraphBridge:
                 properties=props,
             ))
 
-        # 4. PROCESS ADDITIONS (imports first so edges exist for call resolution)
+        # 4. PROCESS ADDITIONS
+        # Phase 1: Add all nodes first so same-file forward references resolve
         added.sort(key=lambda e: (0 if e.entity_type == "import" else 1, e.name))
+        added_node_ids: List[str] = []
         for entity in added:
             node_id = _generate_node_id(file_path, entity.entity_type, entity.name)
             node = GraphNode(
@@ -305,6 +337,7 @@ class DeltaGraphBridge:
                 },
             )
             self.graph.add_node(node)
+            added_node_ids.append(node_id)
             # V2: Record AddNode op
             try:
                 from streamrag.v2.operations import AddNode as AddNodeOp
@@ -312,7 +345,8 @@ class DeltaGraphBridge:
             except ImportError:
                 pass
 
-            # First-pass edge creation
+        # Phase 2: Create edges (all same-file nodes now exist in the graph)
+        for entity, node_id in zip(added, added_node_ids):
             edges = self._create_first_pass_edges(entity, node_id, file_path)
 
             # Reverse import sweep: link existing import nodes to this new definition
@@ -529,7 +563,7 @@ class DeltaGraphBridge:
             target = self._find_target_node(called_name, file_path, "function")
             confidence = self._last_confidence
             if target is None:
-                target = self._find_target_node(called_name, file_path, "class")
+                target = self._find_target_node(called_name, file_path, "class", count_attempt=False)
                 confidence = self._last_confidence
             self._resolve_context = None
             if target and target.id != source_id:
@@ -597,7 +631,7 @@ class DeltaGraphBridge:
             target = self._find_target_node(dec_name, file_path, "function")
             confidence = self._last_confidence
             if target is None:
-                target = self._find_target_node(dec_name, file_path, "class")
+                target = self._find_target_node(dec_name, file_path, "class", count_attempt=False)
                 confidence = self._last_confidence
             self._resolve_context = None
             if target and target.id != source_id:
@@ -615,11 +649,16 @@ class DeltaGraphBridge:
     def _resolve_pending_edges(
         self, entity: ASTEntity, source_id: str, file_path: str
     ) -> None:
-        """Two-pass edge resolution: prefer cross-file matches."""
+        """Two-pass edge resolution: prefer cross-file matches.
+
+        Uses count_attempt=False because the first pass already counted each
+        call in total_attempted/external_skipped.  This pass only adds to
+        'resolved' when it finds a target the first pass missed.
+        """
         # Resolve inherits edges
         for base_name in entity.inherits:
             self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "inherits"}
-            target = self._find_target_node(base_name, file_path, "class")
+            target = self._find_target_node(base_name, file_path, "class", count_attempt=False)
             confidence = self._last_confidence
             self._resolve_context = None
             if target and target.id != source_id:
@@ -634,10 +673,10 @@ class DeltaGraphBridge:
         # Resolve calls edges (uses import-context-aware _find_target_node)
         for called_name in entity.calls:
             self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "calls"}
-            target = self._find_target_node(called_name, file_path, "function")
+            target = self._find_target_node(called_name, file_path, "function", count_attempt=False)
             confidence = self._last_confidence
             if target is None:
-                target = self._find_target_node(called_name, file_path, "class")
+                target = self._find_target_node(called_name, file_path, "class", count_attempt=False)
                 confidence = self._last_confidence
             self._resolve_context = None
 
@@ -683,7 +722,7 @@ class DeltaGraphBridge:
         # Resolve type reference edges
         for type_name in entity.type_refs:
             self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "uses_type"}
-            target = self._find_target_node(type_name, file_path, "class")
+            target = self._find_target_node(type_name, file_path, "class", count_attempt=False)
             confidence = self._last_confidence
             self._resolve_context = None
             if target and target.id != source_id:
@@ -698,10 +737,10 @@ class DeltaGraphBridge:
         # Resolve decorator edges
         for dec_name in entity.decorators:
             self._resolve_context = {"source_id": source_id, "source_name": entity.name, "edge_type": "decorated_by"}
-            target = self._find_target_node(dec_name, file_path, "function")
+            target = self._find_target_node(dec_name, file_path, "function", count_attempt=False)
             confidence = self._last_confidence
             if target is None:
-                target = self._find_target_node(dec_name, file_path, "class")
+                target = self._find_target_node(dec_name, file_path, "class", count_attempt=False)
                 confidence = self._last_confidence
             self._resolve_context = None
             if target and target.id != source_id:
@@ -784,6 +823,40 @@ class DeltaGraphBridge:
         then falls back to cross-file name matching.
         Follows re-export chains when the immediate target is another import.
         """
+        import os
+
+        # Early exit: bare imports of external modules (import os, import json)
+        if not module:
+            # Bare import like "import requests" — name IS the module
+            if name in STDLIB_MODULES or name in KNOWN_EXTERNAL_PACKAGES:
+                return None
+            # Check Node.js stdlib for JS/TS files
+            ext = os.path.splitext(current_file)[1].lower()
+            if ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+                if name in NODE_STDLIB_MODULES:
+                    return None
+
+        # Early exit: module itself is external
+        if module:
+            top_module = module.split(".")[0]
+            if top_module in STDLIB_MODULES or top_module in KNOWN_EXTERNAL_PACKAGES:
+                return None
+            # Node.js stdlib
+            ext = os.path.splitext(current_file)[1].lower()
+            if ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+                if top_module in NODE_STDLIB_MODULES:
+                    return None
+                # npm scoped packages (@scope/pkg) are external
+                if module.startswith("@"):
+                    return None
+            # Rust crates
+            if ext == ".rs" and top_module in KNOWN_RUST_CRATES:
+                return None
+            # Java external packages
+            if ext == ".java":
+                if any(module.startswith(prefix) for prefix in JAVA_EXTERNAL_PREFIXES):
+                    return None
+
         # Strategy 1: Use module path to find the exact target file
         if module:
             target_file = self._module_file_index.get(module)
@@ -868,8 +941,72 @@ class DeltaGraphBridge:
         # Try module-to-file index directly (receiver might be a module name)
         return self._module_file_index.get(receiver)
 
+    def _is_external_name(self, name: str, current_file: str) -> bool:
+        """Check if a name refers to an external/builtin symbol that cannot be in the graph."""
+        # Python builtins
+        if name in BUILTINS:
+            return True
+
+        # Language-specific builtins based on file extension
+        import os
+        ext = os.path.splitext(current_file)[1].lower()
+        lang_builtins = _LANG_BUILTINS.get(ext)
+        if lang_builtins and name in lang_builtins:
+            return True
+
+        # Qualified name checks
+        if "." in name:
+            receiver = name.split(".", 1)[0]
+
+            # Receiver is a builtin type (e.g. Path.open, Enum.value, Dict.get)
+            if receiver in BUILTINS:
+                return True
+
+            # Python stdlib or known external package
+            if receiver in STDLIB_MODULES or receiver in KNOWN_EXTERNAL_PACKAGES:
+                return True
+
+            # Node.js stdlib modules (for .ts/.js/.tsx/.jsx files)
+            if ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
+                if receiver in NODE_STDLIB_MODULES:
+                    return True
+
+            # Rust crates (for .rs files)
+            if ext == ".rs":
+                if receiver in KNOWN_RUST_CRATES:
+                    return True
+
+            # Java external packages (for .java files)
+            if ext == ".java":
+                if any(name.startswith(prefix) for prefix in JAVA_EXTERNAL_PREFIXES):
+                    return True
+
+            # Unresolvable receiver heuristic: lowercase receiver with no match
+            # in module_file_index and no match as a class in the graph
+            if receiver and receiver[0].islower():
+                if receiver not in self._module_file_index:
+                    class_ids = self.graph._nodes_by_name.get(receiver, set())
+                    has_class = any(
+                        self.graph._nodes.get(cid) and self.graph._nodes[cid].type == "class"
+                        for cid in class_ids
+                    )
+                    if not has_class:
+                        return True
+
+            # Inherited framework method heuristic: Class.common_method where the
+            # scoped name is NOT defined in the graph (e.g. Pydantic model_dump,
+            # ORM execute, etc.)
+            method = name.split(".", 1)[1]
+            if method in COMMON_ATTR_METHODS:
+                scoped_ids = self.graph._nodes_by_name.get(name, set())
+                if not scoped_ids:
+                    return True
+
+        return False
+
     def _find_target_node(
-        self, name: str, current_file: str, expected_type: str
+        self, name: str, current_file: str, expected_type: str,
+        count_attempt: bool = True,
     ) -> Optional[GraphNode]:
         """Find a target node by name with import-context disambiguation.
 
@@ -887,13 +1024,33 @@ class DeltaGraphBridge:
         8. Fallback get_node_by_name
 
         Returns None for builtins/common attr methods.
+        When count_attempt=False, no stats are updated (used for second-pass
+        retries and function→class fallback to avoid double-counting).
         """
         self._last_confidence = "none"
-        self._resolution_stats["total_attempted"] += 1
 
-        if name in BUILTINS:
-            self._resolution_stats["external_skipped"] += 1
+        # External detection: skip names that can't be in the graph
+        if self._is_external_name(name, current_file):
+            if count_attempt:
+                self._resolution_stats["external_skipped"] += 1
             return None
+
+        if count_attempt:
+            self._resolution_stats["total_attempted"] += 1
+
+        # Delegate to inner implementation; only update resolved/to_test_file
+        # stats when count_attempt is True (first pass).
+        result = self._find_target_node_impl(name, current_file, expected_type)
+        if result and count_attempt:
+            self._resolution_stats["resolved"] += 1
+            if _is_test_file(result.file_path):
+                self._resolution_stats["to_test_file"] += 1
+        return result
+
+    def _find_target_node_impl(
+        self, name: str, current_file: str, expected_type: str,
+    ) -> Optional[GraphNode]:
+        """Inner implementation of target node resolution (no stat tracking)."""
         # Note: COMMON_ATTR_METHODS filtering is handled by the extractor.
         # Bare names from ast.Name calls (e.g. run()) are legitimate function
         # calls. Qualified names (Type.method) are precise from type context.
@@ -905,7 +1062,6 @@ class DeltaGraphBridge:
             node = self.graph.get_node(cached_id)
             if node:
                 self._last_confidence = "high"
-                self._resolution_stats["resolved"] += 1
                 return node
 
         # Qualified name resolution: "receiver.method" → find method in receiver's file
@@ -926,9 +1082,6 @@ class DeltaGraphBridge:
                                          or node.name == method
                                          or node.name.endswith(f".{method}"))):
                                 self._last_confidence = "high"
-                                self._resolution_stats["resolved"] += 1
-                                if _is_test_file(node.file_path):
-                                    self._resolution_stats["to_test_file"] += 1
                                 return node
 
             # Import-based resolution: resolve receiver as module/import
@@ -942,9 +1095,6 @@ class DeltaGraphBridge:
                                      or node.name == name
                                      or node.name.endswith(f".{method}"))):
                             self._last_confidence = "high"
-                            self._resolution_stats["resolved"] += 1
-                            if _is_test_file(node.file_path):
-                                self._resolution_stats["to_test_file"] += 1
                             return node
 
         # Enhanced resolution via SemanticPath (if available)
@@ -962,7 +1112,6 @@ class DeltaGraphBridge:
                                     and node.name == resolved.name
                                     and node.file_path == resolved.file_path):
                                 self._last_confidence = "high"
-                                self._resolution_stats["resolved"] += 1
                                 return node
             except (ImportError, Exception):
                 pass
@@ -1069,18 +1218,12 @@ class DeltaGraphBridge:
             result = None
 
         if result:
-            self._resolution_stats["resolved"] += 1
-            if _is_test_file(result.file_path):
-                self._resolution_stats["to_test_file"] += 1
             return result
 
         # Convention-based cross-language resolution
         conv_result, conv_confidence = self._find_target_via_convention(name, current_file)
         if conv_result:
             self._last_confidence = conv_confidence
-            self._resolution_stats["resolved"] += 1
-            if _is_test_file(conv_result.file_path):
-                self._resolution_stats["to_test_file"] += 1
             return conv_result
 
         # Inheritance chain traversal: if "ClassName.method", check parent classes
@@ -1088,9 +1231,6 @@ class DeltaGraphBridge:
             inherited = self._find_in_parent_classes(name)
             if inherited:
                 self._last_confidence = "low"
-                self._resolution_stats["resolved"] += 1
-                if _is_test_file(inherited.file_path):
-                    self._resolution_stats["to_test_file"] += 1
                 return inherited
 
         # Index-based suffix fallback for bare names (e.g. "process_change" -> "DeltaGraphBridge.process_change")
@@ -1106,26 +1246,17 @@ class DeltaGraphBridge:
                                 candidates.append(node)
             if len(candidates) == 1:
                 self._last_confidence = "low"
-                self._resolution_stats["resolved"] += 1
-                if _is_test_file(candidates[0].file_path):
-                    self._resolution_stats["to_test_file"] += 1
                 return candidates[0]
             elif candidates:
                 for c in candidates:
                     if c.file_path in imported_files:
                         self._last_confidence = "low"
-                        self._resolution_stats["resolved"] += 1
-                        if _is_test_file(c.file_path):
-                            self._resolution_stats["to_test_file"] += 1
                         return c
                 if self._similarity_scorer:
                     best = max(candidates, key=lambda c: self._similarity_scorer.score(current_file, c))
                 else:
                     best = max(candidates, key=lambda c: _path_similarity(current_file, c.file_path))
                 self._last_confidence = "low"
-                self._resolution_stats["resolved"] += 1
-                if _is_test_file(best.file_path):
-                    self._resolution_stats["to_test_file"] += 1
                 return best
 
         # Fallback: get_node_by_name, but prefer non-test nodes when caller is source
@@ -1140,14 +1271,9 @@ class DeltaGraphBridge:
                             best = node  # keep as last resort
                     else:
                         self._last_confidence = "low"
-                        self._resolution_stats["resolved"] += 1
-                        if _is_test_file(node.file_path):
-                            self._resolution_stats["to_test_file"] += 1
                         return node
             if best:
                 self._last_confidence = "low"
-                self._resolution_stats["resolved"] += 1
-                self._resolution_stats["to_test_file"] += 1
             return best
         return None
 
