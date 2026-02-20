@@ -155,9 +155,11 @@ class ASTExtractor(ast.NodeVisitor):
         return name
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        """Visit synchronous function definition."""
         self._visit_function(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        """Visit asynchronous function definition."""
         self._visit_function(node)
 
     def _visit_function(self, node) -> None:
@@ -194,6 +196,11 @@ class ASTExtractor(ast.NodeVisitor):
         self._current_scope.pop()
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        """Visit class definition and extract class entity.
+
+        Args:
+            node: ast.ClassDef node
+        """
         name = self._scoped_name(node.name)
         base_names = []
         for base in node.bases:
@@ -359,6 +366,11 @@ class ASTExtractor(ast.NodeVisitor):
         seen = set()
 
         def _collect_names(ann_node):
+            """Recursively collect type names from annotation AST node.
+
+            Args:
+                ann_node: Annotation AST node (Name, Attribute, Subscript, Tuple)
+            """
             if ann_node is None:
                 return
             if isinstance(ann_node, ast.Name):
@@ -472,10 +484,26 @@ class ASTExtractor(ast.NodeVisitor):
     def _extract_type_context(node) -> dict:
         """Extract variable-to-type mappings from annotations and assignments.
 
-        Sources:
-        - Parameter annotations: def foo(x: SomeClass) -> {"x": "SomeClass"}
-        - Constructor assignments: x = SomeClass() -> {"x": "SomeClass"}
-        - Annotated assignments: x: SomeClass = ... -> {"x": "SomeClass"}
+        Builds type inference map from three sources:
+        1. Function parameter annotations: `def foo(x: int)` -> {"x": "int"}
+        2. Constructor assignments: `self.field = value` -> infer type from value
+        3. Annotated assignments: `x: int = 5` -> {"x": "int"}
+
+        Uses custom walk (_walk_excluding_nested) that skips nested function/class bodies
+        to avoid capturing variables from inner scopes.
+
+        Algorithm:
+        - Walk AST nodes in current scope only
+        - Extract type annotations from FunctionDef parameters
+        - Extract type annotations from AnnAssign nodes
+        - Extract inferred types from Assign to self.* in __init__
+
+        Args:
+            node: AST node (typically FunctionDef or ClassDef)
+
+        Returns:
+            Dict mapping variable names to type names, e.g.:
+            {"x": "int", "data": "List[str]", "self.field": "MyClass"}
         """
         type_map: dict = {}
         # Parameter annotations

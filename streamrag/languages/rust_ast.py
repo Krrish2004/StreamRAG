@@ -978,17 +978,30 @@ class RustASTExtractor(LanguageExtractor):
         self, node, source_bytes: bytes,
         calls: List[str], seen: set, scope: List[str],
     ) -> None:
-        """Recursively walk AST collecting call_expression and macro_invocation nodes.
+        """Recursively walk AST to collect call_expression and macro_invocation nodes.
 
-        Helper for _extract_calls that performs the actual recursive traversal,
-        deduplication, and builtin filtering.
+        Filters and collects Rust-specific call patterns:
+        - Function calls: `foo()`, `module::function()`
+        - Method calls: `obj.method()`, `self.method()` (scope-resolved)
+        - Macro invocations: `println!()`, `vec![]`
+
+        Filtering logic:
+        - Skips builtin methods (defined in RUST_COMMON_METHODS)
+        - Skips generic builtins (clone, iter, etc.)
+        - Handles scoped calls with :: separator
+        - Deduplicates based on seen set
+
+        Mutates calls list in-place by appending discovered call names.
 
         Args:
-            node: The current tree-sitter node.
-            source_bytes: The source code as UTF-8 bytes.
-            calls: List to append found call names to.
-            seen: Set for deduplication of call names.
-            scope: Current scope path for resolving self.method() calls.
+            node: tree-sitter node to walk from
+            source_bytes: source code as bytes
+            calls: List to append call names to (mutated in-place)
+            seen: Set of already-seen calls for deduplication
+            scope: Current impl block scope (e.g., "MyStruct") for self resolution
+
+        Returns:
+            None (mutates calls and seen)
         """
         if node.type == "call_expression":
             name = self._call_callee_name(node, source_bytes, scope)

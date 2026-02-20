@@ -857,18 +857,28 @@ class ReactASTExtractor(LanguageExtractor):
     def _walk_calls(
         self, node, source_bytes: bytes, calls: List[str], seen: set,
     ) -> None:
-        """Recursively walk AST nodes to collect function and JSX calls.
+        """Recursively walk AST to collect function calls and JSX component usage.
 
-        Handles special cases:
-        - this.method() → emits bare method name
-        - Qualified calls (obj.method) → filters if receiver is builtin
-        - JSX elements → only emits capitalized component names (not DOM tags)
+        Collects two types of calls:
+        1. Regular function calls: `foo()`, `obj.method()`
+        2. JSX components: `<Button />` (only capitalized names per React conventions)
+
+        Special handling:
+        - this.method() extraction: Extracts "method" from member expressions
+        - JSX filtering: Only includes capitalized component names (React components)
+        - Deduplication: Uses seen set to avoid duplicate entries
+        - Receiver filtering: Excludes "this" and "super" prefixes
+
+        Mutates calls list in-place by appending discovered call/component names.
 
         Args:
-            node: Current tree-sitter node.
-            source_bytes: UTF-8 encoded source for extracting node text.
-            calls: Output list to append call names to.
-            seen: Set for deduplication across the walk.
+            node: tree-sitter node to walk from
+            source_bytes: source code as bytes
+            calls: List to append call names to (mutated in-place)
+            seen: Set of already-seen calls for deduplication
+
+        Returns:
+            None (mutates calls and seen)
         """
         if node.type == "call_expression":
             name = self._call_callee_name(node, source_bytes)
