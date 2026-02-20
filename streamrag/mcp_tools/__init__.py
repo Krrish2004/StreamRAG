@@ -28,6 +28,8 @@ def register_all_tools(mcp: "FastMCP", server: "StreamRAGMCPServer") -> None:
         mcp: The FastMCP application instance.
         server: The StreamRAGMCPServer providing graph access.
     """
-    # Tools will be registered here as they are implemented in subsequent tasks.
-    # Each tool module will provide a register(mcp, server) function.
-    logger.debug("register_all_tools called (no tools registered yet)")
+    # Navigation tools (find_symbol, get_callers, get_callees, get_file_deps, get_file_rdeps)
+    from streamrag.mcp_tools.navigation import register as register_navigation
+
+    register_navigation(mcp, server)
+    logger.debug("register_all_tools: navigation tools registered")

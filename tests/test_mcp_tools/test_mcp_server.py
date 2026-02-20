@@ -357,14 +357,21 @@ class TestEnsureGraphLoaded:
 # ---------------------------------------------------------------------------
 
 class TestRegisterAllTools:
-    """Test that the register_all_tools stub is importable and callable."""
+    """Test that register_all_tools is importable and registers tools."""
 
     def test_import_and_call(self):
+        from unittest.mock import MagicMock
+
         from streamrag.mcp_tools import register_all_tools
 
-        # Should accept two args and do nothing (stub)
-        # We pass None for both since no real MCP or server needed
-        register_all_tools(None, None)
+        fake_mcp = MagicMock()
+        # mcp.tool() returns a decorator, which is called with the function
+        fake_mcp.tool.return_value = lambda fn: fn
+        fake_server = MagicMock()
+
+        register_all_tools(fake_mcp, fake_server)
+        # Should have called mcp.tool() at least once (navigation tools)
+        assert fake_mcp.tool.call_count >= 5
 
 
 # ---------------------------------------------------------------------------
