@@ -1,6 +1,5 @@
 """Performance benchmarks for StreamRAG."""
 import pytest
-import shutil
 import tracemalloc
 from pathlib import Path
 
@@ -9,8 +8,10 @@ from streamrag.graph import LiquidGraph
 from streamrag.models import CodeChange
 
 from .fixtures import (
+    create_test_codebase,
     create_python_codebase,
     create_rust_codebase,
+    cleanup_test_codebase,
     get_file_paths,
     create_python_file,
 )
@@ -19,12 +20,12 @@ from .fixtures import (
 pytestmark = pytest.mark.benchmark
 
 
-class TestInitialGraphBuilding:
+class TestInitPerformance:
     """Benchmarks for initial graph construction."""
 
-    def test_build_100_python_files(self, benchmark):
+    def test_parse_100_files(self, benchmark):
         """Build graph from 100 Python files."""
-        tmpdir = create_python_codebase(num_files=100, functions_per_file=5)
+        tmpdir = create_test_codebase(num_files=100, lines_per_file=100)
         try:
             graph = LiquidGraph()
             bridge = DeltaGraphBridge(graph)
@@ -43,11 +44,11 @@ class TestInitialGraphBuilding:
             benchmark.assert_faster_than(3.0, "Build graph (100 files)")
             assert len(graph._nodes) > 0, "Graph should contain nodes"
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
-    def test_build_1000_python_files(self, benchmark):
+    def test_parse_1000_files(self, benchmark):
         """Build graph from 1000 Python files."""
-        tmpdir = create_python_codebase(num_files=1000, functions_per_file=5)
+        tmpdir = create_test_codebase(num_files=1000, lines_per_file=100)
         try:
             graph = LiquidGraph()
             bridge = DeltaGraphBridge(graph)
@@ -66,7 +67,7 @@ class TestInitialGraphBuilding:
             benchmark.assert_faster_than(15.0, "Build graph (1000 files)")
             assert len(graph._nodes) > 0, "Graph should contain nodes"
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
     def test_build_100_rust_files(self, benchmark):
         """Build graph from 100 Rust files."""
@@ -89,10 +90,10 @@ class TestInitialGraphBuilding:
             benchmark.assert_faster_than(3.0, "Build graph (100 Rust files)")
             assert len(graph._nodes) > 0, "Graph should contain nodes"
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
 
-class TestIncrementalUpdates:
+class TestIncrementalUpdatePerformance:
     """Benchmarks for incremental file updates."""
 
     def test_single_file_update(self, benchmark):
@@ -129,7 +130,7 @@ class TestIncrementalUpdates:
 
             benchmark.assert_faster_than(0.1, "Single file update")
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
     def test_batch_updates_10_files(self, benchmark):
         """Update 10 files in an existing graph."""
@@ -167,15 +168,15 @@ class TestIncrementalUpdates:
 
             benchmark.assert_faster_than(1.0, "Batch update (10 files)")
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
 
 class TestQueryPerformance:
     """Benchmarks for graph query operations."""
 
-    def test_find_callers_query(self, benchmark):
+    def test_callers_query(self, benchmark):
         """Query callers of a function in a large graph."""
-        tmpdir = create_python_codebase(num_files=200, functions_per_file=5)
+        tmpdir = create_test_codebase(num_files=200, lines_per_file=100)
         try:
             # Build graph
             graph = LiquidGraph()
@@ -206,11 +207,11 @@ class TestQueryPerformance:
 
             benchmark.assert_faster_than(0.1, "Find callers query")
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
     def test_find_callees_query(self, benchmark):
         """Query callees of a function in a large graph."""
-        tmpdir = create_python_codebase(num_files=200, functions_per_file=5)
+        tmpdir = create_test_codebase(num_files=200, lines_per_file=100)
         try:
             # Build graph
             graph = LiquidGraph()
@@ -241,11 +242,11 @@ class TestQueryPerformance:
 
             benchmark.assert_faster_than(0.1, "Find callees query")
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
     def test_nodes_by_type_query(self, benchmark):
         """Query all nodes of a specific type."""
-        tmpdir = create_python_codebase(num_files=200, functions_per_file=5)
+        tmpdir = create_test_codebase(num_files=200, lines_per_file=100)
         try:
             # Build graph
             graph = LiquidGraph()
@@ -268,15 +269,15 @@ class TestQueryPerformance:
             benchmark.assert_faster_than(0.1, "Get nodes by type")
             assert len(functions) > 0, "Should find function nodes"
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
 
 class TestMemoryUsage:
     """Benchmarks for memory consumption."""
 
-    def test_memory_1000_files(self, benchmark):
+    def test_memory_for_1000_files(self, benchmark):
         """Measure memory usage for 1000 file graph."""
-        tmpdir = create_python_codebase(num_files=1000, functions_per_file=5)
+        tmpdir = create_test_codebase(num_files=1000, lines_per_file=100)
         try:
             graph = LiquidGraph()
             bridge = DeltaGraphBridge(graph)
@@ -309,11 +310,11 @@ class TestMemoryUsage:
 
             print(f"\nMemory usage: {peak_mb:.2f}MB")
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)
 
     def test_memory_incremental_updates(self, benchmark):
         """Ensure memory doesn't grow with incremental updates."""
-        tmpdir = create_python_codebase(num_files=100, functions_per_file=5)
+        tmpdir = create_test_codebase(num_files=100, lines_per_file=100)
         try:
             # Build initial graph
             graph = LiquidGraph()
@@ -361,4 +362,4 @@ class TestMemoryUsage:
 
             print(f"\nMemory growth: {total_diff_mb:.2f}MB")
         finally:
-            shutil.rmtree(tmpdir)
+            cleanup_test_codebase(tmpdir)

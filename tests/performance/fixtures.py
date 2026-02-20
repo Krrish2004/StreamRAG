@@ -1,4 +1,5 @@
 """Fixtures for generating test codebases."""
+import shutil
 import tempfile
 from pathlib import Path
 from typing import List
@@ -20,16 +21,18 @@ def function_{i}(arg1, arg2):
     path.write_text(content)
 
 
-def create_python_codebase(num_files: int, functions_per_file: int = 5) -> Path:
+def create_test_codebase(num_files: int = 100, lines_per_file: int = 100) -> Path:
     """Create a temporary Python codebase with the specified number of files.
 
     Args:
         num_files: Number of Python files to create
-        functions_per_file: Number of functions per file
+        lines_per_file: Number of lines per file (approximate, as functions_per_file)
 
     Returns:
         Path to the temporary directory containing the codebase
     """
+    # Convert lines_per_file to functions (roughly 5 lines per function)
+    functions_per_file = max(1, lines_per_file // 5)
     tmpdir = Path(tempfile.mkdtemp(prefix="streamrag_bench_"))
 
     # Create packages and modules
@@ -49,6 +52,20 @@ def create_python_codebase(num_files: int, functions_per_file: int = 5) -> Path:
     (tmpdir / "__init__.py").write_text('"""Test codebase."""\n')
 
     return tmpdir
+
+
+# Keep old name as alias for backwards compatibility
+create_python_codebase = create_test_codebase
+
+
+def cleanup_test_codebase(tmpdir: Path) -> None:
+    """Clean up a test codebase directory.
+
+    Args:
+        tmpdir: Path to the temporary directory to remove
+    """
+    if tmpdir and tmpdir.exists():
+        shutil.rmtree(tmpdir)
 
 
 def create_rust_file(path: Path, name: str, num_functions: int = 5) -> None:

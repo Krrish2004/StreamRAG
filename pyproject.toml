@@ -36,7 +36,4 @@ include = ["streamrag*"]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
-addopts = "-v --tb=short -m 'not benchmark'"
-markers = [
-    "benchmark: performance benchmark tests (deselected by default)",
-]
+addopts = "-v --tb=short"
