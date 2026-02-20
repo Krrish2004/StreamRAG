@@ -864,17 +864,13 @@ def _bfs_files(start, file_edges, max_depth):
 
 def cmd_summary(bridge, args):
     """Architecture overview: key classes, entry points, hot spots."""
+    from streamrag.formatting import format_summary, get_console
+
     files = set()
     type_counts = {}
     for node in bridge.graph._nodes.values():
         files.add(node.file_path)
         type_counts[node.type] = type_counts.get(node.type, 0) + 1
-
-    print(f"\nArchitecture Summary")
-    print(f"{'='*50}")
-    print(f"Entities: {bridge.graph.node_count}  Edges: {bridge.graph.edge_count}  Files: {len(files)}")
-    for t, c in sorted(type_counts.items()):
-        print(f"  {t}: {c}")
 
     # Key classes (by method count)
     class_methods = {}
@@ -883,10 +879,7 @@ def cmd_summary(bridge, args):
             cls_name = node.name.rsplit(".", 1)[0]
             class_methods[cls_name] = class_methods.get(cls_name, 0) + 1
 
-    if class_methods:
-        print(f"\nKey Classes (by method count, top 10):")
-        for cls, count in sorted(class_methods.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {cls}: {count} methods")
+    class_list = sorted(class_methods.items(), key=lambda x: -x[1])
 
     # Entry points (highest fan-in)
     fan_in = {}
@@ -898,10 +891,7 @@ def cmd_summary(bridge, args):
         if cross_file:
             fan_in[node.name] = len(cross_file)
 
-    if fan_in:
-        print(f"\nEntry Points (highest cross-file fan-in, top 10):")
-        for name, count in sorted(fan_in.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {name}: {count} callers")
+    fan_in_list = sorted(fan_in.items(), key=lambda x: -x[1])
 
     # Core utilities (highest fan-out)
     fan_out = {}
@@ -913,10 +903,7 @@ def cmd_summary(bridge, args):
         if cross_file:
             fan_out[node.name] = len(cross_file)
 
-    if fan_out:
-        print(f"\nCore Utilities (highest cross-file fan-out, top 10):")
-        for name, count in sorted(fan_out.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {name}: {count} deps")
+    fan_out_list = sorted(fan_out.items(), key=lambda x: -x[1])
 
     # Hot spots (files with most cross-file edges)
     file_cross_edges = {}
@@ -931,10 +918,22 @@ def cmd_summary(bridge, args):
             if src and src.file_path != fp:
                 file_cross_edges[fp] = file_cross_edges.get(fp, 0) + 1
 
-    if file_cross_edges:
-        print(f"\nHot Spots (most cross-file edges, top 10):")
-        for fp, count in sorted(file_cross_edges.items(), key=lambda x: -x[1])[:10]:
-            print(f"  {os.path.basename(fp)}: {count} cross-file edges")
+    hot_spots = sorted(file_cross_edges.items(), key=lambda x: -x[1])
+
+    # After collecting all data, format and print:
+    summary_data = {
+        "node_count": bridge.graph.node_count,
+        "edge_count": bridge.graph.edge_count,
+        "file_count": len(files),
+        "type_counts": type_counts,
+        "key_classes": class_list,
+        "entry_points": fan_in_list,
+        "core_utilities": fan_out_list,
+        "hot_spots": hot_spots,
+    }
+
+    console = get_console()
+    console.print(format_summary(summary_data))
 
 
 def cmd_rescan(bridge, args):
