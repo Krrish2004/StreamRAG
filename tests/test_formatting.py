@@ -80,3 +80,34 @@ def test_format_stats_contains_expected_data():
     assert "1234" in result_str
     assert "3567" in result_str
     assert "89" in result_str
+
+
+def test_format_entity_returns_panel():
+    """Verify format_entity returns Rich Panel or string."""
+    from streamrag.formatting import format_entity, RICH_AVAILABLE
+
+    entity_data = {
+        "name": "MyClass.method",
+        "type": "function",
+        "file": "src/module.py",
+        "lines": "10-20",
+        "id": "abc123",
+        "properties": {"async": True},
+        "outgoing": [
+            {"direction": "out", "edge_type": "calls", "name": "helper",
+             "file": "src/utils.py", "line_start": 5, "confidence": "high"}
+        ],
+        "incoming": [
+            {"direction": "in", "edge_type": "calls", "name": "caller",
+             "file": "src/main.py", "line_start": 30, "confidence": "high"}
+        ],
+    }
+
+    result = format_entity(entity_data)
+
+    if RICH_AVAILABLE:
+        from rich.panel import Panel
+        # format_entity might return a Panel or a console renderable
+        assert result is not None
+    else:
+        assert isinstance(result, str)

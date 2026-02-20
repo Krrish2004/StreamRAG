@@ -129,3 +129,130 @@ def _format_stats_plain(data):
     lines.append(f"  Graph: {data.get('node_count', 0)} nodes, {data.get('edge_count', 0)} edges")
     lines.append(f"  Files tracked:      {data.get('file_count', 0)}")
     return "\n".join(lines)
+
+
+def format_entity(entity_data):
+    """Format entity details as Rich Panel or plain text.
+
+    Args:
+        entity_data: Dictionary with keys: name, type, file, lines, id,
+                    properties, outgoing (list), incoming (list)
+
+    Returns:
+        Rich Panel if available, otherwise formatted string.
+    """
+    if RICH_AVAILABLE:
+        return _format_entity_rich(entity_data)
+    else:
+        return _format_entity_plain(entity_data)
+
+
+def _format_entity_rich(entity_data):
+    """Format entity as Rich Panel."""
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+
+    # Build entity info table
+    info_table = Table(show_header=False, box=None, padding=(0, 1))
+    info_table.add_column("Key", style=COLORS["metadata"])
+    info_table.add_column("Value")
+
+    info_table.add_row("Name:", Text(entity_data.get("name", ""), style=COLORS["node"]))
+    info_table.add_row("Type:", Text(entity_data.get("type", ""), style=COLORS["stat"]))
+    info_table.add_row("File:", Text(entity_data.get("file", ""), style=COLORS["file"]))
+    info_table.add_row("Lines:", entity_data.get("lines", ""))
+    info_table.add_row("ID:", Text(entity_data.get("id", ""), style=COLORS["metadata"]))
+
+    # Add properties if present
+    props = entity_data.get("properties", {})
+    if props:
+        for key, val in props.items():
+            if val:
+                info_table.add_row(f"{key}:", str(val))
+
+    # Format outgoing edges
+    outgoing = entity_data.get("outgoing", [])
+    incoming = entity_data.get("incoming", [])
+
+    lines = [info_table]
+
+    if outgoing:
+        lines.append(Text(f"\nOutgoing edges ({len(outgoing)}):", style=COLORS["header"]))
+        for edge in outgoing:
+            edge_text = Text()
+            edge_text.append("  --", style=COLORS["metadata"])
+            edge_text.append(edge.get("edge_type", ""), style=COLORS["edge"])
+            edge_text.append("--> ", style=COLORS["metadata"])
+            edge_text.append(edge.get("name", ""), style=COLORS["node"])
+            if edge.get("file"):
+                edge_text.append(f" ({edge['file']}:{edge.get('line_start', 0)})",
+                               style=COLORS["file"])
+            if edge.get("confidence"):
+                edge_text.append(f" [{edge['confidence']}]", style=COLORS["metadata"])
+            lines.append(edge_text)
+
+    if incoming:
+        lines.append(Text(f"\nIncoming edges ({len(incoming)}):", style=COLORS["header"]))
+        for edge in incoming:
+            edge_text = Text()
+            edge_text.append("  <--", style=COLORS["metadata"])
+            edge_text.append(edge.get("edge_type", ""), style=COLORS["edge"])
+            edge_text.append("-- ", style=COLORS["metadata"])
+            edge_text.append(edge.get("name", ""), style=COLORS["node"])
+            if edge.get("file"):
+                edge_text.append(f" ({edge['file']}:{edge.get('line_start', 0)})",
+                               style=COLORS["file"])
+            if edge.get("confidence"):
+                edge_text.append(f" [{edge['confidence']}]", style=COLORS["metadata"])
+            lines.append(edge_text)
+
+    # Create panel with entity name as title
+    from rich.console import Group
+    content = Group(*lines)
+
+    return Panel(
+        content,
+        title=f"Entity: {entity_data.get('name', 'Unknown')}",
+        title_align="left",
+        border_style=COLORS["node"],
+    )
+
+
+def _format_entity_plain(entity_data):
+    """Format entity as plain text (fallback)."""
+    lines = ["=" * 60]
+    lines.append(f"Name:      {entity_data.get('name', '')}")
+    lines.append(f"Type:      {entity_data.get('type', '')}")
+    lines.append(f"File:      {entity_data.get('file', '')}")
+    lines.append(f"Lines:     {entity_data.get('lines', '')}")
+    lines.append(f"ID:        {entity_data.get('id', '')}")
+
+    props = entity_data.get("properties", {})
+    for key, val in props.items():
+        if val:
+            lines.append(f"  {key}: {val}")
+
+    outgoing = entity_data.get("outgoing", [])
+    if outgoing:
+        lines.append(f"\nOutgoing edges ({len(outgoing)}):")
+        for edge in outgoing:
+            edge_str = f"  --{edge.get('edge_type', '')}--> {edge.get('name', '')}"
+            if edge.get("file"):
+                edge_str += f" ({edge['file']}:{edge.get('line_start', 0)})"
+            if edge.get("confidence"):
+                edge_str += f" [{edge['confidence']}]"
+            lines.append(edge_str)
+
+    incoming = entity_data.get("incoming", [])
+    if incoming:
+        lines.append(f"\nIncoming edges ({len(incoming)}):")
+        for edge in incoming:
+            edge_str = f"  <--{edge.get('edge_type', '')}-- {edge.get('name', '')}"
+            if edge.get("file"):
+                edge_str += f" ({edge['file']}:{edge.get('line_start', 0)})"
+            if edge.get("confidence"):
+                edge_str += f" [{edge['confidence']}]"
+            lines.append(edge_str)
+
+    return "\n".join(lines)
