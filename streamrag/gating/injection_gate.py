@@ -176,6 +176,11 @@ class InjectionGate:
 
     # ── private helpers ──────────────────────────────────────────────────
 
+    # Minimum cosine similarity for embedding classification to be trusted.
+    # Below this threshold we fall back to regex to avoid misclassifying
+    # non-code or ambiguous prompts.
+    EMBEDDING_MIN_SIMILARITY = 0.43
+
     def _classify_by_embedding(self, prompt: str) -> Optional[str]:
         """Embed the prompt, compare to centroids, return best match or None."""
         try:
@@ -199,6 +204,10 @@ class InjectionGate:
                 if sim > best_sim:
                     best_sim = sim
                     best_type = qtype
+
+            # Low confidence: fall back to regex
+            if best_sim < self.EMBEDDING_MIN_SIMILARITY:
+                return None
 
             return best_type
         except Exception:

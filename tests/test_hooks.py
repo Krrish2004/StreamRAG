@@ -606,7 +606,8 @@ class TestPreUserPrompt(unittest.TestCase):
             }, bridge=bridge)
         self.assertIn("systemMessage", result)
         msg = result["systemMessage"]
-        self.assertIn("[StreamRAG]", msg)
+        # Context may use [StreamRAG] or [SR] prefix depending on format path
+        self.assertTrue("[StreamRAG]" in msg or "[SR]" in msg, msg)
         self.assertIn("foo", msg)
 
     def test_non_code_prompt_returns_empty(self):
