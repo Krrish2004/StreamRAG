@@ -347,6 +347,8 @@ def cmd_entity(bridge, args):
 
 def cmd_impact(bridge, args):
     """Impact analysis: what files are affected by a change?"""
+    from streamrag.formatting import format_impact, get_console
+
     if not args:
         print("Usage: query_graph.py impact <file> [name] [--direct-only] [--max-depth N]")
         return
@@ -398,12 +400,13 @@ def cmd_impact(bridge, args):
                 affected = bridge.get_affected_files(file_path, node.name, max_depth=max_depth, direct_only=True)
                 all_affected.update(affected)
 
-        print(f"\nDirect impact of {file_path}" +
-              (f":{entity_name}" if entity_name else "") + f" ({len(all_affected)} files):")
-        if not all_affected:
-            print("  (none)")
-        for f in sorted(all_affected):
-            print(f"  {f}")
+        console = get_console()
+        impact_data = {
+            "file": file_path,
+            "entity": entity_name,
+            "affected_files": list(all_affected),
+        }
+        console.print(format_impact(impact_data))
     else:
         # Use structured output
         if entity_name:
@@ -422,20 +425,25 @@ def cmd_impact(bridge, args):
         direct = result["direct"]
         transitive = result["transitive"]
 
-        print(f"\nImpact of {file_path}" +
-              (f":{entity_name}" if entity_name else "") + ":")
+        console = get_console()
 
-        print(f"\nDirect impact ({len(direct)} files):")
-        if not direct:
-            print("  (none)")
-        for f in sorted(direct):
-            print(f"  {f}")
+        # Show direct impact
+        print(f"\nDirect impact:")
+        impact_data = {
+            "file": file_path,
+            "entity": entity_name,
+            "affected_files": direct,
+        }
+        console.print(format_impact(impact_data))
 
-        print(f"\nTransitive impact ({len(transitive)} files, depth {max_depth}):")
-        if not transitive:
-            print("  (none)")
-        for f in sorted(transitive):
-            print(f"  {f}")
+        # Show transitive impact
+        print(f"\nTransitive impact (depth {max_depth}):")
+        impact_data = {
+            "file": file_path,
+            "entity": entity_name,
+            "affected_files": transitive,
+        }
+        console.print(format_impact(impact_data))
 
 
 def cmd_dead(bridge, args):
