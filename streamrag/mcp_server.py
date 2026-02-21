@@ -65,7 +65,11 @@ class StreamRAGMCPServer:
         if not os.path.exists(sock_path):
             return None
 
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        except OSError:
+            return None
+
         try:
             sock.settimeout(0.5)  # connect timeout
             sock.connect(sock_path)
@@ -87,7 +91,7 @@ class StreamRAGMCPServer:
                 return None
 
             line = buf.split(b"\n", 1)[0]
-            return json.loads(line.decode())
+            return json.loads(line.decode("utf-8"))
         except (
             socket.error,
             socket.timeout,

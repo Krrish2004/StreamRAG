@@ -97,7 +97,7 @@ class ParserDaemonManager:
             self._processes[language] = proc
 
             # Write PID file
-            with open(self.pid_path(language), "w") as f:
+            with open(self.pid_path(language), "w", encoding="utf-8") as f:
                 f.write(str(proc.pid))
 
             # Wait for socket to appear (up to 10 seconds)
@@ -124,7 +124,7 @@ class ParserDaemonManager:
                 pass
             return False
         except Exception as exc:
-            logger.debug("Failed to start daemon for %s: %s", language, exc)
+            logger.warning("Failed to start daemon for %s: %s", language, exc)
             return False
 
     def stop(self, language: str) -> None:
@@ -157,7 +157,7 @@ class ParserDaemonManager:
             pid_file = self.pid_path(language)
             if os.path.exists(pid_file):
                 try:
-                    with open(pid_file) as f:
+                    with open(pid_file, "r", encoding="utf-8") as f:
                         old_pid = int(f.read().strip())
                     os.kill(old_pid, signal.SIGTERM)
                 except (ValueError, ProcessLookupError, PermissionError):
@@ -185,8 +185,8 @@ class ParserDaemonManager:
                     bridge = NativeParserBridge(sock, timeout=2.0)
                     if _run_async(bridge.ping()):
                         return True
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Ping failed for %s: %s", language, exc)
                 # Ping failed — clean up before restarting
                 self.stop(language)
             return self.start(language)
@@ -203,8 +203,8 @@ class ParserDaemonManager:
             if lang not in stopped:
                 try:
                     self.stop(lang)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Failed to stop orphaned %s daemon: %s", lang, exc)
 
         # Also shut down the wrapper executor
         from streamrag.parsers.wrapper import shutdown_executor

@@ -64,6 +64,6 @@ class DaemonError(StreamRAGError):
     pass
 
 
-class MemoryError(StreamRAGError):
+class MemoryLimitError(StreamRAGError):
     """Error related to memory limits or out-of-memory."""
     pass

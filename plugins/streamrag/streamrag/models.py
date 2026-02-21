@@ -1,5 +1,6 @@
 """Core data structures for StreamRAG."""
 
+import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -305,7 +306,6 @@ def _is_test_file(path: str) -> bool:
     - C/C++: *_test.cpp, test_*.c, *_test.c, *_test.cc
     - All: files under tests/, test/, testing/, __tests__/, spec/ dirs
     """
-    import os
     basename = os.path.basename(path)
 
     # Python patterns

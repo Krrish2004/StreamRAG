@@ -574,3 +574,41 @@ class TestEdgeCases:
         # Both should have direct deps
         assert "src/auth.py" in result_d1
         assert "src/auth.py" in result_d3
+
+
+# ===================================================================
+# Enhanced find_path (edge labels, file paths, reverse hints)
+# ===================================================================
+
+
+class TestToolFindPathEnhanced:
+    """Tests for enhanced find_path with edge labels, file paths, reverse hints."""
+
+    def test_path_shows_edge_types(self, chain_server):
+        result = tool_find_path(chain_server, "startup", "query")
+        assert "-[calls]->" in result
+
+    def test_path_numbered_steps(self, chain_server):
+        result = tool_find_path(chain_server, "startup", "query")
+        assert "1." in result
+        assert "2." in result
+
+    def test_file_level_path(self, chain_server):
+        result = tool_find_path(chain_server, "src/main.py", "src/db.py")
+        assert "file path" in result
+        assert "src/main.py" in result
+        assert "src/db.py" in result
+
+    def test_file_level_no_path(self, chain_server):
+        result = tool_find_path(chain_server, "src/db.py", "src/main.py")
+        assert "no path found" in result
+
+    def test_reverse_path_hint_entity(self, chain_server):
+        result = tool_find_path(chain_server, "query", "startup")
+        assert "no path found" in result
+        assert "reverse path exists" in result
+
+    def test_self_path_shows_single_step(self, chain_server):
+        result = tool_find_path(chain_server, "startup", "startup")
+        assert "0 hops" in result
+        assert "1." in result

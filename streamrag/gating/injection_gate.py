@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     import numpy as np
@@ -220,8 +223,7 @@ class InjectionGate:
 
             return best_type
         except Exception as exc:
-            import logging
-            logging.getLogger("streamrag.gating").debug(
+            logger.warning(
                 "Embedding classification failed, falling back to regex: %s", exc
             )
             return None

@@ -5,6 +5,7 @@ loading the graph from disk on every invocation.
 """
 
 import json
+import logging
 import os
 import socket
 import subprocess
@@ -13,6 +14,8 @@ import time
 from typing import Optional
 
 from streamrag.daemon import get_socket_path, get_pid_path
+
+logger = logging.getLogger(__name__)
 
 
 def _is_process_alive(pid: int) -> bool:
@@ -30,7 +33,7 @@ def _is_daemon_alive(project_path: str) -> bool:
     if not os.path.exists(pid_path):
         return False
     try:
-        with open(pid_path, "r") as f:
+        with open(pid_path, "r", encoding="utf-8") as f:
             pid = int(f.read().strip())
         return _is_process_alive(pid)
     except (ValueError, IOError):
@@ -76,7 +79,8 @@ def _start_daemon(project_path: str) -> bool:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    except Exception:
+    except Exception as e:
+        logger.warning("Failed to start daemon: %s", e)
         return False
 
     # Wait for socket to appear
@@ -115,7 +119,11 @@ def send_request(
     if not os.path.exists(sock_path):
         return None
 
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    except OSError:
+        return None
+
     try:
         sock.settimeout(connect_timeout)
         sock.connect(sock_path)
@@ -137,7 +145,7 @@ def send_request(
             return None
 
         line = buf.split(b"\n", 1)[0]
-        return json.loads(line.decode())
+        return json.loads(line.decode("utf-8"))
     except (socket.error, socket.timeout, json.JSONDecodeError, ConnectionRefusedError, OSError):
         return None
     finally:

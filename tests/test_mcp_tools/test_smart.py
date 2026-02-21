@@ -17,7 +17,6 @@ from streamrag.models import GraphEdge, GraphNode
 from streamrag.mcp_tools.smart import (
     _dispatch,
     _keyword_fallback,
-    _HELP_TEXT,
     tool_ask_graph,
 )
 
@@ -391,3 +390,81 @@ class TestQuestionMarkHandling:
         """'what does startup call?' should work."""
         result = tool_ask_graph(server, "what does startup call?")
         assert "handle_request" in result
+
+
+# ===================================================================
+# Enhanced NL pattern coverage
+# ===================================================================
+
+
+class TestAskGraphEnhancedRouting:
+    """Tests for expanded NL pattern coverage."""
+
+    def test_usages_of(self, server):
+        result = tool_ask_graph(server, "usages of validate")
+        assert "handle_request" in result
+
+    def test_references_of(self, server):
+        result = tool_ask_graph(server, "references of validate")
+        assert "handle_request" in result
+
+    def test_where_is_defined(self, server):
+        result = tool_ask_graph(server, "where is validate defined")
+        assert "validate" in result
+        assert "src/auth.py" in result
+
+    def test_what_is(self, server):
+        result = tool_ask_graph(server, "what is validate")
+        assert "validate" in result
+
+    def test_arrow_syntax(self, server):
+        result = tool_ask_graph(server, "startup -> query")
+        assert "startup" in result
+        assert "query" in result
+
+    def test_relationship_between(self, server):
+        result = tool_ask_graph(server, "relationship between startup and query")
+        assert "startup" in result
+        assert "query" in result
+
+    def test_what_would_break(self, server):
+        result = tool_ask_graph(server, "what would break if I change src/db.py")
+        assert "src/auth.py" in result
+
+    def test_how_risky_to_change(self, server):
+        result = tool_ask_graph(server, "how risky is it to change src/db.py")
+        assert "IMPACT" in result
+
+    def test_whats_in_file(self, server):
+        result = tool_ask_graph(server, "what is in src/api.py")
+        assert "handle_request" in result
+
+    def test_project_overview(self, server):
+        result = tool_ask_graph(server, "how big is the project")
+        assert "architecture" in result.lower()
+
+    def test_import_loops(self, server):
+        result = tool_ask_graph(server, "import loops")
+        assert "cycles" in result.lower()
+
+    def test_cleanup_candidates(self, server):
+        result = tool_ask_graph(server, "cleanup candidates")
+        assert "dead code" in result.lower()
+
+
+# ===================================================================
+# Context-aware help
+# ===================================================================
+
+
+class TestAskGraphContextAwareHelp:
+    def test_help_includes_try(self, server):
+        result = tool_ask_graph(server, "xyzzy nonsense gibberish")
+        assert "couldn't understand" in result.lower() or "try" in result.lower()
+
+    def test_empty_graph_still_shows_help(self):
+        from streamrag.graph import LiquidGraph
+        graph = LiquidGraph()
+        srv = FakeServer(graph)
+        result = tool_ask_graph(srv, "xyzzy")
+        assert "try" in result.lower()

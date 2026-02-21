@@ -1,23 +1,36 @@
 %%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F1F5F9', 'primaryTextColor': '#1E293B', 'primaryBorderColor': '#94A3B8', 'lineColor': '#475569', 'secondaryColor': '#F8FAFC', 'tertiaryColor': '#EFF6FF', 'fontSize': '22px', 'fontFamily': 'Helvetica, Arial, sans-serif'}}}%%
 
 graph TD
-    subgraph HOOKS["Claude Code Hooks"]
+    subgraph MCP["MCP Server  ·  15 Pull-Based Tools"]
         direction LR
-        H1["PostToolUse\nEdit · Write"]
-        H2["PreToolUse\nRead · Grep"]
+        NAV["Navigation\nfind_symbol · get_callers\nget_callees · file_deps"]
+        ANAL["Analysis\nanalyze_impact · find_path\nfind_dead_code · find_cycles"]
+        OVR["Overview\nscope_task · architecture\nfile_structure"]
+        SMART["Smart · Tracking\nask_graph · session_changes\nvisualize_deps"]
+    end
+
+    subgraph HOOKS["Hooks  ·  Silent Graph Updates"]
+        direction LR
+        H1["PostToolUse\nEdit · Write · MultiEdit"]
         H3["Stop\nSession End"]
     end
 
-    H1 & H2 & H3 --> CLIENT["Daemon Client\nstdin → Unix socket"]
+    MCP <-->|"stdin/stdout\nJSON-RPC"| CLAUDE["Claude Code"]
+    HOOKS -->|"PostToolUse\ntrigger"| CLAUDE
+
+    H1 & H3 --> CLIENT["Daemon Client\nstdin → Unix socket"]
+
+    NAV & ANAL & OVR & SMART --> SERVER["StreamRAGMCPServer\ndaemon-first, fallback to disk"]
 
     CLIENT <-->|"JSON-RPC\nUnix socket"| DAEMON
+    SERVER <-->|"query"| DAEMON
 
     subgraph DAEMON["StreamRAG Daemon"]
         direction LR
         SD["StreamRAGDaemon\nasyncio server"]
         BRIDGE["DeltaGraphBridge\n10-stage pipeline"]
         GRAPH["LiquidGraph\n5-indexed graph"]
-        QUERY["SmartQuery\n30+ NL patterns"]
+        QUERY["SmartQuery\n70+ NL patterns"]
         SD --> BRIDGE
         BRIDGE <--> GRAPH
         SD --> QUERY
@@ -79,10 +92,10 @@ graph TD
         OPS["GraphOp\n8 invertible ops"]
         SPATH["SemanticPath\nFQN addressing"]
         SIM["SimilarityScorer\n5-signal ranking"]
-        LLM["LLM Resolution\nambiguous edges"]
         CACHE["Parser Cache\nSHA256 LRU"]
     end
 
+    classDef mcp fill:#FDE68A,stroke:#B45309,color:#78350F,stroke-width:2px,font-weight:bold
     classDef hook fill:#DBEAFE,stroke:#2563EB,color:#1E3A5F,stroke-width:2px,font-weight:bold
     classDef core fill:#D1FAE5,stroke:#059669,color:#064E3B,stroke-width:2px,font-weight:bold
     classDef tier1 fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:1.5px,font-weight:bold
@@ -92,13 +105,16 @@ graph TD
     classDef v2mod fill:#E0E7FF,stroke:#4F46E5,color:#312E81,stroke-width:1.5px
     classDef registry fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px,font-weight:bold
     classDef client fill:#F1F5F9,stroke:#475569,color:#1E293B,stroke-width:1.5px
+    classDef claude fill:#FCE7F3,stroke:#DB2777,color:#831843,stroke-width:2px,font-weight:bold
 
-    class H1,H2,H3 hook
+    class NAV,ANAL,OVR,SMART mcp
+    class H1,H3 hook
     class SD,BRIDGE,GRAPH,QUERY core
     class NE,NPB tier1
     class PY,RAST,XAST tier2
     class R1,R2,R3 tier3
     class MGR,TS,RS,JV daemon
-    class DEB,STAB,VER,PROP,OPS,SPATH,SIM,LLM,CACHE v2mod
+    class DEB,STAB,VER,PROP,OPS,SPATH,SIM,CACHE v2mod
     class REG registry
-    class CLIENT client
+    class CLIENT,SERVER client
+    class CLAUDE claude

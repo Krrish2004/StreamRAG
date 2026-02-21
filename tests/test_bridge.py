@@ -474,7 +474,7 @@ def test_module_index_serialization(bridge):
 
     restored = deserialize_graph(data)
     assert restored._module_file_index == bridge._module_file_index
-    assert len(restored._tracked_files) == 0
+    assert restored._tracked_files == {"api/auth.py"}
 
 
 def test_deserialize_old_format_backward_compat(bridge):

@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from typing import TYPE_CHECKING, List, Optional, Set
+from typing import TYPE_CHECKING, List, Optional, Set, Tuple
 
 from streamrag.models import GraphNode
 
 from .formatting import (
     fmt_cycles,
     fmt_dead_code,
+    fmt_file_path,
     fmt_impact,
     fmt_path,
     truncate_results,
@@ -108,7 +109,7 @@ def tool_analyze_impact(
             direct = sorted(result.get("direct", []))
             transitive = sorted(result.get("transitive", []))
         except Exception:
-            logger.debug(
+            logger.info(
                 "get_affected_files_structured failed, using manual traversal",
                 exc_info=True,
             )
@@ -147,14 +148,31 @@ def tool_find_path(
     source: str,
     target: str,
 ) -> str:
-    """Find the shortest dependency path between two entities.
+    """Find the shortest dependency path between two entities or files.
 
-    Resolves both *source* and *target* to nodes, then tries all
-    combinations to find the shortest path.
+    1. Try both as files first (file-level path)
+    2. Fall back to entity-level path with edge labels
+    3. If no forward path, check reverse and mention it
     """
     bridge = server._ensure_graph_loaded()
     graph: LiquidGraph = bridge.graph
 
+    # --- File-level path ---
+    source_file = _resolve_file(server, source)
+    target_file = _resolve_file(server, target)
+
+    if source_file is not None and target_file is not None:
+        file_path_result = graph.find_file_path(source_file, target_file)
+        if file_path_result is not None:
+            return fmt_file_path(source, target, file_path_result)
+        # Try reverse
+        reverse_result = graph.find_file_path(target_file, source_file)
+        if reverse_result is not None:
+            no_path = fmt_file_path(source, target, [])
+            return no_path + f"\n  (reverse path exists: {target} -> {source}, {len(reverse_result) - 1} hops)"
+        return fmt_file_path(source, target, [])
+
+    # --- Entity-level path ---
     source_nodes = _resolve_nodes(server, source)
     if not source_nodes:
         return f"Source '{source}' not found in graph"
@@ -163,27 +181,37 @@ def tool_find_path(
     if not target_nodes:
         return f"Target '{target}' not found in graph"
 
-    # Try combinations (capped to avoid O(S*T) explosion on common names),
-    # pick shortest path
-    best_path: Optional[List[str]] = None
+    # Try combinations, pick shortest
+    best_path: Optional[List[Tuple[str, Optional[str]]]] = None
     for src_node in source_nodes[:10]:
         for tgt_node in target_nodes[:10]:
-            path_ids = graph.find_path(src_node.id, tgt_node.id)
-            if path_ids is not None:
-                if best_path is None or len(path_ids) < len(best_path):
-                    best_path = path_ids
+            path_result = graph.find_path_with_edges(src_node.id, tgt_node.id)
+            if path_result is not None:
+                if best_path is None or len(path_result) < len(best_path):
+                    best_path = path_result
 
-    if best_path is None:
-        return fmt_path(source, target, [])
+    if best_path is not None:
+        path_nodes: List[GraphNode] = []
+        edge_types: List[Optional[str]] = []
+        for node_id, etype in best_path:
+            node = graph.get_node(node_id)
+            if node is not None:
+                path_nodes.append(node)
+                edge_types.append(etype)
+        return fmt_path(source, target, path_nodes, edge_types=edge_types)
 
-    # Resolve IDs to nodes
-    path_nodes: List[GraphNode] = []
-    for node_id in best_path:
-        node = graph.get_node(node_id)
-        if node is not None:
-            path_nodes.append(node)
+    # No forward path — check reverse
+    reverse_exists = False
+    for tgt_node in target_nodes[:5]:
+        for src_node in source_nodes[:5]:
+            rev = graph.find_path(tgt_node.id, src_node.id)
+            if rev is not None:
+                reverse_exists = True
+                break
+        if reverse_exists:
+            break
 
-    return fmt_path(source, target, path_nodes)
+    return fmt_path(source, target, [], reverse_exists=reverse_exists)
 
 
 def tool_find_dead_code(

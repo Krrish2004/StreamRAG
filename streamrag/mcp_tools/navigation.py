@@ -20,8 +20,10 @@ from .formatting import (
     fmt_file_deps,
     fmt_file_rdeps,
     fmt_node,
+    fmt_snippet,
     truncate_results,
 )
+from .snippets import read_snippet
 
 if TYPE_CHECKING:
     from streamrag.graph import LiquidGraph
@@ -174,12 +176,21 @@ def tool_find_symbol(
     definitions = [n for n in unique if n.type in _DEFINITION_TYPES]
     imports = [n for n in unique if n.type not in _DEFINITION_TYPES]
 
+    project_path = getattr(server, "project_path", "")
+
     if definitions:
-        lines = [fmt_node(n) for n in definitions]
-        lines = truncate_results(lines)
+        entries: List[str] = []
+        for n in definitions:
+            entry = fmt_node(n)
+            snippet = read_snippet(project_path, n)
+            snippet_text = fmt_snippet(snippet)
+            if snippet_text:
+                entry += "\n" + snippet_text
+            entries.append(entry)
+        entries = truncate_results(entries)
         if imports:
-            lines.append(f"+ {len(imports)} imports")
-        return "\n".join(lines)
+            entries.append(f"+ {len(imports)} imports")
+        return "\n".join(entries)
 
     # Only imports found — show them but truncated
     lines = [fmt_node(n) for n in imports]
@@ -211,11 +222,13 @@ def tool_get_callers(
     if definitions:
         nodes = definitions
 
+    project_path = getattr(server, "project_path", "")
+
     results: List[str] = []
     for node in nodes:
         if depth == 1:
             callers = _get_callers_for_node(server, node)
-            results.append(fmt_callers(node, callers))
+            entry = fmt_callers(node, callers)
         else:
             # BFS for multi-level callers
             bridge = server._ensure_graph_loaded()
@@ -245,7 +258,14 @@ def tool_get_callers(
                         all_callers.append((source, edge.edge_type))
                         queue.append((source, current_depth + 1))
 
-            results.append(fmt_callers(node, all_callers))
+            entry = fmt_callers(node, all_callers)
+
+        # Append source snippet for the target entity
+        snippet = read_snippet(project_path, node)
+        snippet_text = fmt_snippet(snippet)
+        if snippet_text:
+            entry += "\n" + snippet_text
+        results.append(entry)
 
     # Filter out "<- (none)" results when other results have callers
     with_callers = [r for r in results if "<- (none)" not in r]
@@ -274,10 +294,18 @@ def tool_get_callees(
     if definitions:
         nodes = definitions
 
+    project_path = getattr(server, "project_path", "")
+
     results: List[str] = []
     for node in nodes:
         callees = _get_callees_for_node(server, node)
-        results.append(fmt_callees(node, callees))
+        entry = fmt_callees(node, callees)
+        # Append source snippet for the target entity
+        snippet = read_snippet(project_path, node)
+        snippet_text = fmt_snippet(snippet)
+        if snippet_text:
+            entry += "\n" + snippet_text
+        results.append(entry)
 
     # Filter out "-> (none)" results when other results have callees
     with_callees = [r for r in results if "-> (none)" not in r]

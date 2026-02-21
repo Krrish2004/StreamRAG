@@ -1,9 +1,12 @@
 """Build context from graph state for Claude."""
 
 import os
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 from streamrag.bridge import DeltaGraphBridge
+
+if TYPE_CHECKING:
+    from streamrag.embeddings.cluster import Subsystem
 
 
 def get_context_for_file(bridge: DeltaGraphBridge, file_path: str) -> Dict:
@@ -23,17 +26,17 @@ def get_context_for_file(bridge: DeltaGraphBridge, file_path: str) -> Dict:
             "params": node.properties.get("params", []),
             "type_refs": node.properties.get("type_refs", []),
             "calls_out": [
-                {"target": bridge.graph.get_node(e.target_id).name if bridge.graph.get_node(e.target_id) else e.target_id,
+                {"target": tgt.name if (tgt := bridge.graph.get_node(e.target_id)) else e.target_id,
                  "type": e.edge_type,
                  "confidence": e.properties.get("confidence", ""),
-                 "target_file": (bridge.graph.get_node(e.target_id).file_path if bridge.graph.get_node(e.target_id) else "")}
+                 "target_file": tgt.file_path if tgt else ""}
                 for e in outgoing
             ],
             "called_by": [
-                {"source": bridge.graph.get_node(e.source_id).name if bridge.graph.get_node(e.source_id) else e.source_id,
+                {"source": src.name if (src := bridge.graph.get_node(e.source_id)) else e.source_id,
                  "type": e.edge_type,
                  "confidence": e.properties.get("confidence", ""),
-                 "source_file": (bridge.graph.get_node(e.source_id).file_path if bridge.graph.get_node(e.source_id) else "")}
+                 "source_file": src.file_path if src else ""}
                 for e in incoming
             ],
         })
@@ -278,3 +281,197 @@ def format_graph_summary(bridge: DeltaGraphBridge) -> str:
         lines.append(f"  {t}: {c}")
 
     return "\n".join(lines)
+
+
+def format_hub_context(bridge: DeltaGraphBridge, file_path: str, budget: int = 1000) -> str:
+    """Format A -- compact cross-file relationships for hub files.
+
+    Produces output like:
+    [SR] bridge.py: 8fn 2cls | Hub: called from 6 files, affects 4
+    Key: DeltaGraphBridge.process_change L153, _extract L420
+    <- daemon.py:handle_change, on_file_change.py:handle_change
+    -> graph.py, extractor.py, models.py
+    """
+    basename = os.path.basename(file_path)
+    nodes = bridge.graph.get_nodes_by_file(file_path)
+
+    # Count fn/cls from nodes
+    fn_count = sum(1 for n in nodes if n.type == "function")
+    cls_count = sum(1 for n in nodes if n.type == "class")
+
+    # Count cross-file incoming edges (caller files) and outgoing edges (callee files)
+    caller_files: set = set()
+    callee_files: set = set()
+    # Track incoming edge count per node for sorting key entities
+    node_incoming_count: Dict[str, int] = {}
+
+    for node in nodes:
+        incoming = bridge.graph.get_incoming_edges(node.id)
+        cross_incoming = 0
+        for edge in incoming:
+            src_node = bridge.graph.get_node(edge.source_id)
+            if src_node and src_node.file_path != file_path:
+                caller_files.add(os.path.basename(src_node.file_path))
+                cross_incoming += 1
+        node_incoming_count[node.id] = cross_incoming
+
+        outgoing = bridge.graph.get_outgoing_edges(node.id)
+        for edge in outgoing:
+            tgt_node = bridge.graph.get_node(edge.target_id)
+            if tgt_node and tgt_node.file_path != file_path:
+                callee_files.add(os.path.basename(tgt_node.file_path))
+
+    # Build count string
+    count_parts = []
+    if fn_count:
+        count_parts.append(f"{fn_count}fn")
+    if cls_count:
+        count_parts.append(f"{cls_count}cls")
+    counts_str = " ".join(count_parts) if count_parts else "0 entities"
+
+    header = (
+        f"[SR] {basename}: {counts_str} | Hub: called from "
+        f"{len(caller_files)} files, affects {len(callee_files)}"
+    )
+    lines = [header]
+
+    # Key entities: top 5 sorted by incoming edge count desc
+    key_nodes = [n for n in nodes if n.type in ("function", "class")]
+    key_nodes.sort(key=lambda n: -node_incoming_count.get(n.id, 0))
+
+    if key_nodes:
+        key_parts = []
+        for n in key_nodes[:5]:
+            key_parts.append(f"{n.name} L{n.line_start}")
+        lines.append(f"Key: {', '.join(key_parts)}")
+
+    # Cross-file callers (arrow-left prefix), max 5
+    caller_entries: List[str] = []
+    for node in sorted(nodes, key=lambda n: -node_incoming_count.get(n.id, 0)):
+        incoming = bridge.graph.get_incoming_edges(node.id)
+        for edge in incoming:
+            src_node = bridge.graph.get_node(edge.source_id)
+            if src_node and src_node.file_path != file_path:
+                entry = f"{os.path.basename(src_node.file_path)}:{src_node.name}"
+                if entry not in caller_entries:
+                    caller_entries.append(entry)
+            if len(caller_entries) >= 5:
+                break
+        if len(caller_entries) >= 5:
+            break
+
+    if caller_entries:
+        lines.append(f"\u2190 {', '.join(caller_entries)}")
+
+    # Dependencies (arrow-right prefix), max 5
+    dep_list = sorted(callee_files)[:5]
+    if dep_list:
+        lines.append(f"\u2192 {', '.join(dep_list)}")
+
+    result = "\n".join(lines)
+    if len(result) > budget:
+        # Truncate at last complete line within budget
+        result = result[:budget].rsplit("\n", 1)[0]
+    return result
+
+
+def format_impact_context(
+    bridge: DeltaGraphBridge, node_ids: List[str], budget: int = 800
+) -> str:
+    """Format B -- focused on blast radius for dependency/impact queries.
+
+    Produces output like:
+    [SR] Impact of processAudio:
+    Direct callers (3): App.tsx:useRecording L45, pipeline.ts:runPipeline L120
+    Affected files (5): state_machine.ts, voice_pipeline.ts, ...
+    Risk: High -- 3 cross-file callers
+    """
+    sections: List[str] = []
+
+    for node_id in node_ids[:3]:
+        node = bridge.graph.get_node(node_id)
+        if not node:
+            continue
+
+        incoming = bridge.graph.get_incoming_edges(node_id)
+
+        # Direct callers with cross-file classification
+        direct_callers: List[str] = []
+        cross_file_count = 0
+        affected_files: set = set()
+
+        for edge in incoming:
+            src_node = bridge.graph.get_node(edge.source_id)
+            if not src_node:
+                continue
+            caller_str = f"{os.path.basename(src_node.file_path)}:{src_node.name} L{src_node.line_start}"
+            direct_callers.append(caller_str)
+            if src_node.file_path != node.file_path:
+                cross_file_count += 1
+                affected_files.add(os.path.basename(src_node.file_path))
+
+        # Also count outgoing edges' files as affected
+        outgoing = bridge.graph.get_outgoing_edges(node_id)
+        for edge in outgoing:
+            tgt_node = bridge.graph.get_node(edge.target_id)
+            if tgt_node and tgt_node.file_path != node.file_path:
+                affected_files.add(os.path.basename(tgt_node.file_path))
+
+        # Risk assessment
+        if cross_file_count >= 3:
+            risk = f"High \u2014 {cross_file_count} cross-file callers"
+        elif cross_file_count >= 1:
+            risk = f"Medium \u2014 {cross_file_count} cross-file caller{'s' if cross_file_count > 1 else ''}"
+        else:
+            risk = "Low \u2014 0 cross-file callers"
+
+        lines = [f"[SR] Impact of {node.name}:"]
+
+        if direct_callers:
+            callers_str = ", ".join(direct_callers[:5])
+            if len(direct_callers) > 5:
+                callers_str += f" +{len(direct_callers) - 5} more"
+            lines.append(f"Direct callers ({len(direct_callers)}): {callers_str}")
+
+        if affected_files:
+            aff_list = sorted(affected_files)[:5]
+            aff_str = ", ".join(aff_list)
+            if len(affected_files) > 5:
+                aff_str += f" +{len(affected_files) - 5} more"
+            lines.append(f"Affected files ({len(affected_files)}): {aff_str}")
+
+        lines.append(f"Risk: {risk}")
+        sections.append("\n".join(lines))
+
+    result = "\n\n".join(sections)
+    if len(result) > budget:
+        result = result[:budget].rsplit("\n", 1)[0]
+    return result
+
+
+def format_cluster_context(
+    bridge: DeltaGraphBridge,
+    clusters: List["Subsystem"],
+    budget: int = 500,
+) -> str:
+    """Format C -- subsystem overview for architectural queries.
+
+    Takes a list of Subsystem objects and formats their summaries
+    respecting the budget.
+    """
+    parts: List[str] = []
+    chars_used = 0
+
+    for cluster in clusters:
+        # Allocate remaining budget to each cluster
+        remaining = budget - chars_used
+        if remaining <= 20:
+            break
+        summary = cluster.format_summary(bridge.graph, max_chars=remaining)
+        parts.append(summary)
+        chars_used += len(summary) + 1  # +1 for newline separator
+
+    result = "\n".join(parts)
+    if len(result) > budget:
+        result = result[:budget].rsplit("\n", 1)[0]
+    return result

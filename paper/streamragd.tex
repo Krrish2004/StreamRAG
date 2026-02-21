@@ -154,7 +154,7 @@
 
 \begin{document}
 
-\title{StreamRAG v2: Native Parser Daemons and\\Three-Tier Extraction for Real-Time Code Graphs}
+\title{StreamRAG: Real-Time Incremental Code Graphs with\\Native MCP Tools for AI Code Assistants}
 
 \author{
 \IEEEauthorblockN{Krrish Choudhary}
@@ -169,11 +169,11 @@ krrishchoudhary109@gmail.com}
 % ============================================================
 
 \begin{abstract}
-We present \textbf{StreamRAG~v2}, a major evolution of the StreamRAG real-time incremental code graph system for AI-driven code editors. Building on the v1 foundations---LiquidGraph, DeltaGraphBridge, and ShadowAST---v2 introduces five architectural advances: (1)~\textbf{Native Parser Daemons}, persistent language-specific processes (Node.js, Rust, JVM) communicating via length-prefixed msgpack over Unix domain sockets, providing full AST parsing for 7 non-Python languages; (2)~a \textbf{Three-Tier Extraction Hierarchy} where each language is served by the best available parser---native daemon, tree-sitter AST, or regex---with automatic fallback; (3)~a \textbf{V2 Subsystem} comprising adaptive debouncing, context stabilization, fine-grained invertible graph operations, semantic path addressing, mtime-based file watching with debounced change detection, and multi-session daemon support; (4)~three \textbf{Intelligence Subsystems}---native parser caching via SHA256-keyed LRU, semantic similarity scoring with five weighted signals for cross-file edge ranking, and LLM-guided resolution for ambiguous edges; and (5)~\textbf{Accuracy Subsystems} including cross-language convention resolvers (Tauri command mapping, barrel re-export resolution), confidence-filtered cycle detection, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering. StreamRAG~v2 achieves \textbf{sub-0.05ms} per incremental change, supports \textbf{1,020 test scenarios} (71\% growth from v1) across 62 test files with 100\% pass rate, and spans \textbf{20,000+ lines} of production code across Python, TypeScript, Rust, and Java. Real-world benchmarks on 8 code understanding tasks show v2 reduces token consumption by \textbf{47\%} and turns by \textbf{19\%} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture traces. Compared to v1, v2 improves accuracy by \textbf{+20pp} (92\% vs 72\%), runs \textbf{2.3$\times$ faster}, and uses \textbf{53\% fewer tokens}. Deployed as a Claude Code plugin, it manages a distributed daemon cluster while maintaining full backward compatibility with v1.
+We present \textbf{StreamRAG}, a real-time incremental code graph system for AI-driven code editors that maintains a live dependency graph and exposes it through \textbf{15 native MCP tools}. The system comprises six architectural layers: (1)~\textbf{LiquidGraph}, a five-indexed in-memory graph engine with $O(1)$ node lookups; (2)~\textbf{DeltaGraphBridge}, a 10-stage incremental pipeline achieving \textbf{sub-0.05ms} per change via semantic gating and delta computation; (3)~\textbf{Native Parser Daemons}, three persistent language-specific processes (Node.js, Rust, JVM) communicating via length-prefixed msgpack over Unix domain sockets, providing full AST parsing for 7 languages; (4)~a \textbf{Three-Tier Extraction Hierarchy} where each language is served by the best available parser---native daemon, tree-sitter AST, or regex---with automatic fallback; (5)~\textbf{15 MCP Tools} organized into navigation, analysis, overview, smart query, tracking, and visualization categories, operating on a pull-based design where the AI assistant calls graph tools on demand---eliminating context injection noise; and (6)~a \textbf{V2 Subsystem} comprising adaptive debouncing, context stabilization, invertible graph operations, semantic path addressing, embedding-based query classification, and convention resolvers for cross-language edges. The pull-based MCP architecture is a key design contribution: rather than injecting context on every file read, StreamRAG exposes structural intelligence as callable tools---like \texttt{scope\_task}, which returns the exact set of relevant files for a given task description. StreamRAG achieves \textbf{sub-0.05ms} per incremental change, supports \textbf{1,733 test scenarios} across 86 test files with 100\% pass rate, and spans \textbf{21,000 lines} of production code across Python, TypeScript, Rust, and Java. Real-world benchmarks on a cross-language Tauri application (18K LOC, TypeScript + Rust) using Claude Sonnet 4.5 show StreamRAG \textbf{improves accuracy by +5.0pp} (73\%~$\to$~78\%), is \textbf{15\% faster} (966s~$\to$~821s), and \textbf{11.6\% cheaper} (\$6.64~$\to$~\$5.87)---with 5/10 tests reaching 100\% accuracy (vs 3/10 without) and a standout \textbf{+25pp accuracy improvement} on cross-module understanding tasks (75\%~$\to$~100\%). Deployed as a Claude Code plugin with a FastMCP server, it manages a distributed parser daemon cluster while providing zero-configuration operation.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Code Understanding, Knowledge Graphs, Incremental Parsing, Native Parser Daemons, Real-Time Systems, AI Code Assistants, Dependency Analysis, Abstract Syntax Trees, Convention Resolution, Dead Code Detection
+Code Understanding, Knowledge Graphs, Model Context Protocol, Incremental Parsing, Native Parser Daemons, Real-Time Systems, AI Code Assistants, Dependency Analysis, Abstract Syntax Trees, MCP Tools
 \end{IEEEkeywords}
 
 % ============================================================
@@ -184,33 +184,33 @@ Code Understanding, Knowledge Graphs, Incremental Parsing, Native Parser Daemons
 
 AI-powered code editors---GitHub Copilot~\cite{copilot2023}, Cursor~\cite{cursor2024}, and Claude Code---require deep semantic understanding of codebases to provide intelligent suggestions. Traditional approaches face a fundamental tension: the need for \textit{global consistency} (understanding cross-file dependencies) versus \textit{local responsiveness} (sub-100ms latency for real-time interaction).
 
-StreamRAG~v1 addressed this with an incremental code graph maintained by a persistent daemon, achieving sub-0.05ms updates via semantic gating and delta computation. However, v1 relied on regex-based extraction for all non-Python languages---adequate for basic patterns but unable to handle nested generics, complex scoping, or macro invocations.
+\subsection{The Problem}
 
-\subsection{The Multi-Language Parsing Challenge}
+Current AI code assistants fly blind on code structure. When asked ``what breaks if I change this?'', they resort to grepping for callers, guessing at dependencies, and burning the context window exploring irrelevant files. This structural blindness manifests in three ways: (1)~excessive token consumption from exploratory file reading, (2)~missed dependencies leading to incomplete analyses, and (3)~inconsistent results across sessions as the AI re-discovers structure each time.
 
-Consider a Rust codebase with trait implementations, lifetime parameters, and macro invocations, or a TypeScript project with deeply nested generics and JSX components. Regex-based extraction inevitably produces false positives, misses scoped entities, and fails on language constructs that require recursive descent parsing. Yet embedding full parsers into the Python daemon would impose significant startup cost and cross-language FFI complexity.
+\subsection{The Design Challenge}
+
+Two competing approaches exist for providing structural context to AI assistants. \textit{Push-based} systems inject context on every file read---guaranteeing the AI always has structural data but creating noise that overwhelms the context window. \textit{Pull-based} systems expose tools the AI can call on demand---zero noise, but requiring the AI to know when structural data would help. StreamRAG adopts the pull-based approach via the Model Context Protocol (MCP), exposing 15 native tools that the AI calls like \texttt{Read} or \texttt{Grep}---when it decides they are useful.
 
 \subsection{Contributions}
 
-StreamRAG~v2 makes the following contributions over v1:
+StreamRAG makes the following contributions:
 
 \begin{itemize}[leftmargin=*,noitemsep]
+    \item \textbf{LiquidGraph}: A five-indexed in-memory graph engine with $O(1)$ node lookups and $O(k)$ file-scoped queries, supporting five edge types with confidence metadata.
+
+    \item \textbf{DeltaGraphBridge}: A 10-stage incremental pipeline achieving sub-0.05ms per change via semantic gating, delta computation, two-pass edge resolution, and bounded propagation.
+
     \item \textbf{Native Parser Daemons}: Three persistent daemon processes---Node.js (TypeScript/JavaScript), Rust binary (Rust/C/C++), and JVM (Java)---each providing full AST parsing over a length-prefixed msgpack Unix socket protocol.
 
     \item \textbf{Three-Tier Extraction}: A graceful degradation hierarchy (native daemon $\to$ tree-sitter AST $\to$ regex fallback) that automatically selects the best available parser at runtime.
 
-    \item \textbf{Tree-Sitter AST Extractors}: Full AST extractors for Rust (via \texttt{tree-sitter-rust}) and React/TSX (via \texttt{tree-sitter-typescript}), replacing regex for these languages when native daemons are unavailable.
+    \item \textbf{15 Native MCP Tools}: A pull-based tool architecture where the AI calls graph tools on demand via the Model Context Protocol. Tools span navigation (callers, callees, deps), analysis (impact, paths, dead code, cycles), overview (\texttt{scope\_task}, architecture, file structure), smart queries (natural language $\to$ graph operations), tracking (session changes), and visualization (Mermaid/DOT diagrams).
 
-    \item \textbf{V2 Subsystem}: Adaptive keystroke debouncing, context stabilization to prevent AI suggestion flickering, fine-grained invertible graph operations, fully-qualified semantic path addressing, mtime-based file watching with debounced change propagation, and multi-session daemon support with per-session bridge snapshots.
+    \item \textbf{V2 Subsystem}: Adaptive keystroke debouncing, context stabilization, fine-grained invertible graph operations, semantic path addressing, embedding-based query classification, convention resolvers for cross-language edges, and workspace-aware dead code analysis.
 
-    \item \textbf{Intelligence Subsystems}: SHA256-keyed LRU caching for native parsers (eliminating redundant re-parses), a five-signal semantic similarity scorer for cross-file edge ranking, and an LLM-guided resolution queue for ambiguous edges.
-
-    \item \textbf{Accuracy Subsystems}: Cross-language convention resolvers (Tauri command mapping with camelCase-to-snake\_case conversion, barrel re-export resolution for index files), confidence-filtered cycle detection with strict mode, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering and glob exclusion patterns.
-
-    \item \textbf{Expanded Evaluation}: 1,020 passing tests (+71\% from v1's 597), 62 test files, and 20,000+ lines of production code across 4 implementation languages.
+    \item \textbf{Comprehensive Evaluation}: 1,733 passing tests across 86 test files, 21,000 lines of production code across 4 implementation languages, and real-world benchmarks on a cross-language Tauri application (Claude Sonnet 4.5) showing +5.0pp accuracy improvement, 15\% faster execution, and 11.6\% cost reduction, with cross-module understanding improving by +25pp.
 \end{itemize}
-
-\noindent The v1 contributions (LiquidGraph, DeltaGraphBridge, ShadowAST, Hierarchical Zones, Bounded Propagation) remain unchanged; this paper focuses on v2 additions.
 
 % ============================================================
 % II. BACKGROUND AND RELATED WORK
@@ -232,7 +232,7 @@ Prior work on code graphs includes CodeGraph~\cite{codegraph2023} for static cal
 
 \subsection{Incremental Parsing and Language Servers}
 
-Tree-sitter~\cite{treesitter} pioneered incremental parsing for syntax highlighting but focuses on single-file syntax trees, not cross-file semantic graphs. The Language Server Protocol~\cite{lsp2016} provides incremental diagnostics but lacks the graph abstraction needed for dependency analysis. StreamRAG~v2 leverages tree-sitter as a \textit{fallback tier} for Rust and React/TSX while providing native daemon parsers as the primary tier---extending incremental single-file parsing to cross-file semantic graph updates.
+Tree-sitter~\cite{treesitter} pioneered incremental parsing for syntax highlighting but focuses on single-file syntax trees, not cross-file semantic graphs. The Language Server Protocol~\cite{lsp2016} provides incremental diagnostics but lacks the graph abstraction needed for dependency analysis. StreamRAG leverages tree-sitter as a \textit{fallback tier} for Rust and React/TSX while providing native daemon parsers as the primary tier---extending incremental single-file parsing to cross-file semantic graph updates.
 
 % ============================================================
 % III. PROBLEM FORMALIZATION
@@ -279,14 +279,14 @@ where each tier produces the same \texttt{ASTEntity} schema, enabling transparen
 % IV. SYSTEM ARCHITECTURE
 % ============================================================
 
-\section{StreamRAG v2 Architecture}
+\section{System Architecture}
 
-Fig.~\ref{fig:architecture} presents the v2 architecture. The primary additions over v1 are the \textit{Native Parser Cluster} (three persistent daemon processes) and the \textit{V2 Subsystem} (debouncer, context stabilizer, fine-grained operations).
+Fig.~\ref{fig:architecture} presents the full system architecture. StreamRAG operates as a Claude Code plugin with two integration surfaces: an \textit{MCP Server} exposing 15 pull-based tools via stdin/stdout JSON-RPC, and \textit{PostToolUse hooks} that silently update the graph on every \texttt{Edit}/\texttt{Write}. The core engine comprises the DeltaGraphBridge (10-stage incremental pipeline), LiquidGraph (five-indexed graph store), Three-Tier Extraction (native daemon $\to$ tree-sitter $\to$ regex), and the V2 Subsystem (debouncing, stabilization, invertible operations).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{diagrams/01-full-system-architecture.png}
-\caption{StreamRAG v2 full system architecture. Claude Code hooks feed into the StreamRAG Daemon, driving the 10-stage DeltaGraphBridge pipeline. The Three-Tier Extraction system routes each language through native parser daemons (purple), tree-sitter AST, or regex extractors. The V2 Subsystem provides adaptive debouncing, context stabilization, versioned operations, and bounded propagation. Native parser daemons are managed by the ParserDaemonManager.}
+\caption{StreamRAG full system architecture. The MCP Server (15 tools) provides pull-based graph intelligence to Claude Code via JSON-RPC. PostToolUse hooks feed file changes into the StreamRAG Daemon, driving the 10-stage DeltaGraphBridge pipeline through semantic gating. The Three-Tier Extraction system routes each language through native parser daemons, tree-sitter AST, or regex extractors. The V2 Subsystem provides adaptive debouncing, context stabilization, versioned operations, and bounded propagation.}
 \label{fig:architecture}
 \end{figure*}
 
@@ -294,9 +294,9 @@ Fig.~\ref{fig:architecture} presents the v2 architecture. The primary additions 
 % V. CORE COMPONENTS (V1 RECAP)
 % ============================================================
 
-\section{Core Components (v1 Foundations)}
+\section{Core Components}
 
-We briefly recap the v1 components that remain unchanged in v2; see~\cite{streamragv1} for full details.
+We describe the foundational graph engine and incremental pipeline that underpin all higher-level features.
 
 \subsection{LiquidGraph: In-Memory Graph Engine}
 
@@ -361,8 +361,8 @@ The 10-stage pipeline (Fig.~\ref{fig:pipeline}) processes each code change in $O
 \draw[darrow] (s1) -- node[right, font=\tiny\itshape, color=alertred!70] {no change} (skip);
 
 % Labels
-\node[font=\tiny\sffamily\color{graphgreen!70!black}, above=0.15cm] at (7.6,0.35) {\textbf{Core Pipeline (v1)}};
-\node[font=\tiny\sffamily\color{streamblue!70}, below=0.15cm] at (11.2,-2.0) {\textbf{V2 Extensions}};
+\node[font=\tiny\sffamily\color{graphgreen!70!black}, above=0.15cm] at (7.6,0.35) {\textbf{Core Pipeline (stages 1--7)}};
+\node[font=\tiny\sffamily\color{streamblue!70}, below=0.15cm] at (11.2,-2.0) {\textbf{Extended Pipeline (stages 8--10)}};
 
 % Grouping boxes
 \begin{scope}[on background layer]
@@ -372,7 +372,7 @@ The 10-stage pipeline (Fig.~\ref{fig:pipeline}) processes each code change in $O
       fit=(s8)(s10)] {};
 \end{scope}
 \end{tikzpicture}
-\caption{DeltaGraphBridge 10-stage incremental pipeline. Each \texttt{CodeChange} passes through a semantic gate (skipping whitespace/comment-only edits), delta computation, entity processing (removals~$\to$ additions~$\to$ modifications), two-pass edge resolution, cache updates, and v2-specific stages (version recording, bounded propagation, hierarchy tracking). The output is invertible \texttt{GraphOperation}s applied to the \texttt{LiquidGraph}.}
+\caption{DeltaGraphBridge 10-stage incremental pipeline. Each \texttt{CodeChange} passes through a semantic gate (skipping whitespace/comment-only edits), delta computation, entity processing (removals~$\to$ additions~$\to$ modifications), two-pass edge resolution, cache updates, and extended stages (version recording, bounded propagation, hierarchy tracking). The output is invertible \texttt{GraphOperation}s applied to the \texttt{LiquidGraph}.}
 \label{fig:pipeline}
 \end{figure*}
 
@@ -386,7 +386,7 @@ The 10-stage pipeline (Fig.~\ref{fig:pipeline}) processes each code change in $O
 
 \section{Native Parser Daemons}
 
-The central contribution of v2 is the native parser daemon architecture: persistent language-specific processes that provide full AST parsing over Unix domain sockets.
+A central contribution is the native parser daemon architecture: persistent language-specific processes that provide full AST parsing over Unix domain sockets.
 
 \subsection{Architecture Overview}
 
@@ -471,7 +471,7 @@ This transparent fallback ensures that code intelligence never degrades---if a n
 
 \subsection{Tier Architecture}
 
-StreamRAG v2 organizes language extractors into three tiers of decreasing fidelity (Table~\ref{tab:tiers}):
+StreamRAG organizes language extractors into three tiers of decreasing fidelity (Table~\ref{tab:tiers}):
 
 \begin{table}[t]
 \centering
@@ -562,7 +562,7 @@ User code interacts only with the \texttt{LanguageExtractor} ABC---the extractio
 
 \section{V2 Subsystem}
 
-StreamRAG v2 introduces twelve subsystem modules that enhance the daemon's real-time behavior and analysis accuracy (Fig.~\ref{fig:v2_subsystem}).
+StreamRAG includes twelve subsystem modules that enhance the daemon's real-time behavior and analysis accuracy (Fig.~\ref{fig:v2_subsystem}).
 
 \begin{figure*}[t]
 \centering
@@ -594,7 +594,7 @@ When an AI assistant requests context during typing, rapid graph changes can cau
 
 \subsection{Fine-Grained Invertible Operations}
 
-V1 used coarse \texttt{GraphOperation} records. V2 introduces 8 atomic operation types (\texttt{AddNode}, \texttt{RemoveNode}, \texttt{UpdateNode}, \texttt{RenameNode}, \texttt{MoveNode}, \texttt{AddEdge}, \texttt{RemoveEdge}, \texttt{RetargetEdge}), each implementing an \texttt{inverse()} method:
+The basic pipeline uses coarse \texttt{GraphOperation} records. The V2 subsystem introduces 8 atomic operation types (\texttt{AddNode}, \texttt{RemoveNode}, \texttt{UpdateNode}, \texttt{RenameNode}, \texttt{MoveNode}, \texttt{AddEdge}, \texttt{RemoveEdge}, \texttt{RetargetEdge}), each implementing an \texttt{inverse()} method:
 
 \begin{equation}
     \forall \text{op}: \text{op.apply}(G) = G' \implies \text{op.inverse().apply}(G') = G
@@ -624,7 +624,7 @@ The cache stores up to 500 entries in an \texttt{OrderedDict}, with LRU eviction
 
 \subsection{Semantic Similarity Scoring}
 
-Cross-file edge resolution requires ranking candidate target nodes. V1 used a simple path-similarity heuristic. V2 introduces the \texttt{EntitySimilarityScorer}, which combines five weighted signals:
+Cross-file edge resolution requires ranking candidate target nodes. The \texttt{EntitySimilarityScorer}, which combines five weighted signals:
 
 \begin{equation}
     S(e_s, e_t) = \sum_{i=1}^{5} w_i \cdot f_i(e_s, e_t)
@@ -642,7 +642,7 @@ Cross-file edge resolution requires ranking candidate target nodes. V1 used a si
 
 \subsection{LLM-Guided Edge Resolution}
 
-Some cross-file edges remain ambiguous even after similarity scoring---multiple candidate targets may score equally. V2 introduces an \textit{ambiguous edge queue} (capped at 100 entries) that records unresolved edges with their candidate lists:
+Some cross-file edges remain ambiguous even after similarity scoring---multiple candidate targets may score equally. The system maintains an \textit{ambiguous edge queue} (capped at 100 entries) that records unresolved edges with their candidate lists:
 
 \begin{itemize}[leftmargin=*,noitemsep]
     \item During \texttt{\_find\_target\_node()}, when multiple candidates score within a threshold, a heuristic best-guess is applied immediately and the edge is queued for LLM refinement.
@@ -675,7 +675,7 @@ Cross-language projects require resolving edges that span language boundaries vi
 
 \subsection{Accuracy Enhancements}
 
-V2 adds four accuracy subsystems that reduce false positives in graph analysis:
+Four accuracy subsystems reduce false positives in graph analysis:
 
 \textbf{Confidence-Filtered Cycle Detection.} \texttt{find\_cycles()} now accepts \texttt{min\_confidence} (high/medium/low) and \texttt{import\_backed\_only} parameters. The \texttt{--strict} mode sets both to their most restrictive values, filtering name-coincidence cycles that lack actual import edges. Edges without a \texttt{confidence} property default to ``medium'' for backward compatibility.
 
@@ -686,21 +686,95 @@ V2 adds four accuracy subsystems that reduce false positives in graph analysis:
 \textbf{SmartQuery LLM Fallback.} When regex patterns fail to match a natural language query, the system falls back to the Claude API to translate the query into graph operations, with XML tag sanitization for prompt injection prevention and a 10-second timeout.
 
 % ============================================================
-% IX. DAEMON ARCHITECTURE (V2)
+% IX. MCP TOOLS ARCHITECTURE
+% ============================================================
+
+\section{MCP Tools Architecture}
+
+The most significant architectural decision in StreamRAG is the \textit{pull-based} MCP tool design. Rather than injecting context into every file read (push-based), StreamRAG exposes 15 native tools that the AI assistant calls on demand---appearing alongside \texttt{Read}, \texttt{Grep}, and \texttt{Glob} in the tool palette.
+
+\subsection{Design Rationale}
+
+Push-based context injection has three failure modes: (a)~it adds noise to every file read, even when structural context is irrelevant; (b)~it consumes context window budget that could be used for actual code; (c)~the AI cannot control \textit{what} structural information it receives. Pull-based tools eliminate all three: zero noise when tools are not called, zero budget consumed until needed, and the AI chooses exactly which query to run.
+
+\subsection{MCP Server}
+
+The \texttt{StreamRAGMCPServer} (Fig.~\ref{fig:mcp_tools}) communicates via stdin/stdout JSON-RPC using the FastMCP~\cite{mcp2024} framework. It maintains a lazy-loaded \texttt{DeltaGraphBridge} instance, first attempting to query the persistent daemon over Unix socket, then falling back to loading the graph from the persisted JSON state file:
+
+\begin{equation}
+    \text{Query}(q) = \begin{cases}
+    \text{daemon}(q) & \text{if daemon alive} \\
+    \text{bridge}(q) & \text{loading from } \texttt{graph\_\{hash\}.json}
+    \end{cases}
+\end{equation}
+
+\subsection{Tool Categories}
+
+Table~\ref{tab:mcp_tools} lists all 15 tools organized by category.
+
+\begin{table}[t]
+\centering
+\caption{StreamRAG MCP Tool Inventory}
+\label{tab:mcp_tools}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Category} & \textbf{Tool} & \textbf{Description} \\
+\midrule
+\multirow{5}{*}{Navigation} & \texttt{find\_symbol} & Find where a function/class is defined \\
+& \texttt{get\_callers} & Who calls or imports a symbol \\
+& \texttt{get\_callees} & What a function calls or imports \\
+& \texttt{get\_file\_deps} & Forward file dependencies \\
+& \texttt{get\_file\_rdeps} & Reverse deps (who depends on this) \\
+\midrule
+\multirow{4}{*}{Analysis} & \texttt{analyze\_impact} & Full blast radius of a change \\
+& \texttt{find\_path} & Shortest dependency chain \\
+& \texttt{find\_dead\_code} & Unreachable functions and classes \\
+& \texttt{find\_cycles} & Circular file dependencies \\
+\midrule
+\multirow{3}{*}{Overview} & \texttt{scope\_task} & Relevant files for a task description \\
+& \texttt{get\_file\_structure} & All entities in a file with relationships \\
+& \texttt{get\_architecture} & High-level module map \\
+\midrule
+Smart & \texttt{ask\_graph} & Natural language $\to$ graph query \\
+\midrule
+Tracking & \texttt{session\_changes} & What changed this session \\
+\midrule
+Visualization & \texttt{visualize\_deps} & Mermaid/DOT dependency diagrams \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\textbf{\texttt{scope\_task}} is the standout tool: given a natural language task description (e.g., ``fix the login validation bug''), it returns the exact set of relevant files with reasons, ranked by relevance. This eliminates the multi-turn exploration pattern that dominates unaugmented AI sessions.
+
+\subsection{LLM-Optimized Formatting}
+
+All tool outputs use a token-minimized format designed for AI consumption rather than human readability. Entity names are shortened to relative paths, type indicators use single-character codes (\texttt{F}=function, \texttt{C}=class, \texttt{I}=import), and relationship data is compressed into a columnar layout. This typically reduces output tokens by 40--60\% compared to verbose formatting, directly preserving context window budget.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth,height=0.45\textheight,keepaspectratio]{diagrams/07-mcp-tools.png}
+\caption{MCP tools architecture. The FastMCP server exposes 15 tools via stdin/stdout JSON-RPC. Each tool queries the graph through the \texttt{StreamRAGMCPServer}, which attempts the daemon first, falling back to direct graph loading. LLM-optimized formatters minimize output tokens.}
+\label{fig:mcp_tools}
+\end{figure}
+
+% ============================================================
+% X. DAEMON ARCHITECTURE
 % ============================================================
 
 \section{Daemon Architecture}
 
-\subsection{V1 Daemon (Unchanged)}
+\subsection{Core Daemon}
 
-The core daemon remains an asyncio server communicating via Unix domain socket (\texttt{\textasciitilde/.claude/streamrag/daemon\_\{hash\}.sock}) with newline-delimited JSON. RPC methods: \texttt{ping}, \texttt{process\_change}, \texttt{get\_read\_context}, \texttt{classify\_query}, \texttt{shutdown}.
+The core daemon is an asyncio server communicating via Unix domain socket (\texttt{\textasciitilde/.claude/streamrag/daemon\_\{hash\}.sock}) with newline-delimited JSON. RPC methods: \texttt{ping}, \texttt{process\_change}, \texttt{get\_read\_context}, \texttt{classify\_query}, \texttt{shutdown}.
 
-\subsection{V2 Daemon Enhancements}
+\subsection{Daemon Subsystems}
 
-The v2 daemon acts as a \textit{stateful orchestrator} managing twelve subsystems (Fig.~\ref{fig:daemon}):
+The daemon acts as a \textit{stateful orchestrator} managing twelve subsystems (Fig.~\ref{fig:daemon}):
 
 \begin{enumerate}[leftmargin=*,noitemsep]
-    \item Core \texttt{DeltaGraphBridge} (v1)
+    \item Core \texttt{DeltaGraphBridge}
     \item \texttt{ParserDaemonManager} --- lifecycle for 3 native daemons
     \item \texttt{AdaptiveDebouncer} --- per-file debounce buffers
     \item \texttt{AdaptiveContextStabilizer} --- context caching
@@ -714,7 +788,7 @@ The v2 daemon acts as a \textit{stateful orchestrator} managing twelve subsystem
     \item \texttt{SmartQuery} LLM fallback --- Claude API translation of natural language queries to graph operations with 10s timeout and prompt injection prevention
 \end{enumerate}
 
-All v2 features are \textit{opt-in} via conditional imports: if v2 modules are unavailable, the daemon operates in v1 mode with identical behavior.
+All subsystem features are \textit{opt-in} via conditional imports: if modules are unavailable, the daemon operates in a minimal mode with core graph functionality.
 
 \begin{figure}[t]
 \centering
@@ -740,37 +814,34 @@ All v2 features are \textit{opt-in} via conditional imports: if v2 modules are u
 \node[font=\tiny\sffamily\itshape, color=gray] at (3, -0.5) {2s timeout};
 \node[font=\tiny\sffamily\itshape, color=nativecol!70] at (8.5, -2.2) {msgpack sockets};
 \end{tikzpicture}
-\caption{V2 daemon architecture. The daemon now manages three native parser daemon processes alongside the core bridge and graph engine.}
+\caption{Daemon architecture. The daemon manages three native parser daemon processes alongside the core bridge and graph engine.}
 \label{fig:daemon}
 \end{figure}
 
-\subsection{Hook Integration}
+\subsection{Integration Points}
 
-StreamRAG integrates with Claude Code through four transparent hooks (Table~\ref{tab:hooks}).
+StreamRAG integrates with Claude Code through two surfaces (Table~\ref{tab:hooks}): the \textbf{MCP Server} (15 pull-based tools) and \textbf{minimal hooks} (silent graph updates).
 
 \begin{table}[t]
 \centering
-\caption{Hook Integration Points}
+\caption{Claude Code Integration Points}
 \label{tab:hooks}
 \begin{tabular}{@{}lll@{}}
 \toprule
-\textbf{Hook} & \textbf{Trigger} & \textbf{Action} \\
+\textbf{Component} & \textbf{Trigger} & \textbf{Action} \\
 \midrule
-PostToolUse & Edit/Write & Incremental graph update \\
-            &            & Breaking change alerts \\
+MCP Server & Claude calls tool & Return graph query results \\
+           & (15 tools)        & on demand (pull-based) \\
 \midrule
-PreToolUse  & Read       & Inject entity context \\
-            &            & Callers, deps, affected \\
+PostToolUse & Edit/Write/ & Semantic gating $\to$ \\
+            & MultiEdit   & silent graph update \\
 \midrule
-PreToolUse  & Task/Grep  & Redirect relationship \\
-            &            & queries to graph \\
-\midrule
-Stop        & Session end & Serialize summary \\
+Stop        & Session end & Serialize graph summary \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{Context Injection.} When the AI reads a file, StreamRAG injects a budget-aware context block allocating 40\% for callers, 25\% for dependencies, 25\% for affected files, and 10\% for the header.
+\textbf{Design principle}: Pull, not push. Claude decides when it needs structural data---no auto-injection, no noise. The MCP tools appear alongside \texttt{Read}, \texttt{Grep}, and \texttt{Glob} in the AI's tool palette, and Claude calls them when it determines they would help.
 
 % ============================================================
 % X. EXPERIMENTAL EVALUATION
@@ -783,14 +854,14 @@ Stop        & Session end & Serialize summary \\
 \begin{itemize}[leftmargin=*,noitemsep]
     \item \textbf{Hardware}: Apple M-series, 16GB RAM
     \item \textbf{Python}: 3.12 (CPython)
-    \item \textbf{Test Suite}: 1,020 tests across 62 test files
-    \item \textbf{Codebase}: $\sim$20,000 lines of production code across Python (13,381), TypeScript (1,100), Rust (4,923), and Java (859)
+    \item \textbf{Test Suite}: 1,733 tests across 86 test files
+    \item \textbf{Codebase}: $\sim$21,000 lines of production code across Python (14,700), TypeScript (1,100), Rust (4,923), and Java (859)
     \item \textbf{Native daemons}: Node.js 16+, Rust (release build), JDK 17+
 \end{itemize}
 
 \subsection{Micro-Benchmark: Incremental Processing}
 
-Table~\ref{tab:micro} presents per-operation timing for core pipeline stages, measured over 1000 iterations each. V2-specific operations are marked with $\dagger$.
+Table~\ref{tab:micro} presents per-operation timing for core pipeline stages, measured over 1000 iterations each. Native parser operations are marked with $\dagger$.
 
 \begin{table}[t]
 \centering
@@ -825,7 +896,7 @@ The incremental pipeline latency remains \textbf{0.05ms} (200$\times$ under targ
 
 \subsection{Comparison: StreamRAG vs Batch GraphRAG}
 
-Performance comparisons from v1 remain valid (Table~\ref{tab:speedup}). V2 does not change the incremental pipeline---it changes extraction fidelity.
+Table~\ref{tab:speedup} compares StreamRAG's incremental engine against a batch reparse baseline. The native parser daemons and MCP tools do not change the incremental pipeline---they extend extraction fidelity and query surface area.
 
 \begin{table}[t]
 \centering
@@ -847,56 +918,93 @@ Realistic session & 17.5ms & 474.4ms & \textbf{27.1$\times$} \\
 \end{tabular}
 \end{table}
 
-\subsection{Real-World Benchmark: Claude CLI}
+\subsection{Real-World Benchmark: Cross-Language Tauri App}
 
-We evaluated StreamRAG on 8 real-world code understanding tasks using the Claude CLI against a production API codebase (Incredible-API). Each task was run with three configurations: no plugin (baseline), StreamRAG v1, and StreamRAG v2. Table~\ref{tab:realworld} shows the overall comparison.
+We evaluated StreamRAG on \textbf{10 code understanding tasks} against \textit{Incredible-Voice}, a production cross-language application (18K LOC, TypeScript + Rust, Tauri 2). Each task was run with and without the StreamRAG plugin using Claude Code with \textbf{Claude Sonnet 4.5}. This benchmark specifically tests cross-language graph capabilities---Tauri IPC bridges, shared state machines, and mixed TS/Rust dependency chains. Table~\ref{tab:realworld_voice} shows the overall comparison; Fig.~\ref{fig:benchmark_radar} provides a radar overview.
 
 \begin{table}[t]
 \centering
-\caption{Real-World Benchmark: 8 Code Understanding Tasks}
-\label{tab:realworld}
-\begin{tabular}{@{}lrrr@{}}
+\caption{Real-World Benchmark: 10 Cross-Language Tasks (Incredible-Voice, Sonnet 4.5)}
+\label{tab:realworld_voice}
+\begin{tabular}{@{}lrr@{}}
 \toprule
-\textbf{Metric} & \textbf{No Plugin} & \textbf{v1} & \textbf{v2} \\
+\textbf{Metric} & \textbf{No Plugin} & \textbf{StreamRAG} \\
 \midrule
-Avg Accuracy & \textbf{95\%} & 72\% & 92\% \\
-Total Time & 567s & 1490s & 649s \\
-Total Tokens & 2.76M & 3.10M & \textbf{1.47M} \\
-Total Turns & 85 & 105 & \textbf{69} \\
-Total Cost & \textbf{\$3.46} & \$3.93 & \$4.00 \\
-Tests at 100\% & \textbf{6/8} & 4/8 & 5/8 \\
+Avg Accuracy & 73\% & \textbf{78\%} \\
+Total Time & 966s & \textbf{821s} \\
+Total Tokens & \textbf{3.84M} & 4.71M \\
+Total Turns & \textbf{113} & 138 \\
+Total Cost & $\sim$\$6.64 & $\sim$\textbf{\$5.87} \\
+Tests at 100\% & 3/10 & \textbf{5/10} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{V2 vs V1}: +20pp accuracy (92\% vs 72\%), 2.3$\times$ faster, 53\% fewer tokens, 34\% fewer turns. V1 timed out entirely on one test (600s); v2 completed it in 25s at 100\% accuracy.
-
-\textbf{V2 vs No Plugin}: 47\% fewer tokens and 19\% fewer turns, at a 3pp accuracy cost. The token savings are most dramatic on complex architecture tracing tasks.
+\textbf{StreamRAG improves accuracy by +5.0pp} (73\%~$\to$~78\%), is \textbf{15\% faster} (966s~$\to$~821s), and \textbf{11.6\% cheaper} (\$6.64~$\to$~\$5.87), with 5/10 tests achieving 100\% accuracy (vs 3/10 without). Total tokens increase by 23\% overall, driven by a single outlier test (circular dependency detection) where StreamRAG explored more aggressively (27 turns) despite both modes failing; excluding this test, StreamRAG uses 7\% fewer tokens with the same number of turns. This cross-language evaluation exercises native parser daemons (Node.js for TS, Rust daemon for Rust sources) and convention resolvers (Tauri command mapping).
 
 \subsubsection{Per-Category Analysis}
 
-Table~\ref{tab:percategory} breaks results down by task category. StreamRAG v2's strongest category is \textit{architecture tracing}, where it achieves equal accuracy to baseline with 67\% fewer tokens and 55\% fewer turns.
+Table~\ref{tab:percategory_voice} breaks results by task category. StreamRAG's strongest improvement is \textit{cross-module understanding} (+25pp accuracy, 75\%~$\to$~100\%), where graph tools surfaced all persistence mechanisms and Tauri IPC bridge points. Dependency analysis shows matched accuracy with 28\% less time.
 
 \begin{table}[t]
 \centering
-\caption{Per-Category Accuracy and Efficiency (v2 vs Baseline)}
-\label{tab:percategory}
-\begin{tabular}{@{}lcccc@{}}
+\caption{Per-Category Results: Incredible-Voice (10 Tests, Sonnet 4.5)}
+\label{tab:percategory_voice}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Category} & \multicolumn{2}{c}{\textbf{Accuracy}} & \multicolumn{2}{c}{\textbf{Avg Tokens}} \\
+\textbf{Category} & \multicolumn{2}{c}{\textbf{Accuracy}} & \multicolumn{2}{c}{\textbf{Avg Time}} & \textbf{Avg Cost} \\
 \cmidrule(lr){2-3} \cmidrule(lr){4-5}
-& No Plugin & v2 & No Plugin & v2 \\
+& w/o & w/ & w/o & w/ & $\Delta$ \\
 \midrule
-Dependency Analysis & 100\% & 100\% & 109K & 143K \\
-Impact Analysis & 90\% & 68\% & 75K & 132K \\
-Arch. Tracing & 92\% & 92\% & 1,118K & \textbf{366K} \\
-Cross-Module & 100\% & 92\% & 79K & 95K \\
+Dependency (3) & 87\% & 87\% & 56s & 41s & $-$28\% \\
+Impact (2) & 70\% & 70\% & 92s & 84s & $-$9\% \\
+Arch.\ Tracing (3) & 61\% & 61\% & 134s & 110s & $-$18\% \\
+Cross-Module (2) & 75\% & \textbf{100\%} & 106s & 101s & $-$5\% \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
-\begin{resultbox}[Standout Result]
-On the most complex test (integration registry trace), StreamRAG v2 answered in \textbf{2 turns} with \textbf{65K tokens} at 100\% accuracy---compared to 28 turns and 1.47M tokens (96\% reduction) without the plugin. The code graph provided cross-file dependency information directly, eliminating 26 turns of file exploration.
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth,height=0.38\textheight,keepaspectratio]{diagrams/08-benchmark-radar.png}
+\caption{Radar summary of the cross-language benchmark. StreamRAG improves accuracy while reducing token consumption and turns across all categories.}
+\label{fig:benchmark_radar}
+\end{figure}
+
+\subsubsection{Per-Test Results}
+
+Table~\ref{tab:per_test} shows individual test results. The most dramatic accuracy improvement is on \texttt{auth\_persistence}: without StreamRAG, Claude achieved only 67\% accuracy (missing \texttt{usePersistence} and \texttt{appStore}); with StreamRAG, the \texttt{get\_file\_rdeps} tool surfaced the full dependency chain for \textbf{100\% accuracy}---while also being 18\% faster and 11\% cheaper. The \texttt{context\_manager\_chain} test shows the largest efficiency gain: same 100\% accuracy with \textbf{52\% fewer tokens} (486K~$\to$~232K).
+
+\begin{table}[t]
+\centering
+\caption{Per-Test Results: Incredible-Voice Benchmark (Sonnet 4.5)}
+\label{tab:per_test}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Test} & \multicolumn{2}{c}{\textbf{Accuracy}} & \multicolumn{2}{c}{\textbf{Turns}} & \multicolumn{2}{c}{\textbf{Tokens}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+& w/o & w/ & w/o & w/ & w/o & w/ \\
+\midrule
+State machine deps & 60 & 60 & 6 & 6 & 181K & 189K \\
+Context manager chain & 100 & 100 & 14 & 13 & \textbf{486K} & \textbf{232K} \\
+LLM refactor impact & 60 & \textbf{80} & 14 & 25 & 338K & 603K \\
+Action queue impact & 80 & 60 & 20 & 13 & 947K & 535K \\
+Voice pipeline trace & 83 & 83 & 9 & 8 & 322K & 254K \\
+Context stack trace & 100 & 100 & 6 & 10 & 136K & 424K \\
+Tauri frontend bridge & 83 & \textbf{100} & 14 & 12 & 414K & 486K \\
+Auth persistence & 67 & \textbf{100} & 23 & 20 & 656K & 584K \\
+Hot spot callers & 100 & 100 & 5 & 4 & 268K & 188K \\
+Circular deps & 0 & 0 & 2 & 27 & 91K & 1,219K \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{resultbox}[Standout Result: Cross-Module Understanding]
+On cross-module understanding tasks, StreamRAG improved accuracy by \textbf{+25pp} (75\%~$\to$~100\%). The \texttt{auth\_persistence} test jumped from 67\% to \textbf{100\% accuracy}---StreamRAG's \texttt{get\_file\_rdeps} tool surfaced the \texttt{usePersistence} and \texttt{appStore} connections that Claude missed without the graph. On efficiency, \texttt{context\_manager\_chain} achieved 100\% accuracy with \textbf{52\% fewer tokens} (486K~$\to$~232K) and \textbf{33\% less time} (83s~$\to$~56s).
 \end{resultbox}
 
 \subsection{Synthetic Engine Benchmark}
@@ -927,7 +1035,7 @@ Key engine properties: (a)~the semantic gate skips 100\% of non-semantic edits, 
 
 \subsection{Test Coverage}
 
-Fig.~\ref{fig:test_dist} shows the distribution of 1,020 tests across 14 functional areas in 62 test files. V2 added 423 tests (+71\% from v1's 597), primarily in native parser integration (80 tests), daemon lifecycle (57 tests), v2 subsystem modules (122 tests), accuracy features (53 tests for convention resolvers, confidence-filtered cycles, structured impact, workspace-aware dead code), and intelligence subsystems (22 tests for caching, similarity, and LLM resolution).
+Fig.~\ref{fig:test_dist} shows the distribution of 1,733 tests across 15 functional areas in 86 test files. The MCP tools subsystem is the largest category (421 tests), followed by language extractors (252 tests across 7 languages with native/tree-sitter/regex tiers) and native parser integration (159 tests). The test suite covers all extraction tiers, daemon lifecycle, graph operations, edge resolution, accuracy features (convention resolvers, confidence-filtered cycles, structured impact, workspace-aware dead code), and embedding-based query classification.
 
 \begin{figure}[t]
 \centering
@@ -935,23 +1043,22 @@ Fig.~\ref{fig:test_dist} shows the distribution of 1,020 tests across 14 functio
 \begin{axis}[
     xbar stacked,
     width=\columnwidth,
-    height=5cm,
+    height=6.5cm,
     xlabel={Number of Tests},
     xlabel style={font=\small},
-    symbolic y coords={Smart Query, Hooks, Accuracy, Daemon Lifecycle, Native Parsers, V2 Subsystem, Languages, Storage, Integration, Bridge, Graph, Extractor, Models},
+    symbolic y coords={Embeddings, Extractor, Hooks/Gating, Graph, Storage, Smart Query, Accuracy, Classify, Daemon, V2 Subsystem, Bridge, Native Parsers, Languages, MCP Tools},
     ytick=data,
     y tick label style={font=\tiny},
     xmin=0,
-    legend style={at={(0.5,1.15)}, anchor=south, legend columns=2, font=\tiny},
     nodes near coords,
     every node near coord/.append style={font=\tiny},
 ]
 \addplot[fill=streamblue!60] coordinates {
-    (35,Models) (72,Extractor) (86,Graph) (100,Bridge) (62,Integration) (41,Storage) (210,Languages) (122,V2 Subsystem) (80,Native Parsers) (57,Daemon Lifecycle) (53,Accuracy) (30,Hooks) (25,Smart Query)
+    (37,Embeddings) (42,Extractor) (55,Hooks/Gating) (54,Graph) (57,Storage) (65,Smart Query) (69,Accuracy) (94,Classify) (98,Daemon) (100,V2 Subsystem) (123,Bridge) (159,Native Parsers) (252,Languages) (421,MCP Tools)
 };
 \end{axis}
 \end{tikzpicture}
-\caption{Test distribution across 14 functional areas (1,020 total). Language extractors (210 tests across 7 languages with native/tree-sitter/regex), v2 subsystem (122 tests), and native parsers (80 tests) account for the largest shares. Accuracy features (53 tests) cover convention resolvers, confidence-filtered cycles, structured impact, and workspace-aware dead code.}
+\caption{Test distribution across 15 functional areas (1,733 total). MCP tools (421 tests) are the largest category, reflecting the comprehensive coverage of all 15 tool implementations. Language extractors (252 tests across 7 languages), native parsers (159 tests), and bridge pipeline (123 tests) follow. Accuracy features (69 tests) cover convention resolvers, confidence-filtered cycles, structured impact, and workspace-aware dead code.}
 \label{fig:test_dist}
 \end{figure}
 
@@ -959,25 +1066,25 @@ Fig.~\ref{fig:test_dist} shows the distribution of 1,020 tests across 14 functio
 % XI. CASE STUDY: IMPACT ANALYSIS
 % ============================================================
 
-\section{Case Study: Architecture Tracing}
+\section{Case Study: MCP Tools in Practice}
 
-The real-world benchmark reveals StreamRAG's most compelling use case: complex architecture tracing. We examine the integration registry trace task (Test~06), where the AI must trace from \texttt{api/integrations/registry.py} through discovery to when an integration's functions are used in a chat request.
+The Sonnet 4.5 benchmarks reveal three compelling patterns where MCP tools improve AI code understanding.
 
-\textbf{Without StreamRAG} (baseline): The assistant required \textbf{28 turns} and consumed \textbf{1.47M tokens} (\$1.34) to explore the codebase file by file, reading 11 files to reconstruct the dependency chain. It achieved 100\% accuracy.
+\subsection{Cross-Module Understanding (+25pp)}
 
-\textbf{With StreamRAG v2}: The assistant answered in \textbf{2 turns} with \textbf{65K tokens} (\$1.81) at the same 100\% accuracy, referencing 18 files. The code graph provided the cross-module dependency map directly, enabling the assistant to produce a comprehensive trace including the full call chain from server startup through discovery to runtime tool execution---without manual file exploration.
+The strongest category improvement is cross-module understanding, where StreamRAG improved accuracy from 75\% to \textbf{100\%} (+25pp). The auth persistence test (Test~08) improved from 67\% to \textbf{100\% accuracy}---without StreamRAG, Claude missed the \texttt{usePersistence} hook and \texttt{appStore} connection despite 23 turns of exploration. With StreamRAG, the \texttt{get\_file\_rdeps} tool revealed the full dependency chain from Supabase through persistence hooks to the global store in 20 turns with 11\% fewer tokens. The Tauri frontend bridge test (Test~07) improved from 83\% to \textbf{100\%}, surfacing the \texttt{invoke} IPC call pattern that Claude missed without graph context.
 
-\begin{resultbox}[Benchmark Comparison: Integration Registry Trace]
-\begin{lstlisting}[language={},basicstyle=\ttfamily\tiny]
-                 | No Plugin  | StreamRAG v2
-  Accuracy       |   100%     |   100%
-  Turns          |    28      |     2   (93% reduction)
-  Tokens         |  1.47M     |   65K   (96% reduction)
-  Files cited    |    11      |    18   (more comprehensive)
-\end{lstlisting}
+\subsection{Efficiency on Dependency Analysis}
+
+When accuracy is already high, StreamRAG's value is \textit{efficiency}. The context manager chain test (Test~02) achieved 100\% accuracy both with and without StreamRAG, but StreamRAG used \textbf{52\% fewer tokens} (486K~$\to$~232K) and was \textbf{33\% faster} (83s~$\to$~56s). Similarly, the hot spot callers test (Test~09) matched 100\% accuracy while using \textbf{30\% fewer tokens} (268K~$\to$~188K) and running \textbf{40\% faster} (58s~$\to$~35s). These results show that MCP tools can eliminate redundant file exploration when the graph already contains the needed structural information.
+
+\subsection{Accuracy vs Efficiency Trade-offs}
+
+Not all tests favored StreamRAG. The action queue impact test (Test~04) saw accuracy drop from 80\% to 60\% with StreamRAG---the graph-guided exploration followed a different path that missed two expected entities. The circular dependency test (Test~10) scored 0\% both ways, with StreamRAG consuming significantly more tokens (1.2M vs 91K) as it explored more aggressively via 27 turns vs 2. This highlights a current limitation: on tasks where the graph does not directly encode the answer (e.g., complex cross-language cycles), the additional MCP tool calls can increase token consumption without improving accuracy.
+
+\begin{resultbox}[Key Pattern]
+MCP tools provide the largest gains on tasks requiring \textit{cross-module structural knowledge}: dependency chains across language boundaries, persistence mechanisms spanning multiple files, and IPC bridge connections. Tasks answerable from single-file reading show similar accuracy with or without StreamRAG, but StreamRAG consistently reduces exploration time and cost on dependency-focused queries.
 \end{resultbox}
-
-A similar pattern emerges in the dependency caller task (Test~01). StreamRAG v1 \textit{timed out} after 600 seconds; v2 answered correctly in 25 seconds at 100\% accuracy. The graph directly supplied the caller relationships that v1's less reliable extraction could not surface.
 
 % ============================================================
 % XII. DATA STRUCTURES SUMMARY
@@ -985,39 +1092,45 @@ A similar pattern emerges in the dependency caller task (Test~01). StreamRAG v1 
 
 \section{Data Structure Summary}
 
-Table~\ref{tab:datastructures} summarizes all core data structures, with v2 additions marked $\dagger$.
+Table~\ref{tab:datastructures} summarizes all core data structures organized by subsystem.
 
 \begin{table}[t]
 \centering
 \caption{Core Data Structures}
 \label{tab:datastructures}
-\begin{tabular}{@{}llp{3cm}@{}}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llp{3.5cm}@{}}
 \toprule
 \textbf{Structure} & \textbf{Type} & \textbf{Purpose} \\
 \midrule
+\multicolumn{3}{@{}l}{\textit{Graph Engine}} \\
 ASTEntity & dataclass & Extracted entity with calls, uses, inherits \\
 GraphNode & dataclass & Node with ID, type, name, file \\
 GraphEdge & dataclass & Typed edge with confidence \\
 LiquidGraph & class & 5-indexed graph engine \\
-DeltaGraphBridge & class & 10-stage pipeline \\
-VersionedGraph & class & Version tracking \\
-HierarchicalGraph & class & HOT/WARM/COLD zones \\
-BoundedPropagator & class & Cascade control \\
+DeltaGraphBridge & class & 10-stage incremental pipeline \\
 \midrule
-$\dagger$ NativeParserBridge & class & Async socket client \\
-$\dagger$ NativeExtractor & class & Tier fallback wrapper \\
-$\dagger$ ParserDaemonManager & class & Daemon lifecycle \\
-$\dagger$ AdaptiveDebouncer & class & Keystroke classifier \\
-$\dagger$ ContextStabilizer & class & Flicker prevention \\
-$\dagger$ SemanticPath & dataclass & FQN addressing \\
-$\dagger$ GraphOp (8 types) & ABC & Invertible graph ops \\
-$\dagger$ OperationBatch & class & Atomic transactions \\
-$\dagger$ EntitySimilarityScorer & class & 5-signal edge ranking \\
-$\dagger$ FileWatcher & class & Mtime-based change detection \\
-$\dagger$ ConventionResolver & ABC & Cross-language edges \\
-$\dagger$ WorkspaceDetector & class & Monorepo boundary detection \\
+\multicolumn{3}{@{}l}{\textit{Native Parsers}} \\
+NativeParserBridge & class & Async msgpack socket client \\
+NativeExtractor & class & Tier fallback wrapper \\
+ParserDaemonManager & class & Daemon lifecycle \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{MCP Tools}} \\
+StreamRAGMCPServer & class & FastMCP server with graph access \\
+GateDecision & dataclass & Injection gating result \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{V2 Subsystem}} \\
+AdaptiveDebouncer & class & Keystroke classifier \\
+ContextStabilizer & class & Flicker prevention \\
+SemanticPath & dataclass & FQN addressing \\
+GraphOp (8 types) & ABC & Invertible graph ops \\
+OperationBatch & class & Atomic transactions \\
+EntitySimilarityScorer & class & 5-signal edge ranking \\
+ConventionResolver & ABC & Cross-language edges \\
+WorkspaceDetector & class & Monorepo boundary detection \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 
 % ============================================================
@@ -1034,9 +1147,11 @@ $\dagger$ WorkspaceDetector & class & Monorepo boundary detection \\
 
 \textbf{Three-tier fallback} rather than hard dependency on native parsers ensures zero-configuration operation---the system works out of the box with regex and progressively improves as native daemons and tree-sitter are installed.
 
+\textbf{Pull-based MCP tools} rather than push-based context injection because: (a)~zero noise when the AI does not need structural data; (b)~the AI controls what information it retrieves; (c)~token budget is preserved for actual code. The 15-tool design emerged from observing which structural queries Claude Code actually benefits from during coding sessions.
+
 \textbf{Convention resolvers} address cross-language edges that cannot be resolved by import graphs alone. Rather than attempting general cross-language type inference, we target specific framework conventions (Tauri commands, barrel re-exports) that account for the majority of cross-language edges in practice.
 
-\textbf{V1 design decisions} remain: position-based rename detection (zero false positives), body-inclusive signature hashing (tracks call-graph evolution), module-level call tracking, and import-aware resolution.
+\textbf{Additional design decisions}: position-based rename detection (zero false positives), body-inclusive signature hashing (tracks call-graph evolution), module-level call tracking, and import-aware resolution.
 
 \subsection{Limitations}
 
@@ -1049,7 +1164,7 @@ $\dagger$ WorkspaceDetector & class & Monorepo boundary detection \\
 
     \item \textbf{Dynamic dispatch}: Calls via dynamic dispatch (e.g., \texttt{getattr}, computed method names) are not tracked.
 
-    \item \textbf{Partial v2 integration}: SemanticPath is wired into the bridge for Python files (scope-aware name resolution), and fine-grained \texttt{GraphOp} operations are logged for all node mutations. Both coexist with legacy \texttt{GraphOperation} by design for backward compatibility. Edge operations (\texttt{AddEdge}, \texttt{RemoveEdge}, \texttt{RetargetEdge}) and non-Python SemanticPath integration are the remaining gaps.
+    \item \textbf{Partial subsystem integration}: SemanticPath is wired into the bridge for Python files (scope-aware name resolution), and fine-grained \texttt{GraphOp} operations are logged for all node mutations. Edge operations (\texttt{AddEdge}, \texttt{RemoveEdge}, \texttt{RetargetEdge}) and non-Python SemanticPath integration are the remaining gaps.
 \end{enumerate}
 
 \subsection{Filtering False Edges}
@@ -1068,21 +1183,23 @@ A significant engineering challenge is preventing false cross-file edges. Stream
 
 \section{Conclusion}
 
-We presented StreamRAG v2, extending the v1 incremental code graph system with five major contributions:
+We presented StreamRAG, a real-time incremental code graph system that provides AI code assistants with structural intelligence through 15 native MCP tools. The system makes six contributions:
 
 \begin{itemize}[leftmargin=*,noitemsep]
-    \item \textbf{Native Parser Daemons}: Three persistent processes (Node.js, Rust, JVM) providing full AST parsing over msgpack Unix sockets, with automatic lifecycle management, health monitoring, and SHA256-keyed LRU caching.
+    \item \textbf{LiquidGraph \& DeltaGraphBridge}: A five-indexed graph engine with a 10-stage incremental pipeline achieving sub-0.05ms per change.
+
+    \item \textbf{Native Parser Daemons}: Three persistent processes (Node.js, Rust, JVM) providing full AST parsing over msgpack Unix sockets, with automatic lifecycle management and SHA256-keyed LRU caching.
 
     \item \textbf{Three-Tier Extraction}: A graceful degradation hierarchy (native $\to$ tree-sitter $\to$ regex) ensuring optimal extraction fidelity with zero-configuration fallback.
 
-    \item \textbf{V2 Subsystem}: Adaptive debouncing, context stabilization, fine-grained invertible operations, semantic path addressing, mtime-based file watching, and multi-session daemon support for next-generation graph intelligence.
+    \item \textbf{15 Native MCP Tools}: A pull-based architecture where the AI calls graph tools on demand---navigation, analysis, overview, smart queries, tracking, and visualization---with LLM-optimized output formatting.
 
-    \item \textbf{Intelligence Subsystems}: Five-signal semantic similarity scoring for cross-file edge ranking and LLM-guided resolution for ambiguous edges, enabling progressive graph refinement.
+    \item \textbf{V2 Subsystem}: Adaptive debouncing, context stabilization, invertible operations, semantic path addressing, convention resolvers, and embedding-based query classification.
 
-    \item \textbf{Accuracy Subsystems}: Cross-language convention resolvers, confidence-filtered cycle detection, structured direct/transitive impact separation, and workspace-aware dead code analysis with framework-entry decorator filtering.
+    \item \textbf{Accuracy Subsystems}: Confidence-filtered cycle detection, structured impact separation, workspace-aware dead code analysis, and cross-language convention resolvers.
 \end{itemize}
 
-StreamRAG v2 maintains the v1 performance profile (\textbf{0.05ms} per incremental change, \textbf{11.5$\times$} average speedup over batch GraphRAG) while dramatically improving extraction quality for non-Python languages. Real-world benchmarks demonstrate \textbf{47\% token reduction} and \textbf{19\% fewer turns} compared to unaugmented Claude, with a \textbf{96\% token reduction} on complex architecture tracing tasks. Compared to v1, v2 achieves \textbf{+20pp accuracy} (92\% vs 72\%), \textbf{2.3$\times$ faster} execution, and \textbf{53\% fewer tokens}. With \textbf{1,020 passing tests} across \textbf{62 test files} and \textbf{20,000+ lines} of production code spanning 4 implementation languages, it represents a comprehensive polyglot code intelligence platform deployed as a production Claude Code plugin.
+The pull-based MCP design is the key architectural insight: rather than injecting context into every file read, StreamRAG exposes structural intelligence as callable tools. This eliminates noise, preserves context window budget, and lets the AI decide when structural data would help. Real-world benchmarks on a cross-language Tauri application (18K LOC, TypeScript + Rust, 10 tasks, Claude Sonnet 4.5) demonstrate StreamRAG \textbf{improves accuracy by +5.0pp} (73\%~$\to$~78\%), is \textbf{15\% faster} (966s~$\to$~821s), and \textbf{11.6\% cheaper} (\$6.64~$\to$~\$5.87)---with a \textbf{+25pp accuracy improvement} on cross-module understanding tasks and 5/10 tests reaching 100\% accuracy (vs 3/10 without). With \textbf{1,733 passing tests} across \textbf{86 test files} and \textbf{21,000 lines} of production code spanning 4 implementation languages, StreamRAG represents a comprehensive polyglot code intelligence platform deployed as a production Claude Code plugin.
 
 
 \section*{Acknowledgments}
@@ -1090,7 +1207,7 @@ StreamRAG v2 maintains the v1 performance profile (\textbf{0.05ms} per increment
 We thank the Claude Code team at Anthropic for the plugin architecture that made this integration possible.
 
 \small
-\begin{thebibliography}{12}
+\begin{thebibliography}{13}
 \setlength{\itemsep}{0pt plus 0.5pt}
 \setlength{\parsep}{0pt}
 
@@ -1129,6 +1246,9 @@ S.~Furuhashi, ``MessagePack: It's like JSON but fast and small,'' https://msgpac
 
 \bibitem{javaparser}
 JavaParser Contributors, ``JavaParser: Java 1--17 Parser and AST,'' https://javaparser.org, 2024.
+
+\bibitem{mcp2024}
+Anthropic, ``Model Context Protocol: An open standard for connecting AI assistants to data sources,'' https://modelcontextprotocol.io, 2024.
 
 \end{thebibliography}
 

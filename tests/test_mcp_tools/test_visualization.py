@@ -196,7 +196,7 @@ class TestShortLabel:
 class TestRenderMermaid:
     def test_basic_output(self):
         nodes = ["src/auth.py", "src/db.py"]
-        edges = [("src/auth.py", "src/db.py")]
+        edges = [("src/auth.py", "src/db.py", "calls")]
         result = _render_mermaid(nodes, edges, is_file_graph=True)
         assert "flowchart LR" in result
         assert "src_auth_py" in result
@@ -211,14 +211,14 @@ class TestRenderMermaid:
 
     def test_entity_labels_unchanged(self):
         nodes = ["validate_token", "hash_password"]
-        edges = [("validate_token", "hash_password")]
+        edges = [("validate_token", "hash_password", "calls")]
         result = _render_mermaid(nodes, edges, is_file_graph=False)
         assert '"validate_token"' in result
         assert '"hash_password"' in result
 
     def test_multiple_edges(self):
         nodes = ["a.py", "b.py", "c.py"]
-        edges = [("a.py", "b.py"), ("a.py", "c.py")]
+        edges = [("a.py", "b.py", "calls"), ("a.py", "c.py", "calls")]
         result = _render_mermaid(nodes, edges, is_file_graph=True)
         assert result.count("-->") == 2
 
@@ -231,7 +231,7 @@ class TestRenderMermaid:
 class TestRenderDot:
     def test_basic_output(self):
         nodes = ["src/auth.py", "src/db.py"]
-        edges = [("src/auth.py", "src/db.py")]
+        edges = [("src/auth.py", "src/db.py", "calls")]
         result = _render_dot(nodes, edges, is_file_graph=True)
         assert "digraph deps" in result
         assert "rankdir=LR" in result
@@ -252,7 +252,7 @@ class TestRenderDot:
 
     def test_multiple_edges(self):
         nodes = ["a", "b", "c"]
-        edges = [("a", "b"), ("a", "c")]
+        edges = [("a", "b", "calls"), ("a", "c", "calls")]
         result = _render_dot(nodes, edges, is_file_graph=False)
         assert result.count("->") == 2
 
@@ -269,10 +269,10 @@ class TestBfsFileDeps:
         assert "src/api.py" in nodes
         assert "src/auth.py" in nodes  # outgoing
         assert "src/main.py" in nodes  # incoming
-        # api -> auth edge
-        assert ("src/api.py", "src/auth.py") in edges
+        # api -> auth edge (3-element tuple with edge_type)
+        assert ("src/api.py", "src/auth.py", "calls") in edges
         # main -> api edge
-        assert ("src/main.py", "src/api.py") in edges
+        assert ("src/main.py", "src/api.py", "calls") in edges
 
     def test_depth_2_reaches_further(self, chain_graph):
         """Depth 2 from api.py should also find db.py."""
@@ -299,6 +299,13 @@ class TestBfsFileDeps:
         # Check no duplicate edge tuples
         assert len(edges) == len(set(edges))
 
+    def test_edges_have_edge_type(self, chain_graph):
+        """All edges should be 3-element tuples with edge_type."""
+        nodes, edges = _bfs_file_deps(chain_graph, "src/api.py", 2)
+        for edge in edges:
+            assert len(edge) == 3, f"Edge should be 3-tuple, got {edge}"
+            assert edge[2] == "calls"
+
 
 # ===================================================================
 # _bfs_entity_deps
@@ -309,34 +316,48 @@ class TestBfsEntityDeps:
     def test_basic(self, chain_graph):
         """BFS from handle -> finds validate (outgoing) and startup (incoming)."""
         handle_id = "src/api.py:function:handle"
-        names, edges = _bfs_entity_deps(chain_graph, handle_id, 1)
-        assert "handle" in names
-        assert "validate" in names
-        assert "startup" in names
-        assert ("handle", "validate") in edges
-        assert ("startup", "handle") in edges
+        entities, edges = _bfs_entity_deps(chain_graph, handle_id, 1)
+        entity_names = [info[0] for info in entities]
+        assert "handle" in entity_names
+        assert "validate" in entity_names
+        assert "startup" in entity_names
+        assert ("handle", "validate", "calls") in edges
+        assert ("startup", "handle", "calls") in edges
+
+    def test_entity_info_tuples(self, chain_graph):
+        """Entity info should be (name, type, file_path) tuples."""
+        handle_id = "src/api.py:function:handle"
+        entities, edges = _bfs_entity_deps(chain_graph, handle_id, 1)
+        for info in entities:
+            assert len(info) == 3, f"Entity info should be 3-tuple, got {info}"
+            name, node_type, file_path = info
+            assert isinstance(name, str)
+            assert isinstance(node_type, str)
+            assert isinstance(file_path, str)
 
     def test_depth_limits(self, chain_graph):
         """Depth 1 from handle should not reach query."""
         handle_id = "src/api.py:function:handle"
-        names, edges = _bfs_entity_deps(chain_graph, handle_id, 1)
-        assert "query" not in names
+        entities, edges = _bfs_entity_deps(chain_graph, handle_id, 1)
+        entity_names = [info[0] for info in entities]
+        assert "query" not in entity_names
 
     def test_depth_2_reaches_further(self, chain_graph):
         """Depth 2 from handle should reach query."""
         handle_id = "src/api.py:function:handle"
-        names, edges = _bfs_entity_deps(chain_graph, handle_id, 2)
-        assert "query" in names
+        entities, edges = _bfs_entity_deps(chain_graph, handle_id, 2)
+        entity_names = [info[0] for info in entities]
+        assert "query" in entity_names
 
     def test_nonexistent_node(self, chain_graph):
         """Nonexistent node ID -> empty results."""
-        names, edges = _bfs_entity_deps(chain_graph, "nonexistent", 2)
-        assert names == []
+        entities, edges = _bfs_entity_deps(chain_graph, "nonexistent", 2)
+        assert entities == []
         assert edges == []
 
 
 # ===================================================================
-# tool_visualize_deps — file target
+# tool_visualize_deps -- file target
 # ===================================================================
 
 
@@ -384,7 +405,7 @@ class TestVisualizeDepsFile:
 
 
 # ===================================================================
-# tool_visualize_deps — entity target
+# tool_visualize_deps -- entity target
 # ===================================================================
 
 
@@ -413,7 +434,7 @@ class TestVisualizeDepsEntity:
 
 
 # ===================================================================
-# tool_visualize_deps — edge cases
+# tool_visualize_deps -- edge cases
 # ===================================================================
 
 
@@ -472,3 +493,72 @@ class TestVisualizeDepsEdgeCases:
         """Format parameter whitespace should be trimmed."""
         result = tool_visualize_deps(chain_server, "src/api.py", format=" mermaid ")
         assert "flowchart LR" in result
+
+
+# ===================================================================
+# Enhanced tests -- _render_mermaid
+# ===================================================================
+
+
+class TestRenderMermaidEnhanced:
+    def test_edge_labels(self):
+        nodes = ["src/auth.py", "src/db.py"]
+        edges = [("src/auth.py", "src/db.py", "calls")]
+        result = _render_mermaid(nodes, edges, is_file_graph=True)
+        assert "|calls|" in result
+
+    def test_target_highlighting(self):
+        nodes = ["src/auth.py", "src/db.py"]
+        edges = [("src/auth.py", "src/db.py", "calls")]
+        result = _render_mermaid(nodes, edges, is_file_graph=True, target_node="src/auth.py")
+        assert "stroke:#f66" in result
+        assert "[[" in result
+
+    def test_subgraph_grouping(self):
+        nodes = ["src/auth.py", "src/db.py", "lib/utils.py"]
+        edges = [("src/auth.py", "lib/utils.py", "imports")]
+        result = _render_mermaid(nodes, edges, is_file_graph=True)
+        assert "subgraph" in result
+
+    def test_multiple_edge_types_combined(self):
+        nodes = ["a", "b"]
+        edges = [("a", "b", "calls"), ("a", "b", "imports")]
+        result = _render_mermaid(nodes, edges, is_file_graph=False)
+        assert "calls" in result
+        assert "imports" in result
+
+
+# ===================================================================
+# Enhanced tests -- _render_dot
+# ===================================================================
+
+
+class TestRenderDotEnhanced:
+    def test_edge_labels(self):
+        nodes = ["src/auth.py", "src/db.py"]
+        edges = [("src/auth.py", "src/db.py", "calls")]
+        result = _render_dot(nodes, edges, is_file_graph=True)
+        assert 'label="calls"' in result
+
+    def test_target_highlighting(self):
+        nodes = ["src/auth.py", "src/db.py"]
+        edges = [("src/auth.py", "src/db.py", "calls")]
+        result = _render_dot(nodes, edges, is_file_graph=True, target_node="src/auth.py")
+        assert "bold" in result or "red" in result
+
+
+# ===================================================================
+# Enhanced tests -- tool_visualize_deps
+# ===================================================================
+
+
+class TestVisualizeDepsEnhanced:
+    def test_stats_appended(self, chain_server):
+        result = tool_visualize_deps(chain_server, "src/api.py")
+        assert "files" in result
+        assert "edges" in result
+        assert "depth=" in result
+
+    def test_target_highlighted_in_output(self, chain_server):
+        result = tool_visualize_deps(chain_server, "src/api.py")
+        assert "stroke:#f66" in result or "[[" in result

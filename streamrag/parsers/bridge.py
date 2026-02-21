@@ -96,7 +96,8 @@ class NativeParserBridge:
         try:
             resp = await self._send_request("shutdown")
             return resp is not None and resp.get("ok", False)
-        except Exception:
+        except Exception as exc:
+            logger.debug("Shutdown request failed for %s: %s", self._socket_path, exc)
             return False
 
     async def _send_request(self, action: str, **kwargs) -> Optional[Dict[str, Any]]:
@@ -120,5 +121,5 @@ class NativeParserBridge:
             writer.close()
             try:
                 await writer.wait_closed()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed to close writer for %s: %s", self._socket_path, exc)

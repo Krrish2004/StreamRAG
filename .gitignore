@@ -16,6 +16,27 @@ build/
 # Benchmark results (machine-specific)
 benchmarks/results/
 
+# Environment & secrets
+.env
+.env.*
+
+# OS files
+.DS_Store
+
+# Editor temp files
+*.swp
+*.swo
+*~
+
+# Node.js (parser daemons)
+node_modules/
+
+# Rust builds (parser daemons)
+target/
+
+# Log files
+*.log
+
 # Package manager locks
 uv.lock
 paper/streamrag.tex

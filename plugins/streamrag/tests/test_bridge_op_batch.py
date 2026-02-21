@@ -17,32 +17,33 @@ from streamrag.models import CodeChange
 
 
 class TestBridgeOperationBatch(unittest.TestCase):
-    """Test that process_change populates _op_log with V2 GraphOps."""
+    """Test that process_change populates _last_batch with V2 GraphOps."""
 
     def setUp(self):
         self.bridge = DeltaGraphBridge()
 
     def test_op_log_populated_on_add(self):
-        """Adding a new function should populate _op_log with AddNode."""
+        """Adding a new function should produce a batch with AddNode."""
         change = CodeChange(
             file_path="foo.py",
             old_content="",
             new_content="def hello():\n    pass\n",
         )
         self.bridge.process_change(change)
-        self.assertGreater(len(self.bridge._op_log), 0)
-        # Check that at least one op is an AddNode
-        from streamrag.v2.operations import AddNode
-        add_ops = [op for op in self.bridge._op_log if isinstance(op, AddNode)]
+        # Op log is cleared after batching
+        self.assertEqual(len(self.bridge._op_log), 0)
+        # Check that _last_batch contains AddNode ops
+        from streamrag.v2.operations import AddNode, OperationBatch
+        self.assertIsInstance(self.bridge._last_batch, OperationBatch)
+        add_ops = [op for op in self.bridge._last_batch.operations if isinstance(op, AddNode)]
         self.assertGreater(len(add_ops), 0)
 
     def test_op_log_populated_on_remove(self):
-        """Removing a function should add RemoveNode to _op_log."""
+        """Removing a function should produce a batch with RemoveNode."""
         self.bridge.process_change(CodeChange(
             file_path="foo.py", old_content="",
             new_content="def hello():\n    pass\n\ndef goodbye():\n    pass\n",
         ))
-        self.bridge._op_log.clear()
 
         self.bridge.process_change(CodeChange(
             file_path="foo.py",
@@ -50,16 +51,15 @@ class TestBridgeOperationBatch(unittest.TestCase):
             new_content="def hello():\n    pass\n",
         ))
         from streamrag.v2.operations import RemoveNode
-        remove_ops = [op for op in self.bridge._op_log if isinstance(op, RemoveNode)]
+        remove_ops = [op for op in self.bridge._last_batch.operations if isinstance(op, RemoveNode)]
         self.assertGreater(len(remove_ops), 0)
 
     def test_op_log_populated_on_modify(self):
-        """Modifying a function body should add UpdateNode to _op_log."""
+        """Modifying a function body should produce a batch with UpdateNode."""
         self.bridge.process_change(CodeChange(
             file_path="foo.py", old_content="",
             new_content="def hello():\n    pass\n",
         ))
-        self.bridge._op_log.clear()
 
         self.bridge.process_change(CodeChange(
             file_path="foo.py",
@@ -67,7 +67,7 @@ class TestBridgeOperationBatch(unittest.TestCase):
             new_content="def hello():\n    return 42\n",
         ))
         from streamrag.v2.operations import UpdateNode
-        update_ops = [op for op in self.bridge._op_log if isinstance(op, UpdateNode)]
+        update_ops = [op for op in self.bridge._last_batch.operations if isinstance(op, UpdateNode)]
         self.assertGreater(len(update_ops), 0)
 
     def test_last_batch_set(self):
@@ -80,19 +80,23 @@ class TestBridgeOperationBatch(unittest.TestCase):
         from streamrag.v2.operations import OperationBatch
         self.assertIsInstance(self.bridge._last_batch, OperationBatch)
 
-    def test_op_log_cleared_per_file(self):
-        """_op_log should accumulate across calls (not clear per call)."""
+    def test_op_log_cleared_per_call(self):
+        """_op_log is cleared after each process_change (batched into _last_batch)."""
         self.bridge.process_change(CodeChange(
             file_path="a.py", old_content="",
             new_content="def a():\n    pass\n",
         ))
-        count_after_first = len(self.bridge._op_log)
+        # Op log should be cleared after batching
+        self.assertEqual(len(self.bridge._op_log), 0)
+        # But last_batch should have the ops
+        from streamrag.v2.operations import OperationBatch
+        self.assertIsInstance(self.bridge._last_batch, OperationBatch)
 
         self.bridge.process_change(CodeChange(
             file_path="b.py", old_content="",
             new_content="def b():\n    pass\n",
         ))
-        self.assertGreater(len(self.bridge._op_log), count_after_first)
+        self.assertEqual(len(self.bridge._op_log), 0)
 
 
 if __name__ == "__main__":

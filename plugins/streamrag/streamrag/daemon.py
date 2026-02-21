@@ -42,6 +42,22 @@ from streamrag.storage.memory import (
 from streamrag.languages.registry import create_default_registry
 from streamrag.parsers.manager import ParserDaemonManager
 
+# Gating imports (always available — pure Python)
+from streamrag.gating.injection_gate import InjectionGate, GateDecision
+from streamrag.agent.context_builder import format_hub_context, format_impact_context, format_cluster_context
+
+# Embedding imports (optional — depend on fastembed / scikit-learn)
+try:
+    from streamrag.embeddings.index import EmbeddingIndex
+    from streamrag.embeddings.scorer import HybridScorer
+    from streamrag.embeddings.cluster import SubsystemClusterer
+    # Also verify fastembed is installed (model.py imports it lazily)
+    import importlib
+    importlib.import_module("fastembed")
+    HAS_EMBEDDINGS = True
+except ImportError:
+    HAS_EMBEDDINGS = False
+
 logger = logging.getLogger("streamrag.daemon")
 
 # ============================================================================
@@ -204,11 +220,20 @@ class StreamRAGDaemon:
         self._context_stabilizer = None  # Set in _load_or_create_bridge
         self._session_manager = None  # Set in _load_or_create_bridge
         self._propagation_task: Optional[asyncio.Task] = None
+        self._debounce_task: Optional[asyncio.Task] = None
 
         # File watcher state
         self._file_mtimes: Dict[str, float] = {}  # file_path -> last mtime
         self._file_watch_task: Optional[asyncio.Task] = None
         self._file_watch_initialized: bool = False
+
+        # Embedding index and clusterer (lazily initialized — not at startup)
+        self._embedding_index = None  # EmbeddingIndex or None
+        self._clusterer = None  # SubsystemClusterer or None
+        self._last_read_context = None
+
+        # Session change tracking (for MCP session_changes tool)
+        self._session_changes: List[Dict[str, Any]] = []
 
     # ---- lifecycle --------------------------------------------------------
 
@@ -288,6 +313,65 @@ class StreamRAGDaemon:
             self.bridge = self._load_or_create_bridge()
         return self.bridge
 
+    def _ensure_embedding_index(self):
+        """Lazily build or load the embedding index and clusterer.
+
+        Returns the EmbeddingIndex, or None if embeddings are unavailable.
+        The index is cached so subsequent calls are free.
+        """
+        if self._embedding_index is not None:
+            return self._embedding_index
+
+        if not HAS_EMBEDDINGS:
+            return None
+
+        try:
+            bridge = self._ensure_bridge()
+            if bridge.graph.node_count == 0:
+                return None
+
+            # Determine cache path
+            proj_hash = hashlib.sha256(self.project_path.encode()).hexdigest()[:12]
+            cache_dir = os.path.expanduser("~/.claude/streamrag/embeddings")
+            os.makedirs(cache_dir, exist_ok=True)
+            cache_path = os.path.join(cache_dir, f"index_{proj_hash}.npz")
+
+            # Try loading from disk first
+            index = None
+            if os.path.exists(cache_path):
+                try:
+                    index = EmbeddingIndex.load(cache_path)
+                    logger.info("Loaded embedding index from cache (%d nodes)", index.size)
+                except Exception as e:
+                    logger.warning("Failed to load embedding cache: %s", e)
+                    index = None
+
+            # Build from scratch if cache miss or stale
+            if index is None or index.size == 0:
+                index = EmbeddingIndex()
+                index.build_from_graph(bridge.graph)
+                logger.info("Built embedding index (%d nodes)", index.size)
+                try:
+                    index.save(cache_path)
+                except Exception as e:
+                    logger.warning("Failed to save embedding index: %s", e)
+
+            self._embedding_index = index
+
+            # Fit clusterer
+            try:
+                clusterer = SubsystemClusterer()
+                clusterer.fit(index)
+                self._clusterer = clusterer
+                logger.info("Fitted %d clusters", len(clusterer.clusters))
+            except Exception as e:
+                logger.warning("Failed to fit clusterer: %s", e)
+
+            return self._embedding_index
+        except Exception as e:
+            logger.warning("Failed to build embedding index: %s", e)
+            return None
+
     def _maybe_auto_init(self, max_files: int = AUTO_INIT_MAX_FILES, timeout_s: float = AUTO_INIT_TIMEOUT_SECONDS) -> None:
         """Auto-initialize graph from project directory (idempotent)."""
         if self._initialized:
@@ -355,7 +439,7 @@ class StreamRAGDaemon:
         Returns True if file was processed successfully, False otherwise.
         """
         try:
-            with open(fpath, "r") as f:
+            with open(fpath, "r", encoding="utf-8") as f:
                 content = f.read()
         except (IOError, UnicodeDecodeError):
             return False
@@ -363,6 +447,21 @@ class StreamRAGDaemon:
         change = CodeChange(file_path=rel_path, old_content="", new_content=content)
         bridge.process_change(change)
         return True
+
+    def _remove_file_from_embedding_index(self, file_path: str, bridge: DeltaGraphBridge) -> None:
+        """Remove all nodes for a file from the embedding index.
+
+        Called before bridge.remove_file() so that node IDs are still
+        available in the graph for lookup.
+        """
+        if self._embedding_index is None:
+            return
+        try:
+            nodes = bridge.graph.get_nodes_by_file(file_path)
+            for node in nodes:
+                self._embedding_index.remove_node(node.id)
+        except Exception as e:
+            logger.warning("Embedding index removal failed for %s: %s", file_path, e)
 
     def _cleanup_deleted_files(self) -> None:
         """Remove nodes for files that no longer exist on disk (every Nth call)."""
@@ -377,6 +476,7 @@ class StreamRAGDaemon:
             if not os.path.isabs(file_path):
                 check_path = os.path.join(self.project_path, file_path)
             if not os.path.exists(check_path):
+                self._remove_file_from_embedding_index(file_path, bridge)
                 bridge.remove_file(file_path)
                 self._dirty = True
 
@@ -484,6 +584,7 @@ class StreamRAGDaemon:
             in _cleanup() after the server loop exits.
         """
         self._save_if_dirty()
+        self._parser_manager.stop_all()
         if self._server:
             self._server.close()
         return {"ok": True}
@@ -519,8 +620,27 @@ class StreamRAGDaemon:
         if not ops:
             return {}
 
+        # Update embedding index for changed nodes (if already built)
+        if self._embedding_index is not None:
+            try:
+                changed_nodes = bridge.graph.get_nodes_by_file(file_path)
+                if changed_nodes:
+                    self._embedding_index.update_nodes_batch(changed_nodes)
+            except Exception as e:
+                logger.warning("Embedding update failed for %s: %s", file_path, e)
+
         # Build response message
         msg = self._build_change_summary(ops, file_path, bridge)
+
+        # Track session change for MCP session_changes tool
+        add_count = sum(1 for op in ops if op.op_type == "add_node")
+        remove_count = sum(1 for op in ops if op.op_type == "remove_node")
+        change_type = "added" if remove_count == 0 and add_count > 0 else "modified"
+        self._session_changes.append({
+            "file": file_path,
+            "ops": len(ops),
+            "type": change_type,
+        })
 
         # Invalidate context stabilizer cache
         if self._context_stabilizer:
@@ -546,7 +666,7 @@ class StreamRAGDaemon:
         """
         read_path = abs_file_path if os.path.isabs(abs_file_path) else os.path.join(self.project_path, file_path)
         try:
-            with open(read_path, "r") as f:
+            with open(read_path, "r", encoding="utf-8") as f:
                 return f.read()
         except (IOError, OSError):
             return None
@@ -559,22 +679,22 @@ class StreamRAGDaemon:
         """
         try:
             from streamrag.v2.debouncer import DebounceTier
-            tier = self._classify_change_tier(old_content, new_content)
-            if tier < DebounceTier.STATEMENT:
-                # Buffer this change
-                self._debounce_buffers[file_path] = {
-                    "new_content": new_content,
-                    "old_content": old_content,
-                    "timestamp": time.time(),
-                    "abs_file_path": abs_file_path,
-                    "project_path": project_path,
-                }
-                return True
-            # Clear buffer for this file if any
-            self._debounce_buffers.pop(file_path, None)
-            return False
         except ImportError:
             return False  # Debouncer not available, process immediately
+        tier = self._classify_change_tier(old_content, new_content)
+        if tier < DebounceTier.STATEMENT:
+            # Buffer this change
+            self._debounce_buffers[file_path] = {
+                "new_content": new_content,
+                "old_content": old_content,
+                "timestamp": time.time(),
+                "abs_file_path": abs_file_path,
+                "project_path": project_path,
+            }
+            return True
+        # Clear buffer for this file if any
+        self._debounce_buffers.pop(file_path, None)
+        return False
 
     def _process_file_change(self, bridge: DeltaGraphBridge, file_path: str,
                             old_content: str, new_content: str) -> List:
@@ -616,7 +736,7 @@ class StreamRAGDaemon:
         """
         breaking = []
         for op in ops:
-            if op.op_type == "remove_node" and op.properties.get("had_callers"):
+            if op.op_type == "remove_node" and getattr(op, 'properties', None) and op.properties.get("had_callers"):
                 callers = op.properties["had_callers"]
                 breaking.append(
                     f"{op.properties['name']} removed (used by {', '.join(callers[:MAX_CALLERS_DISPLAY])})"
@@ -640,8 +760,8 @@ class StreamRAGDaemon:
                 new_dead = [n for n in dead if n.name in new_adds]
                 if new_dead:
                     warnings.append(f"New unused: {', '.join(n.name for n in new_dead[:MAX_CALLERS_DISPLAY])}")
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("Warning generation failed: %s", e)
         return warnings
 
     def handle_get_read_context(self, req: dict) -> dict:
@@ -672,8 +792,29 @@ class StreamRAGDaemon:
         if cached_result:
             return cached_result
 
-        # Build context message
-        msg = self._build_context_message(file_path, nodes, bridge)
+        # Use gating to decide injection format
+        msg = None
+        gate_silence = False
+        try:
+            gate = InjectionGate(bridge.graph)
+            decision = gate.should_inject_on_read(file_path)
+            if not decision.should_inject:
+                gate_silence = True
+            elif decision.format_type == "hub":
+                msg = format_hub_context(bridge, file_path, budget=decision.budget)
+            elif decision.format_type == "mini":
+                msg = self._build_context_message(file_path, nodes, bridge, budget=decision.budget)
+        except Exception as e:
+            logger.warning("Gating failed for read context, falling back: %s", e)
+
+        # Gate says silence — respect it, inject nothing
+        if gate_silence:
+            return {}
+
+        # Fallback to existing context builder (only if gating didn't produce a message)
+        if msg is None:
+            msg = self._build_context_message(file_path, nodes, bridge)
+
         result = {"systemMessage": msg}
 
         # Cache result if stabilizer available
@@ -691,7 +832,7 @@ class StreamRAGDaemon:
             return file_path, nodes
 
         # Try fuzzy matching
-        for fp in set(n.file_path for n in bridge.graph._nodes.values()):
+        for fp in set(bridge.graph._nodes_by_file.keys()):
             if fp.endswith(file_path) or file_path.endswith(fp) or file_path in fp:
                 nodes = bridge.graph.get_nodes_by_file(fp)
                 return fp, nodes
@@ -714,22 +855,34 @@ class StreamRAGDaemon:
             return None
 
         # Return cached result — skip expensive context rebuild
-        if hasattr(self, '_last_read_context') and self._last_read_context.get("file") == file_path:
+        if self._last_read_context is not None and self._last_read_context.get("file") == file_path:
             return self._last_read_context.get("result", {})
 
         return None
 
-    def _build_context_message(self, file_path: str, nodes: List, bridge: DeltaGraphBridge) -> str:
+    def _build_context_message(self, file_path: str, nodes: List, bridge: DeltaGraphBridge,
+                               budget: Optional[int] = None) -> str:
         """Build context message for file read.
 
         Tries rich context builder, falls back to simple entity count.
+
+        Args:
+            file_path: Path to the file.
+            nodes: List of graph nodes for this file.
+            bridge: The DeltaGraphBridge instance.
+            budget: Optional token budget override. If None, uses env var or default.
         """
-        budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", str(DEFAULT_CONTEXT_BUDGET)))
+        if budget is None:
+            try:
+                budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", DEFAULT_CONTEXT_BUDGET))
+            except (ValueError, TypeError):
+                budget = DEFAULT_CONTEXT_BUDGET
         try:
             from streamrag.agent.context_builder import get_context_for_file, format_rich_context
             context = get_context_for_file(bridge, file_path)
             return format_rich_context(context, max_chars=budget)
-        except Exception:
+        except Exception as e:
+            logger.warning("Context builder failed for %s: %s", file_path, e)
             basename = os.path.basename(file_path)
             entity_count = len([n for n in nodes if n.type in ("function", "class")])
             return f"[StreamRAG] {basename}: {entity_count} entities"
@@ -841,17 +994,91 @@ class StreamRAGDaemon:
         if bridge.graph.node_count == 0:
             return {}
 
-        # Try classifying as a relationship query
+        # Try classifying as a relationship query (existing path)
         query_result = self._try_classify_as_query(user_prompt, bridge)
         if query_result:
             return query_result
 
-        # Scan for entity/file mentions in the prompt
+        # Use gating to classify the query and decide format
+        try:
+            gate = InjectionGate(bridge.graph)
+            decision = gate.classify_query(user_prompt)
+
+            if decision.format_type == "silence":
+                return {}
+
+            if decision.format_type == "impact":
+                # Use HybridScorer if embedding index is available
+                gated_result = self._try_impact_context(user_prompt, bridge, decision)
+                if gated_result:
+                    return gated_result
+
+            if decision.format_type == "cluster":
+                # Use SubsystemClusterer if available
+                gated_result = self._try_cluster_context(user_prompt, bridge, decision)
+                if gated_result:
+                    return gated_result
+        except Exception as e:
+            logger.warning("Gating failed for user prompt, falling back: %s", e)
+
+        # Fallback: scan for entity/file mentions in the prompt
         words = self._extract_words_from_prompt(user_prompt)
         matches = self._find_entity_matches(words, bridge)
         matches.extend(self._find_file_matches(words, bridge, matches))
 
         return self._format_matches_response(matches)
+
+    def _try_impact_context(self, prompt: str, bridge: DeltaGraphBridge,
+                            decision: GateDecision) -> Optional[dict]:
+        """Try to build impact context using HybridScorer.
+
+        Lazily builds the embedding index if not yet initialized.
+        Returns systemMessage dict if successful, None to fall back.
+        """
+        if not HAS_EMBEDDINGS:
+            return None
+        try:
+            index = self._ensure_embedding_index()
+            if index is None or index.size == 0:
+                return None
+
+            scorer = HybridScorer(bridge.graph, index)
+            ranked = scorer.rank_entities(prompt, top_k=5)
+            if not ranked:
+                return None
+
+            node_ids = [nid for nid, _score in ranked]
+            msg = format_impact_context(bridge, node_ids, budget=decision.budget)
+            if msg:
+                return {"systemMessage": msg}
+        except Exception as e:
+            logger.warning("Impact context failed: %s", e)
+        return None
+
+    def _try_cluster_context(self, prompt: str, bridge: DeltaGraphBridge,
+                             decision: GateDecision) -> Optional[dict]:
+        """Try to build cluster context using SubsystemClusterer.
+
+        Lazily builds the embedding index if not yet initialized.
+        Returns systemMessage dict if successful, None to fall back.
+        """
+        if not HAS_EMBEDDINGS:
+            return None
+        try:
+            index = self._ensure_embedding_index()
+            if index is None or self._clusterer is None:
+                return None
+
+            clusters = self._clusterer.find_clusters_for_query(prompt, index, top_k=2)
+            if not clusters:
+                return None
+
+            msg = format_cluster_context(bridge, clusters, budget=decision.budget)
+            if msg:
+                return {"systemMessage": msg}
+        except Exception as e:
+            logger.warning("Cluster context failed: %s", e)
+        return None
 
     def _try_classify_as_query(self, user_prompt: str, bridge: DeltaGraphBridge) -> Optional[dict]:
         """Try classifying prompt as a relationship query.
@@ -899,7 +1126,11 @@ class StreamRAGDaemon:
                 continue
 
             cross_callers = self._get_cross_file_callers(node, bridge)
-            affected = bridge.get_affected_files(node.file_path, node.name)
+            try:
+                affected = bridge.get_affected_files(node.file_path, node.name)
+            except Exception as e:
+                logger.debug("get_affected_files failed for %s: %s", node.name, e)
+                affected = []
 
             info = f"{node.name} ({node.type}, {os.path.basename(node.file_path)} L{node.line_start}-{node.line_end})"
             if cross_callers:
@@ -928,7 +1159,7 @@ class StreamRAGDaemon:
 
         Returns formatted file info strings with affected files.
         """
-        tracked_files = {node.file_path for node in bridge.graph.get_all_nodes()}
+        tracked_files = set(bridge.graph._nodes_by_file.keys())
         matched_entities = {m.split(' ')[0] for m in existing_matches}
         matches = []
 
@@ -986,19 +1217,26 @@ class StreamRAGDaemon:
         for etype, count in sorted(entity_counts.items()):
             lines.append(f"  {etype}: {count}")
 
-        cross_file = []
+        cross_file_count = 0
+        cross_file_samples: List[str] = []
         for edge in bridge.graph.get_all_edges():
             src = bridge.graph.get_node(edge.source_id)
             tgt = bridge.graph.get_node(edge.target_id)
             if src and tgt and src.file_path != tgt.file_path:
-                cross_file.append(f"{src.file_path}:{src.name} -> {tgt.file_path}:{tgt.name}")
+                cross_file_count += 1
+                if len(cross_file_samples) < MAX_CROSS_FILE_DEPS_DISPLAY:
+                    cross_file_samples.append(f"{src.file_path}:{src.name} -> {tgt.file_path}:{tgt.name}")
 
-        if cross_file:
-            lines.append(f"Cross-file deps ({len(cross_file)}):")
-            for dep in cross_file[:MAX_CROSS_FILE_DEPS_DISPLAY]:
+        if cross_file_count:
+            lines.append(f"Cross-file deps ({cross_file_count}):")
+            for dep in cross_file_samples:
                 lines.append(f"  {dep}")
 
         return {"systemMessage": "\n".join(lines)}
+
+    def handle_get_session_changes(self, req: dict) -> dict:
+        """Return all file changes tracked during this daemon session."""
+        return {"changes": self._session_changes}
 
     def _execute_command(self, bridge: DeltaGraphBridge, command: str, args: list) -> Optional[str]:
         """Execute a StreamRAG query command, return output string or None."""
@@ -1029,7 +1267,8 @@ class StreamRAGDaemon:
             if len(output) > MAX_OUTPUT_LENGTH:
                 output = output[:MAX_OUTPUT_LENGTH] + "\n... (truncated)"
             return output
-        except Exception:
+        except Exception as e:
+            logger.debug("Command execution failed: %s", e)
             return None
 
     def handle_start_session(self, _req: dict) -> dict:
@@ -1049,11 +1288,16 @@ class StreamRAGDaemon:
         session_id = req.get("session_id", "")
         if not session_id:
             return {"error": "session_id required"}
-        result = self._session_manager.complete_session(session_id)
+        try:
+            result = self._session_manager.complete_session(session_id)
+        except (KeyError, ValueError) as exc:
+            return {"error": f"Invalid session: {exc}"}
+        if result is None:
+            return {"error": f"Session {session_id} not found"}
         return {
-            "status": result.status,
-            "drift": result.drift,
-            "can_apply": result.can_apply,
+            "status": getattr(result, "status", "unknown"),
+            "drift": getattr(result, "drift", 0),
+            "can_apply": getattr(result, "can_apply", False),
             "conflicts": [
                 {
                     "type": c.conflict_type.value,
@@ -1061,7 +1305,7 @@ class StreamRAGDaemon:
                     "node_id": c.node_id,
                     "description": c.description,
                 }
-                for c in result.conflicts
+                for c in getattr(result, "conflicts", [])
             ],
         }
 
@@ -1077,7 +1321,7 @@ class StreamRAGDaemon:
                         )
                         self._dirty = True
             except Exception as e:
-                logger.debug("Propagation queue error: %s", e)
+                logger.warning("Propagation queue error: %s", e)
 
     async def _file_watch_loop(self) -> None:
         """Poll filesystem for new, modified, and deleted files periodically."""
@@ -1090,7 +1334,7 @@ class StreamRAGDaemon:
                 consecutive_errors = 0
             except Exception as e:
                 consecutive_errors += 1
-                logger.debug("File watch error (attempt %d): %s", consecutive_errors, e)
+                logger.warning("File watch error (attempt %d): %s", consecutive_errors, e)
 
     def _scan_for_file_changes(self) -> int:
         """Scan project for file changes. Returns number of files processed."""
@@ -1176,7 +1420,7 @@ class StreamRAGDaemon:
         for rel_path in changed_files:
             fpath = os.path.join(self.project_path, rel_path)
             try:
-                with open(fpath, "r") as f:
+                with open(fpath, "r", encoding="utf-8") as f:
                     new_content = f.read()
             except (IOError, UnicodeDecodeError):
                 continue
@@ -1195,9 +1439,13 @@ class StreamRAGDaemon:
     def _process_file_deletions(self, deleted_files: List[str], bridge: DeltaGraphBridge) -> int:
         """Process deleted files.
 
+        Removes nodes from the embedding index before removing from the graph
+        (node IDs must still be resolvable during embedding cleanup).
+
         Returns count of files processed.
         """
         for rel_path in deleted_files:
+            self._remove_file_from_embedding_index(rel_path, bridge)
             bridge.remove_file(rel_path)
             self._dirty = True
         return len(deleted_files)
@@ -1216,14 +1464,6 @@ class StreamRAGDaemon:
         # Remove deleted files
         for rel_path in deleted_files:
             self._file_mtimes.pop(rel_path, None)
-
-        # Add mtimes ONLY for files that haven't changed (prevents adding overflow files)
-        for rel_path, mtime in current_files.items():
-            old_mtime = self._file_mtimes.get(rel_path)
-            # Only add if file exists in cache and mtime hasn't changed
-            # This preserves overflow detection (changed files not in changed_files list)
-            if old_mtime is not None and old_mtime == mtime:
-                self._file_mtimes[rel_path] = mtime
 
     def handle_rescan(self, _req: dict) -> dict:
         """Force a full project re-scan and return file count.
@@ -1270,7 +1510,7 @@ class StreamRAGDaemon:
                         bridge.process_change(change)
                         self._dirty = True
                     except Exception as e:
-                        logger.debug("Debounce flush error: %s", e)
+                        logger.warning("Debounce flush error for %s: %s", fp, e)
 
     # ---- dispatch ---------------------------------------------------------
 
@@ -1282,6 +1522,7 @@ class StreamRAGDaemon:
         "classify_query": "handle_classify_query",
         "classify_user_prompt": "handle_classify_user_prompt",
         "get_compact_summary": "handle_get_compact_summary",
+        "get_session_changes": "handle_get_session_changes",
         "start_session": "handle_start_session",
         "complete_session": "handle_complete_session",
         "rescan": "handle_rescan",
@@ -1335,20 +1576,21 @@ class StreamRAGDaemon:
             writer.write(response_bytes)
             await writer.drain()
         except asyncio.TimeoutError:
-            pass
+            logger.debug("Client read timed out")
         except Exception as e:
+            logger.warning("Client handler error: %s", e)
             try:
                 err = json.dumps({"error": str(e)}).encode() + b"\n"
                 writer.write(err)
                 await writer.drain()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed to send error response: %s", exc)
         finally:
             writer.close()
             try:
                 await writer.wait_closed()
-            except Exception:
-                pass
+            except OSError:
+                pass  # Connection already closed
 
     async def run(self) -> None:
         """Start the daemon server."""
@@ -1360,7 +1602,7 @@ class StreamRAGDaemon:
             os.unlink(sock_path)
 
         # Write PID
-        with open(pid_path, "w") as f:
+        with open(pid_path, "w", encoding="utf-8") as f:
             f.write(str(os.getpid()))
 
         # Pre-load bridge
@@ -1372,7 +1614,7 @@ class StreamRAGDaemon:
             try:
                 self._parser_manager.ensure_running(lang)
             except Exception as exc:
-                logger.debug("Failed to start %s daemon: %s", lang, exc)
+                logger.info("Parser daemon %s not available: %s", lang, exc)
 
         self._server = await asyncio.start_unix_server(self._handle_client, path=sock_path)
         self._save_task = asyncio.create_task(self._periodic_save_loop())

@@ -12,64 +12,91 @@ from typing import List, Optional, Tuple
 # (regex_pattern, command, arg_group_index_or_None)
 # Patterns are tried in order; first match wins.
 NL_PATTERNS: List[Tuple[str, str, Optional[int]]] = [
-    # Callers / who calls
-    (r"(?:who|what)\s+(?:calls?|invokes?|uses?)\s+(\S+)", "callers", 1),
+    # ── Callers / who calls ──
+    (r"(?:who|what)\s+(?:calls?|invokes?|uses?|references?)\s+(\S+)", "callers", 1),
     (r"callers?\s+(?:of\s+)?(\S+)", "callers", 1),
-    (r"where\s+is\s+(\S+)\s+(?:called|used|invoked)", "callers", 1),
+    (r"where\s+is\s+(\S+)\s+(?:called|used|invoked|referenced)", "callers", 1),
+    (r"(?:usages?|references?)\s+(?:of\s+|for\s+)?(\S+)", "callers", 1),
+    (r"who\s+(?:depends|relies)\s+on\s+(\S+)", "callers", 1),
+    (r"find\s+(?:all\s+)?(?:usages?|references?)\s+(?:of\s+|for\s+)?(\S+)", "callers", 1),
+    (r"(\S+)\s+is\s+(?:called|used|invoked)\s+(?:by|where|in)", "callers", 1),
 
-    # Callees / what does X call
-    (r"what\s+does\s+(\S+)\s+(?:call|invoke|use|import)", "callees", 1),
+    # ── Callees / what does X call ──
+    (r"what\s+does\s+(\S+)\s+(?:call|invoke|use|import|depend\s+on)", "callees", 1),
     (r"callees?\s+(?:of\s+)?(\S+)", "callees", 1),
-    (r"(\S+)\s+(?:calls?|depends\s+on)\s+what", "callees", 1),
+    (r"(\S+)\s+(?:calls?|depends\s+on|uses?)\s+what", "callees", 1),
+    (r"what\s+(?:does|is)\s+(\S+)\s+(?:using|importing|calling)", "callees", 1),
+    (r"(?:internal\s+)?dependencies\s+of\s+(?:function|class|method)\s+(\S+)", "callees", 1),
 
-    # Reverse dependencies (must be before forward deps to match "reverse deps" first)
+    # ── Reverse dependencies (must be before forward deps) ──
     (r"reverse\s+dep(?:endencie)?s\s+(?:of\s+|for\s+)?(\S+)", "rdeps", 1),
     (r"what\s+depends\s+on\s+(\S+)", "rdeps", 1),
-    (r"what\s+(?:files?|modules?)\s+(?:use|import|require)\s+(\S+)", "rdeps", 1),
+    (r"what\s+(?:files?|modules?)\s+(?:use|import|require|depend\s+on)\s+(\S+)", "rdeps", 1),
     (r"dependents?\s+(?:of\s+)?(\S+)", "rdeps", 1),
+    (r"who\s+imports?\s+(\S+)", "rdeps", 1),
+    (r"(?:files?|modules?)\s+(?:that\s+)?import\s+(\S+)", "rdeps", 1),
+    (r"(?:files?|modules?)\s+(?:that\s+)?depend\s+on\s+(\S+)", "rdeps", 1),
+    (r"what\s+would\s+break\s+if\s+(?:I\s+)?(?:change|remove|delete)\s+(\S+)", "rdeps", 1),
 
-    # Dependencies (file-level)
+    # ── Forward dependencies (file-level) ──
     (r"(?:forward\s+)?dep(?:endencie)?s\s+(?:of\s+|for\s+)?(\S+)", "deps", 1),
-    (r"what\s+(?:does|files?)\s+(\S+)\s+(?:depend|import|require)", "deps", 1),
+    (r"what\s+(?:does|files?)\s+(\S+)\s+(?:depend\s+on|import|require)", "deps", 1),
+    (r"imports?\s+(?:of\s+|in\s+|for\s+)(\S+)", "deps", 1),
+    (r"what\s+does\s+(\S+)\s+import", "deps", 1),
 
-    # Direct impact analysis
+    # ── Direct impact analysis ──
     (r"direct\s+(?:impact|affected\s+files?)\s+(?:of\s+|by\s+)?(\S+)", "impact_direct", 1),
 
-    # Impact analysis
-    (r"(?:impact|affected)\s+(?:of\s+|by\s+|from\s+)?(?:(?:changes?\s+(?:to\s+|in\s+))|(?:(?:changing|modifying|editing)\s+))?(\S+)", "impact", 1),
-    (r"what\s+(?:is|would\s+be)\s+affected\s+(?:by|if)\s+(?:I\s+)?(?:change|modify|edit)\s+(\S+)", "impact", 1),
+    # ── Impact analysis ──
+    (r"(?:impact|affected|blast\s+radius)\s+(?:of\s+|by\s+|from\s+)?(?:(?:changes?\s+(?:to\s+|in\s+))|(?:(?:changing|modifying|editing)\s+))?(\S+)", "impact", 1),
+    (r"what\s+(?:is|would\s+be)\s+affected\s+(?:by|if)\s+(?:I\s+)?(?:change|modify|edit|remove|delete)\s+(\S+)", "impact", 1),
     (r"what\s+\w+\s+(?:would|will|could|are|get)\s+(?:be\s+)?affected\s+(?:by|if|when)\s+(?:\w+\s+)?(?:chang(?:e|ing)|modify(?:ing)?|edit(?:ing)?)\s+(\S+)", "impact", 1),
     (r"(?:files?|modules?)\s+(?:that\s+)?(?:would|will|could|are|get)\s+(?:be\s+)?affected\s+(?:by\s+)?(?:changes?\s+(?:to|in)\s+)?(\S+)", "impact", 1),
+    (r"(?:risk|danger)\s+(?:of\s+)?(?:changing|modifying|editing)\s+(\S+)", "impact", 1),
+    (r"(?:how\s+)?(?:risky|dangerous)\s+(?:is\s+)?(?:it\s+)?(?:to\s+)?(?:change|modify|edit)\s+(\S+)", "impact", 1),
 
-    # Dead code
-    (r"(?:dead|unused|unreachable)\s+(?:code|functions?|classes?)", "dead", None),
-    (r"find\s+(?:dead|unused)\s+code", "dead", None),
+    # ── Dead code ──
+    (r"(?:dead|unused|unreachable|orphan(?:ed)?)\s+(?:code|functions?|classes?|methods?|entities?)", "dead", None),
+    (r"find\s+(?:dead|unused|unreachable)\s+(?:code|functions?)", "dead", None),
+    (r"what(?:'s|\s+is)\s+(?:not\s+)?(?:used|unused|unreferenced)", "dead", None),
+    (r"cleanup\s+(?:candidates?|opportunities)", "dead", None),
 
-    # Cycles
-    (r"(?:circular|cyclic)\s+(?:dep(?:endencie)?s?|imports?)", "cycles", None),
-    (r"(?:find\s+)?cycles?", "cycles", None),
+    # ── Cycles ──
+    (r"(?:circular|cyclic)\s+(?:dep(?:endencie)?s?|imports?|references?)", "cycles", None),
+    (r"(?:find\s+)?(?:dependency\s+)?cycles?", "cycles", None),
+    (r"(?:import\s+)?loops?", "cycles", None),
 
-    # Path
-    (r"(?:path|route|chain)\s+(?:from\s+)?(\S+)\s+(?:to|->)\s+(\S+)", "path", None),
-    (r"how\s+(?:does|is)\s+(\S+)\s+(?:connected|related|linked)\s+to\s+(\S+)", "path", None),
+    # ── Path ──
+    (r"(?:path|route|chain|connection)\s+(?:from\s+)?(\S+)\s+(?:to|->)\s+(\S+)", "path", None),
+    (r"how\s+(?:does|is|are)\s+(\S+)\s+(?:connected|related|linked)\s+to\s+(\S+)", "path", None),
+    (r"(?:relationship|connection)\s+(?:between|from)\s+(\S+)\s+(?:and|to)\s+(\S+)", "path", None),
+    (r"(\S+)\s+->+\s+(\S+)", "path", None),
+    (r"how\s+does\s+(\S+)\s+(?:reach|get\s+to|connect\s+to)\s+(\S+)", "path", None),
 
-    # Search
-    (r"(?:search|find|look\s+for)\s+(?:entities?\s+)?(?:matching\s+|named?\s+)?['\"]?(\S+?)['\"]?$", "search", 1),
-    (r"(?:entities?|functions?|classes?)\s+(?:matching|like|named)\s+['\"]?(\S+?)['\"]?$", "search", 1),
+    # ── Search ──
+    (r"(?:search|find|look\s+for|locate)\s+(?:entities?\s+)?(?:matching\s+|named?\s+|called\s+)?['\"]?(\S+?)['\"]?$", "search", 1),
+    (r"(?:entities?|functions?|classes?|symbols?|definitions?)\s+(?:matching|like|named|called)\s+['\"]?(\S+?)['\"]?$", "search", 1),
+    (r"where\s+is\s+(\S+)\s+defined", "search", 1),
+    (r"(?:definition|source)\s+(?:of\s+)?(\S+)", "search", 1),
 
-    # Summary
-    (r"(?:summary|overview|architecture|stats|statistics)", "summary", None),
+    # ── Summary / Architecture ──
+    (r"(?:summary|overview|architecture|stats|statistics|big\s+picture)", "summary", None),
+    (r"how\s+(?:big|large)\s+is\s+(?:the\s+)?(?:project|codebase|graph)", "summary", None),
+    (r"(?:project|codebase)\s+(?:summary|overview|structure)", "summary", None),
 
-    # Visualize
-    (r"(?:visuali[zs]e|diagram|show\s+graph)\s*(?:of\s+)?(\S+)?", "visualize", 1),
+    # ── Visualize ──
+    (r"(?:visuali[zs]e|diagram|draw|graph|chart|map)\s*(?:of\s+|for\s+)?(\S+)?", "visualize", 1),
 
-    # Entity detail
-    (r"(?:detail|info|about)\s+(?:of\s+|for\s+|on\s+)?(\S+)", "entity", 1),
-    (r"(?:show|describe|explain)\s+(?:me\s+)?(?:the\s+)?(?:details?\s+(?:of|for|about)\s+)?(\S+)", "entity", 1),
-
-    # Exports
-    (r"(?:exports?|public\s+API)\s+(?:of\s+|for\s+|from\s+)?(\S+)", "exports", 1),
+    # ── File structure / exports (must be before entity detail to match "what is in X") ──
+    (r"(?:exports?|public\s+API|symbols?\s+in)\s+(?:of\s+|for\s+|from\s+|in\s+)?(\S+)", "exports", 1),
     (r"what\s+does\s+(\S+)\s+export", "exports", 1),
+    (r"(?:structure|contents?|entities)\s+(?:of\s+|in\s+)?(\S+)", "exports", 1),
+    (r"what(?:'s|\s+is)\s+(?:in|inside)\s+(\S+)", "exports", 1),
+
+    # ── Entity detail ──
+    (r"(?:detail|info|about|describe)\s+(?:of\s+|for\s+|on\s+)?(\S+)", "entity", 1),
+    (r"(?:show|describe|explain)\s+(?:me\s+)?(?:the\s+)?(?:details?\s+(?:of|for|about)\s+)?(\S+)", "entity", 1),
+    (r"what\s+is\s+(\S+)", "entity", 1),
 ]
 
 

@@ -15,44 +15,71 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("streamrag.mcp_tools.smart")
 
-# Available commands listed in the fallback help message
-_HELP_TEXT = (
-    "I couldn't understand that question. Try:\n"
-    '  "who calls <name>"          - find callers of a function/class\n'
-    '  "what does <name> call"     - find callees\n'
-    '  "dependencies of <file>"    - file-level forward deps\n'
-    '  "what depends on <file>"    - file-level reverse deps\n'
-    '  "impact of <file>"          - blast radius analysis\n'
-    '  "path from <a> to <b>"      - shortest dependency path\n'
-    '  "find dead code"            - unreachable functions\n'
-    '  "find cycles"               - circular dependencies\n'
-    '  "show <file>"               - file structure\n'
-    '  "summary"                   - architecture overview\n'
-    '  "search <pattern>"          - find symbols by name\n'
-)
+
+def _build_help_text(server: "StreamRAGMCPServer") -> str:
+    """Build help text with examples from the actual graph."""
+    lines = [
+        "I couldn't understand that question. Try:",
+        '  "who calls <name>"          \u2192 find callers of a function/class',
+        '  "what does <name> call"     \u2192 find callees',
+        '  "dependencies of <file>"    \u2192 file-level forward deps',
+        '  "what depends on <file>"    \u2192 file-level reverse deps',
+        '  "impact of <file>"          \u2192 blast radius analysis',
+        '  "path from <a> to <b>"      \u2192 shortest dependency path',
+        '  "find dead code"            \u2192 unreachable functions',
+        '  "find cycles"               \u2192 circular dependencies',
+        '  "structure of <file>"       \u2192 file entities and relationships',
+        '  "summary"                   \u2192 architecture overview',
+        '  "where is <name> defined"   \u2192 find symbol definition',
+        '  "visualize <file>"          \u2192 dependency diagram',
+    ]
+
+    try:
+        bridge = server._ensure_graph_loaded()
+        graph = bridge.graph
+        sample_names = []
+        sample_files = []
+        for node in graph.get_all_nodes()[:100]:
+            if node.type in ("function", "class") and node.name not in sample_names:
+                sample_names.append(node.name)
+            if node.file_path not in sample_files:
+                sample_files.append(node.file_path)
+            if len(sample_names) >= 3 and len(sample_files) >= 2:
+                break
+        if sample_names or sample_files:
+            lines.append("")
+            lines.append("Examples from your codebase:")
+            if sample_names:
+                lines.append(f'  "who calls {sample_names[0]}"')
+            if len(sample_names) >= 2:
+                lines.append(f'  "path from {sample_names[0]} to {sample_names[1]}"')
+            if sample_files:
+                lines.append(f'  "impact of {sample_files[0]}"')
+    except Exception:
+        pass
+
+    return "\n".join(lines)
 
 
 def tool_ask_graph(
     server: "StreamRAGMCPServer",
     question: str,
 ) -> str:
-    """Route a natural language question to the right graph tool.
+    """Route a natural language question to the right graph tool."""
+    if not question or not question.strip():
+        return _build_help_text(server)
 
-    1. Try ``smart_query.parse_query(question)`` for pattern matching
-    2. If no match, fall back to keyword extraction + scope_task
-    3. If all else fails, return helpful usage guidance
-    """
     try:
         from streamrag.smart_query import parse_query
         parsed = parse_query(question)
-    except Exception:
+    except Exception as e:
+        logger.debug("parse_query failed: %s", e)
         parsed = None
 
     if parsed is not None:
         command, args = parsed
         return _dispatch(server, command, args)
 
-    # Fallback: try keyword extraction + scope_task
     return _keyword_fallback(server, question)
 
 
@@ -137,7 +164,7 @@ def _dispatch(
         if args:
             return tool_scope_task(server, " ".join(args))
 
-        return _HELP_TEXT
+        return _build_help_text(server)
 
     except Exception as exc:
         logger.debug("ask_graph dispatch error", exc_info=True)
@@ -159,7 +186,7 @@ def _keyword_fallback(
         if "no relevant files found" not in result:
             return f'Interpreted as scope query for: {task_str}\n\n{result}'
 
-    return _HELP_TEXT
+    return _build_help_text(server)
 
 
 # ---------------------------------------------------------------------------

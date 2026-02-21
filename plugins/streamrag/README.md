@@ -4,21 +4,22 @@
 
 <br/><br/>
 
-**Real-time incremental code graph that gives Claude Code structural superpowers.**
+**Real-time code graph with native MCP tools that gives Claude Code structural superpowers.**
 
 <br/>
 
 [![Python 3.9+](https://img.shields.io/badge/python-%3E%3D3.9-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![MIT License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](LICENSE)
-[![897 Tests](https://img.shields.io/badge/tests-897_passing-8b5cf6?style=for-the-badge)](tests/)
+[![1700+ Tests](https://img.shields.io/badge/tests-1700+_passing-8b5cf6?style=for-the-badge)](tests/)
 [![7 Languages](https://img.shields.io/badge/languages-7-ec4899?style=for-the-badge)](#-supported-languages)
 [![Native Parsers](https://img.shields.io/badge/native_parsers-3_daemons-06b6d4?style=for-the-badge)](#-three-tier-extraction)
-[![Claude Code Plugin](https://img.shields.io/badge/claude_code-plugin-f97316?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIxMCIgZmlsbD0id2hpdGUiLz48L3N2Zz4=)](#quick-install)
+[![15 MCP Tools](https://img.shields.io/badge/MCP_tools-15-f97316?style=for-the-badge)](#-mcp-tools)
+[![Claude Code Plugin](https://img.shields.io/badge/claude_code-plugin-a855f7?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIxMCIgZmlsbD0id2hpdGUiLz48L3N2Zz4=)](#quick-install)
 
 <br/>
 
 <h3>
-<code>0.05ms</code> per update &nbsp;&bull;&nbsp; <code>47%</code> fewer tokens &nbsp;&bull;&nbsp; <code>892</code> tests passing
+<code>15</code> MCP tools &nbsp;&bull;&nbsp; <code>0.05ms</code> per update &nbsp;&bull;&nbsp; <code>1700+</code> tests passing
 </h3>
 
 </div>
@@ -35,12 +36,56 @@
 
 </div>
 
+### Option A: Plugin Install (recommended)
+
 ```bash
 claude plugin marketplace add Krrish109/StreamRAG
 claude plugin install streamrag@streamrag
 ```
 
-> **That's it.** Restart Claude Code — StreamRAG activates automatically on every session. No config needed.
+> **That's it.** Restart Claude Code — hooks + MCP tools activate automatically. No config needed.
+
+### Option B: Manual MCP Setup
+
+If you want to add StreamRAG as a standalone MCP server (without the plugin), add the config below to your tool's MCP configuration file.
+
+**Claude Code** — add to your project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "streamrag": {
+      "command": "python3",
+      "args": ["-m", "streamrag.mcp_server"],
+      "env": {
+        "PYTHONPATH": "/path/to/StreamRAG"
+      }
+    }
+  }
+}
+```
+
+**Cursor** — add to `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per-project):
+
+```json
+{
+  "mcpServers": {
+    "streamrag": {
+      "command": "python3",
+      "args": ["-m", "streamrag.mcp_server"],
+      "env": {
+        "PYTHONPATH": "/path/to/StreamRAG"
+      }
+    }
+  }
+}
+```
+
+Then install dependencies:
+
+```bash
+pip install mcp rich psutil
+```
 
 <br/>
 
@@ -50,13 +95,13 @@ claude plugin install streamrag@streamrag
 
 ## The Problem
 
-Claude Code is powerful but **flies blind on code structure**. It greps for callers, guesses at dependencies, and can't reliably answer *"what breaks if I change this?"*
-
-For large codebases, this means wasted context window on exploration and missed dependencies on refactors.
+Claude Code is powerful but **flies blind on code structure**. It greps for callers, guesses at dependencies, and burns the context window exploring files that turn out to be irrelevant. The question *"what breaks if I change this?"* requires expensive multi-step exploration.
 
 ## The Solution
 
-StreamRAG maintains a **live dependency graph** that updates incrementally on every edit. Instead of re-scanning the whole project, it computes the minimal AST diff and surgically patches only the changed nodes and edges. **Native parser daemons** (Node.js, Rust, JVM) provide full AST parsing for 7 languages via a three-tier extraction hierarchy.
+StreamRAG maintains a **live dependency graph** that updates incrementally on every edit and exposes it as **15 native MCP tools** that Claude calls like `Read` or `Grep` — when it decides they're useful. No auto-injection, no noise. Claude **pulls** structural intelligence on demand.
+
+**Native parser daemons** (Node.js, Rust, JVM) provide full AST parsing for 7 languages via a three-tier extraction hierarchy.
 
 <br/>
 
@@ -67,41 +112,41 @@ StreamRAG maintains a **live dependency graph** that updates incrementally on ev
 ### &cross; Without StreamRAG
 
 ```
-User: "How does the integration registry work?"
+User: "What depends on contextManager?"
 
-Claude: Let me search for that...
-  → 28 turns of file exploration
-  → 1.47M tokens consumed
-  → Reads 11 files manually
-  → Takes 136 seconds
-  → 100% accuracy (eventually)
+Claude: Let me explore the codebase...
+  → Read files one by one
+  → Trace imports across modules
+  → 14 turns, 486K tokens, 83s
+  → 100% accuracy after exhaustive search
 ```
 
 <br/>
 
-> **28 turns** &bull; **1.47M tokens** &bull; Burns context window on file-by-file exploration
+> **14 turns** &bull; **486K tokens** &bull; Burns context exploring blindly
 
 </td>
 <td width="50%">
 
-### &check; With StreamRAG v2
+### &check; With StreamRAG
 
 ```
-User: "How does the integration registry work?"
+User: "What depends on contextManager?"
 
-Claude: [graph lookup + trace]
-  → 2 turns, instant dependency map
-  → 65K tokens consumed (96% less)
-  → References 18 files from graph
-  → Takes ~4 seconds
-  → 100% accuracy
+Claude: [get_callers → instant graph query]
+  → get_callers("contextManager")
+  → Dependency chain returned instantly
+  → 13 turns, 232K tokens, 56s
+  → 100% accuracy with half the tokens
 ```
 
-> **2 turns** &bull; **96% fewer tokens** &bull; Graph provides cross-file deps directly
+> **13 turns** &bull; **52% fewer tokens** &bull; **33% faster** &bull; MCP tools eliminate blind exploration
 
 </td>
 </tr>
 </table>
+
+> *Real Sonnet benchmark on [Incredible-Voice](https://github.com) (18K LOC, TypeScript + Rust, Tauri 2) — see full report below.*
 
 <br/>
 
@@ -122,31 +167,31 @@ Claude: [graph lookup + trace]
 <tr>
 <td align="center" width="16%">
 <br/>
+<h2>15</h2>
+<sub><b>Native MCP<br/>Tools</b></sub>
+<br/><br/>
+</td>
+<td align="center" width="16%">
+<br/>
 <h2>0.05ms</h2>
 <sub><b>Per Incremental<br/>Update</b></sub>
 <br/><br/>
 </td>
 <td align="center" width="16%">
 <br/>
-<h2>47%</h2>
-<sub><b>Fewer Tokens<br/>vs No Plugin</b></sub>
+<h2>&lt;100ms</h2>
+<sub><b>Per Graph<br/>Query</b></sub>
 <br/><br/>
 </td>
 <td align="center" width="16%">
 <br/>
-<h2>96%</h2>
-<sub><b>Token Reduction<br/>on Arch Traces</b></sub>
-<br/><br/>
-</td>
-<td align="center" width="16%">
-<br/>
-<h2>15K+</h2>
+<h2>20K+</h2>
 <sub><b>Lines of<br/>Production Code</b></sub>
 <br/><br/>
 </td>
 <td align="center" width="16%">
 <br/>
-<h2>892</h2>
+<h2>1700+</h2>
 <sub><b>Tests<br/>Passing</b></sub>
 <br/><br/>
 </td>
@@ -160,18 +205,7 @@ Claude: [graph lookup + trace]
 </table>
 </div>
 
-### Real-World Benchmark (8 code understanding tasks, Claude CLI)
-
-| Metric | No Plugin | StreamRAG v1 | StreamRAG v2 |
-|:-------|:---------:|:------------:|:------------:|
-| **Avg Accuracy** | **95%** | 72% | 88% |
-| **Total Tokens** | 2.76M | 3.10M | **1.47M** |
-| **Total Turns** | 85 | 105 | **69** |
-| **Total Cost** | **$3.46** | $3.93 | $4.00 |
-
-**v2 vs v1**: +16pp accuracy, 2.3x faster, 53% fewer tokens, 34% fewer turns.
-
-> Full benchmark report: [`benchmarks/BENCHMARK_REPORT.md`](benchmarks/BENCHMARK_REPORT.md) | Research paper: [`paper/streamrag.tex`](paper/streamrag.tex)
+> Benchmark details in [Results](#benchmark-results) below | Research paper: [`paper/streamragd.tex`](paper/streamragd.tex)
 
 <br/>
 
@@ -190,12 +224,12 @@ Claude: [graph lookup + trace]
 <table>
 <tr>
 <td width="33%" valign="top">
-<h3 align="center">Three-Tier Extraction</h3>
-<p align="center">Native parser daemons → tree-sitter AST → regex fallback. Each language gets the best available parser with automatic degradation.</p>
+<h3 align="center">15 Native MCP Tools</h3>
+<p align="center">Claude calls graph tools like <code>Read</code> or <code>Grep</code> — when it decides they're useful. Pull-based, zero noise. Includes <code>scope_task</code> for instant file scoping.</p>
 </td>
 <td width="33%" valign="top">
-<h3 align="center">Native Parser Daemons</h3>
-<p align="center">Persistent Node.js, Rust, and JVM processes provide full AST parsing over msgpack Unix sockets — crash-isolated and independently upgradable.</p>
+<h3 align="center">Three-Tier Extraction</h3>
+<p align="center">Native parser daemons → tree-sitter AST → regex fallback. Each language gets the best available parser with automatic degradation.</p>
 </td>
 <td width="33%" valign="top">
 <h3 align="center">7 Languages</h3>
@@ -205,15 +239,15 @@ Claude: [graph lookup + trace]
 <tr>
 <td width="33%" valign="top">
 <h3 align="center">Incremental Updates</h3>
-<p align="center">Every <code>Edit</code>/<code>Write</code> triggers a surgical graph patch. Semantic gating skips whitespace/comment changes — <b>0.05ms per update</b>.</p>
+<p align="center">Every <code>Edit</code>/<code>Write</code> triggers a silent graph patch. Semantic gating skips whitespace/comment changes — <b>0.05ms per update</b>.</p>
 </td>
 <td width="33%" valign="top">
-<h3 align="center">16 Query Commands</h3>
-<p align="center">Callers, callees, impact analysis, dead code, cycles, shortest path, exports, natural language queries, and more.</p>
+<h3 align="center">Impact Analysis</h3>
+<p align="center">Full blast radius of any change — direct and transitive dependents, risk scoring, breaking change detection. Before you ask.</p>
 </td>
 <td width="33%" valign="top">
-<h3 align="center">Proactive Intelligence</h3>
-<p align="center">Automatic cycle detection, dead code warnings, and breaking change alerts on every edit — <b>before you ask</b>.</p>
+<h3 align="center">Context Survival</h3>
+<p align="center">When Claude's context window compresses, StreamRAG preserves the structural understanding. No re-exploration needed.</p>
 </td>
 </tr>
 </table>
@@ -232,15 +266,14 @@ Claude: [graph lookup + trace]
 
 StreamRAG activates **automatically**. On your first file edit, it scans the project (up to 200 files, <7s) and builds the initial graph. After that, every edit updates incrementally.
 
+**Claude uses graph tools automatically** — they appear in its tool palette alongside `Read`, `Grep`, and `Glob`. You can also invoke them directly:
+
 ```bash
 # Check graph status
 /streamrag
 
 # Ask about code relationships
 /streamrag-ask what calls process_change
-
-# Get context for a specific file (auto-invoked by Claude)
-/streamrag-context
 ```
 
 <br/>
@@ -251,33 +284,52 @@ StreamRAG activates **automatically**. On your first file edit, it scans the pro
 
 <div align="center">
 
-## Query Reference
+## MCP Tools
 
 </div>
 
 <br/>
 
-| Command | Description | Example |
-|:--------|:-----------|:--------|
-| `callers <name>` | Who calls / imports / inherits this | `callers validate` |
-| `callees <name>` | What does this entity call / import | `callees AuthService` |
-| `deps <file>` | Forward file dependencies | `deps auth/service.py` |
-| `rdeps <file>` | Reverse deps (what depends on this) | `rdeps models.py` |
-| `impact <file>` | Transitive impact analysis | `impact core/auth.py` |
-| `dead` | Find unused functions and classes | `dead --all` |
-| `cycles` | Detect circular file dependencies | `cycles` |
-| `path <src> <dst>` | Shortest dependency chain | `path UserModel validate` |
-| `file <file>` | All entities in a file | `file server.py` |
-| `entity <name>` | Full detail for an entity | `entity DeltaGraphBridge` |
-| `search <regex>` | Find entities by pattern | `search "test_.*"` |
-| `exports <file>` | Module exports (`__all__`) | `exports utils.py` |
-| `stats` | Graph statistics | `stats` |
-| `ask "<question>"` | Natural language query | `ask "what calls foo"` |
-| `visualize <file>` | Generate Mermaid / DOT diagrams | `visualize --format mermaid` |
-| `summary` | Architecture overview | `summary` |
+StreamRAG exposes **15 native MCP tools** that Claude calls on demand — like any other tool in its palette.
+
+### Navigation
+
+| Tool | Description | Example |
+|:-----|:-----------|:--------|
+| `find_symbol` | Find where a function/class is defined | `find_symbol("validate")` |
+| `get_callers` | Who calls / imports this | `get_callers("AuthService")` |
+| `get_callees` | What does this call / import | `get_callees("login")` |
+| `get_file_deps` | Forward file dependencies | `get_file_deps("auth/service.py")` |
+| `get_file_rdeps` | Reverse deps (who depends on this) | `get_file_rdeps("models.py", depth=2)` |
+
+### Analysis
+
+| Tool | Description | Example |
+|:-----|:-----------|:--------|
+| `analyze_impact` | Full blast radius of a change | `analyze_impact("core/auth.py")` |
+| `find_path` | Shortest dependency chain | `find_path("UserModel", "validate")` |
+| `find_dead_code` | Unreachable functions and classes | `find_dead_code()` |
+| `find_cycles` | Circular file dependencies | `find_cycles()` |
+
+### Overview
+
+| Tool | Description | Example |
+|:-----|:-----------|:--------|
+| **`scope_task`** | **Relevant files for a task** | `scope_task("fix login validation bug")` |
+| `get_file_structure` | All entities in a file + relationships | `get_file_structure("server.py")` |
+| `get_architecture` | High-level module map | `get_architecture()` |
+
+### Smart
+
+| Tool | Description | Example |
+|:-----|:-----------|:--------|
+| `ask_graph` | Natural language query | `ask_graph("how does auth connect to billing?")` |
+| `session_changes` | What changed this session | `session_changes()` |
+| `visualize_deps` | Mermaid / DOT dependency diagrams | `visualize_deps("auth.py", format="mermaid")` |
+
+> **`scope_task`** is the standout feature — given a task description, it returns the exact set of relevant files with reasons. Eliminates blind exploration.
 
 > **Name resolution** is progressive: exact match → suffix match → regex fallback.
-> Use bare names (`callers foo`), qualified names (`callers Bar.foo`), or patterns (`search "test_.*"`).
 
 <br/>
 
@@ -426,20 +478,21 @@ Traditional code intelligence rebuilds the entire index on every change. StreamR
 
 <div align="center">
 
-## Hook Integration
+## Integration
 
 </div>
 
 <br/>
 
-StreamRAG plugs into Claude Code via four transparent hooks:
+StreamRAG integrates with Claude Code via an **MCP server** (15 pull-based tools) and **2 minimal hooks** (silent graph updates):
 
-| Hook | Trigger | Action |
-|:-----|:--------|:-------|
-| **PostToolUse** | `Edit` `Write` `MultiEdit` | Incremental graph update + proactive warnings |
-| **PreToolUse** | `Read` | Inject callers, deps, affected files into context |
-| **PreToolUse** | `Task` `Grep` | Redirect relationship queries to graph |
-| **Stop** | Session end | Serialize graph summary for persistence |
+| Component | Trigger | Action |
+|:----------|:--------|:-------|
+| **MCP Server** | Claude calls a tool | Returns graph query results on demand |
+| **PostToolUse** | `Edit` `Write` `MultiEdit` | Semantic gating → silent graph update (skips whitespace/comment-only changes) |
+| **Stop** | Session end | Serialize graph summary for context survival |
+
+**Design principle**: Pull, not push. Claude decides when it needs structural data — no auto-injection, no noise.
 
 <br/>
 
@@ -455,21 +508,51 @@ StreamRAG plugs into Claude Code via four transparent hooks:
 
 ```
 streamrag/
-├── bridge.py              # DeltaGraphBridge — incremental graph maintenance engine
-├── graph.py               # CodeGraph — node/edge storage, traversal, cycle detection
+├── mcp_server.py          # ── MCP Server ── stdin/stdout JSON-RPC for Claude Code
+├── mcp_tools/             # ── 15 Native MCP Tools ──
+│   ├── __init__.py        #   Tool registry + registration
+│   ├── formatting.py      #   LLM-optimized output formatters (minimal tokens)
+│   ├── navigation.py      #   find_symbol, get_callers, get_callees, file_deps, file_rdeps
+│   ├── analysis.py        #   analyze_impact, find_path, find_dead_code, find_cycles
+│   ├── overview.py        #   get_file_structure, get_architecture, scope_task
+│   ├── smart.py           #   ask_graph (NL query → tool routing)
+│   ├── tracking.py        #   session_changes
+│   └── visualization.py   #   visualize_deps (Mermaid/DOT)
+│
+├── bridge/                # ── Incremental Graph Engine ──
+│   ├── _original.py       #   DeltaGraphBridge — core incremental maintenance engine
+│   ├── processor.py       #   Graph processing pipeline
+│   ├── constants.py       #   Bridge constants
+│   ├── edge_creator.py    #   Edge creation logic
+│   ├── edge_resolver.py   #   Edge resolution logic
+│   ├── external_detector.py   # External name detection
+│   └── node_finder.py     #   Node finding logic
+│
+├── graph.py               # LiquidGraph — node/edge storage, traversal, cycle detection
 ├── extractor.py           # ASTExtractor — full Python AST entity extraction
 ├── models.py              # Core data models (ASTEntity, GraphNode, GraphEdge, CodeChange)
-├── smart_query.py         # Natural language → command router (30+ regex patterns)
+├── smart_query.py         # Natural language → command router (70+ regex patterns)
 ├── daemon.py              # Persistent asyncio daemon (Unix domain socket IPC)
-├── daemon_client.py       # Synchronous client for hook scripts
+├── daemon_client.py       # Synchronous client for hooks and MCP server
+├── formatting.py          # Output formatting utilities
+│
+├── gating/                # ── Semantic Gating ──
+│   ├── injection_gate.py  #   Skip whitespace/comment-only changes (zero false updates)
+│   └── feedback.py        #   Feedback mechanism for gate decisions
+│
+├── agent/                 # ── Agent Integration ──
+│   └── context_builder.py #   Context building for agent operations
+│
+├── embeddings/            # ── Vector Search ──
+│   ├── model.py           #   Embedding model (fastembed)
+│   ├── index.py           #   Embedding index
+│   ├── cluster.py         #   Embedding clustering
+│   └── scorer.py          #   Similarity scoring
 │
 ├── storage/
 │   └── memory.py          # JSON serialization, persistence at ~/.claude/streamrag/
 │
-├── agent/
-│   └── context_builder.py # Rich context formatting for pre-read hook injection
-│
-├── parsers/                    # ── Native Parser Infrastructure (v2) ──
+├── parsers/                    # ── Native Parser Infrastructure ──
 │   ├── protocol.py             # Length-prefixed msgpack wire protocol
 │   ├── bridge.py               # NativeParserBridge — async socket client
 │   ├── wrapper.py              # NativeExtractor — sync wrapper with tier fallback
@@ -478,26 +561,25 @@ streamrag/
 ├── languages/
 │   ├── base.py            # LanguageExtractor ABC
 │   ├── registry.py        # ExtractorRegistry — three-tier: native → tree-sitter → regex
-│   ├── regex_base.py      # RegexExtractor — shared infrastructure for non-Python
+│   ├── builtins.py        # Per-language builtin/stdlib filter sets
+│   ├── regex_base.py      # Base regex extractor class
 │   ├── python.py          # Python (stdlib ast)
 │   ├── typescript.py      # TypeScript / TSX (regex fallback)
 │   ├── javascript.py      # JavaScript (regex fallback)
-│   ├── react_ast.py       # React/JSX (tree-sitter, 1063 LOC)
-│   ├── rust.py            # Rust (regex fallback)
-│   ├── rust_ast.py        # Rust (tree-sitter, 387 LOC)
-│   ├── cpp.py             # C++
-│   ├── c.py               # C
-│   └── java.py            # Java
+│   ├── react.py / react_ast.py   # React/JSX (regex + tree-sitter)
+│   ├── rust.py / rust_ast.py     # Rust (regex + tree-sitter)
+│   ├── cpp.py / c.py      # C++ / C (regex)
+│   └── java.py            # Java (regex)
 │
 └── v2/
+    ├── operations.py           # Graph operations
     ├── versioned_graph.py      # Version tracking + conflict detection
-    ├── hierarchical_graph.py   # HOT/WARM/COLD zone management
     ├── bounded_propagator.py   # Priority-queue cascade prevention
     ├── shadow_ast.py           # Binary-search partial parser for broken code
-    ├── operations.py           # Fine-grained invertible operations (8 types)
-    ├── debouncer.py            # Adaptive keystroke classification (9 rules)
-    ├── context_stabilizer.py   # Flicker prevention for rapid edits
-    └── semantic_path.py        # FQN addressing (LEGB-like scope resolution)
+    ├── debouncer.py            # Adaptive keystroke classification
+    ├── semantic_path.py        # FQN addressing (LEGB-like scope resolution)
+    ├── context_stabilizer.py   # Context window compression handling
+    └── hierarchical_graph.py   # Hierarchical scope tracking
 
 parsers/                        # ── Native Parser Daemon Source ──
 ├── typescript/                 # Node.js daemon (TS, JSX, JS)
@@ -519,18 +601,82 @@ parsers/                        # ── Native Parser Daemon Source ──
 
 <br/>
 
-| Task | StreamRAG | Grep/Glob |
-|:-----|:---------:|:---------:|
-| "What calls this function?" | **`callers <name>`** | &#10007; |
-| "What files break if I change this?" | **`impact <file>`** | &#10007; |
-| "Show dependency chain A → B" | **`path <src> <dst>`** | &#10007; |
-| "What does this class inherit?" | **`callees <name>`** | &#10007; |
-| "Find dead code" | **`dead`** | &#10007; |
-| "Circular dependencies?" | **`cycles`** | &#10007; |
-| "Architecture overview" | **`summary`** | &#10007; |
-| "Find a file by name" | &#10007; | **`glob`** |
-| "Search for a string literal" | &#10007; | **`grep`** |
-| "Find a TODO comment" | &#10007; | **`grep`** |
+| Task | StreamRAG MCP Tool | Grep/Glob |
+|:-----|:------------------:|:---------:|
+| "What calls this function?" | **`get_callers`** | &#10007; |
+| "What files break if I change this?" | **`analyze_impact`** | &#10007; |
+| "What files do I need for this task?" | **`scope_task`** | &#10007; |
+| "Show dependency chain A → B" | **`find_path`** | &#10007; |
+| "What does this class call?" | **`get_callees`** | &#10007; |
+| "Find dead code" | **`find_dead_code`** | &#10007; |
+| "Circular dependencies?" | **`find_cycles`** | &#10007; |
+| "Architecture overview" | **`get_architecture`** | &#10007; |
+| "Generate dependency diagram" | **`visualize_deps`** | &#10007; |
+| "Find a file by name" | &#10007; | **`Glob`** |
+| "Search for a string literal" | &#10007; | **`Grep`** |
+| "Find a TODO comment" | &#10007; | **`Grep`** |
+
+<br/>
+
+---
+
+<br/>
+
+<div align="center">
+
+## Benchmark Results
+
+</div>
+
+<br/>
+
+Evaluated on [Incredible-Voice](https://github.com) — an 18K LOC production app (TypeScript + Rust, Tauri 2) — across 10 cross-language code understanding tasks spanning dependency analysis, impact analysis, architecture tracing, and cross-module understanding. Model: **Claude Sonnet 4.5**.
+
+<div align="center">
+<table>
+<tr>
+<th>Metric</th>
+<th>Without StreamRAG</th>
+<th>With StreamRAG</th>
+<th>Delta</th>
+</tr>
+<tr>
+<td><b>Accuracy</b></td>
+<td align="center">73%</td>
+<td align="center">78%</td>
+<td align="center"><b>+5.0pp</b></td>
+</tr>
+<tr>
+<td><b>Total Time</b></td>
+<td align="center">966s</td>
+<td align="center">821s</td>
+<td align="center"><b>15% faster</b></td>
+</tr>
+<tr>
+<td><b>Total Cost</b></td>
+<td align="center">$6.64</td>
+<td align="center">$5.87</td>
+<td align="center"><b>11.6% saved</b></td>
+</tr>
+<tr>
+<td><b>Tests at 100%</b></td>
+<td align="center">3/10</td>
+<td align="center">5/10</td>
+<td align="center"><b>+2</b></td>
+</tr>
+</table>
+</div>
+
+**Best improvements by category:**
+
+| Category | Accuracy Delta | Standout |
+|:---------|:---:|:---|
+| Cross-Module Understanding | **+25pp** | 75% → 100% — found all persistence mechanisms & Tauri IPC bridges |
+| Impact Analysis | +0pp | Matched accuracy; LLM refactor impact +20pp on individual test |
+| Dependency Analysis | +0pp | context_manager_chain: **52% fewer tokens**, 33% faster at 100% |
+| Architecture Tracing | +0pp | voice_pipeline: 20% faster, 21% fewer tokens |
+
+> Full benchmark data: [`benchmarks/`](benchmarks/) | Research paper: [`paper/streamragd.tex`](paper/streamragd.tex)
 
 <br/>
 
@@ -542,9 +688,7 @@ parsers/                        # ── Native Parser Daemon Source ──
 
 ## Research Paper
 
-A comprehensive IEEE-format research paper is included in [`paper/streamrag.tex`](paper/streamrag.tex).
-
-Covers the full v2 architecture, native parser daemons, three-tier extraction, real-world benchmarks (8 tasks, 3-way comparison), synthetic engine benchmarks, and formal definitions with TikZ diagrams. The v1 paper is preserved at [`paper/streamrag_v1.tex`](paper/streamrag_v1.tex).
+An IEEE-format research paper is included in [`paper/streamragd.tex`](paper/streamragd.tex) covering the full architecture, native parser daemons, three-tier extraction, MCP tools, real-world benchmarks (10 tasks across 4 categories), and formal definitions with diagrams.
 
 <br/>
 

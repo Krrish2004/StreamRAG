@@ -5,18 +5,16 @@ When the user asks a code relationship question (e.g., "what breaks if I refacto
 this hook provides relevant graph context BEFORE Claude starts exploring, so it can
 go straight to the right files instead of grepping blindly.
 
-Includes:
-- Query-type-aware budgets (dependency=500, impact=1500, architecture=2500, cross-module=2000)
-- Relevance scoring for entity injection
-- Session state tracking for entity deduplication
+Uses embedding-based query classification (InjectionGate) and hybrid scoring
+(HybridScorer) for entity ranking, with subsystem clustering for architectural queries.
 """
 
+import hashlib
 import json
 import os
 import sys
 import signal
 import time
-import re
 
 # Timeout safety: 2 seconds max (SIGALRM is Unix-only)
 if hasattr(signal, "SIGALRM"):
@@ -35,104 +33,9 @@ if PLUGIN_ROOT:
 try:
     from streamrag.storage.memory import load_project_state, load_state
     from streamrag.classify import classify_explore_prompt
+    from streamrag.gating.injection_gate import InjectionGate
 except ImportError:
     sys.exit(0)
-
-
-# ── Query-type budget mapping ────────────────────────────────────────
-
-QUERY_BUDGETS = {
-    "callers": 800,
-    "callees": 800,
-    "rdeps": 500,
-    "deps": 500,
-    "impact": 1500,
-    "dead": 500,
-    "cycles": 500,
-    "path": 2000,
-}
-
-# Architecture trace patterns get the largest budget
-ARCHITECTURE_PATTERNS = [
-    r"trace\s+(?:the\s+)?(?:complete\s+)?(?:call\s+)?(?:chain|flow|path|pipeline)",
-    r"(?:call\s+chain|execution\s+path)\s+(?:from|when|through)",
-    r"how\s+does\s+(?:\w+\s+)?(?:flow|work)\s+(?:end.to.end|through|from)",
-    r"(?:start|begin).*?(?:through|via|to).*?(?:end|final|output)",
-]
-
-CROSS_MODULE_PATTERNS = [
-    r"relationship\s+between\s+(?:the\s+)?(\w+).*?(?:and|&)\s+(?:the\s+)?(\w+)",
-    r"(?:IPC|bridge|interface)\s+(?:points?|between)",
-    r"(?:which|what)\s+(\w+)\s+(?:files?|modules?)\s+(?:invoke|call|use)\s+(?:which|what)\s+(\w+)",
-    r"cross[\s-](?:module|language|file)\s+(?:depend|call|bridge|interface)",
-]
-
-DEFAULT_BUDGET = 500
-
-
-def _classify_query_budget(prompt: str) -> int:
-    """Determine context budget based on query type."""
-    prompt_lower = prompt.lower()
-
-    # Check architecture trace patterns first (highest budget)
-    for pattern in ARCHITECTURE_PATTERNS:
-        if re.search(pattern, prompt_lower):
-            return 2500
-
-    # Check cross-module patterns
-    for pattern in CROSS_MODULE_PATTERNS:
-        if re.search(pattern, prompt_lower):
-            return 2000
-
-    # Check classified command type
-    result = classify_explore_prompt(prompt)
-    if result is not None:
-        command = result[0]
-        return QUERY_BUDGETS.get(command, DEFAULT_BUDGET)
-
-    return DEFAULT_BUDGET
-
-
-# ── Relevance scoring ────────────────────────────────────────────────
-
-def _score_entity_relevance(node, prompt_words, bridge):
-    """Score a graph node's relevance to the user prompt.
-
-    Returns a float 0.0-1.0:
-    - 1.0: exact name match in prompt
-    - 0.7: file path match in prompt
-    - 0.5: is caller/callee of a matched entity
-    - 0.3: shares a file with a matched entity
-    """
-    score = 0.0
-    name_lower = node.name.lower()
-    basename = os.path.basename(node.file_path).lower()
-
-    # Exact name match
-    for word in prompt_words:
-        if word == name_lower or word == node.name:
-            score = max(score, 1.0)
-        elif word in name_lower or name_lower in word:
-            score = max(score, 0.8)
-
-    # File path match
-    for word in prompt_words:
-        if word in basename or basename.rstrip('.tsx').rstrip('.ts').rstrip('.py') == word:
-            score = max(score, 0.7)
-
-    return score
-
-
-def _get_prompt_words(prompt):
-    """Extract meaningful words from user prompt for relevance scoring."""
-    tokens = re.split(r'[\s,;:?!`\'"()\[\]{}]+', prompt)
-    words = set()
-    for token in tokens:
-        token = token.strip('./')
-        if len(token) >= 2:
-            words.add(token)
-            words.add(token.lower())
-    return words
 
 
 # ── Session state (shared with pre_read_context) ────────────────────
@@ -140,10 +43,31 @@ def _get_prompt_words(prompt):
 _STATE_DIR = os.path.join(os.path.expanduser("~"), ".claude", "streamrag", "session_state")
 
 def _reset_session_state(session_id):
-    """Reset read counter on new user prompt (new turn)."""
+    """Reset read counter on new user prompt (new turn).
+
+    Preserves feedback tracker keys (consecutive_ignores, last_injected)
+    so that cross-turn dampening state survives the per-turn reset.
+    Only the per-turn counters (read_count, injected_entities) are cleared.
+    """
     os.makedirs(_STATE_DIR, exist_ok=True)
     state_file = os.path.join(_STATE_DIR, f"{session_id}.json")
-    state = {"read_count": 0, "injected_entities": [], "last_update": time.time()}
+
+    # Load existing state to preserve feedback tracker fields
+    old_state = {}
+    try:
+        with open(state_file, "r") as f:
+            old_state = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        pass
+
+    state = {
+        "read_count": 0,
+        "injected_entities": [],
+        "last_update": time.time(),
+        # Preserve feedback tracker state across turns
+        "consecutive_ignores": old_state.get("consecutive_ignores", 0),
+        "last_injected": old_state.get("last_injected", []),
+    }
     try:
         with open(state_file, "w") as f:
             json.dump(state, f)
@@ -199,75 +123,73 @@ def _execute_command(bridge, command, args, budget=500):
         return None
 
 
-def _scan_for_entities(bridge, prompt, budget=500):
-    """Scan user prompt for entity/file names with relevance scoring."""
-    prompt_words = _get_prompt_words(prompt)
-    all_nodes = list(bridge.graph.get_all_nodes())
+# ── Embedding index loading ──────────────────────────────────────────
 
-    # Score all nodes
-    scored = []
-    for node in all_nodes:
-        score = _score_entity_relevance(node, prompt_words, bridge)
-        if score > 0.0:
-            scored.append((score, node))
+def _project_hash(project_dir: str) -> str:
+    """Generate a 12-char SHA256 hash of the absolute project path."""
+    return hashlib.sha256(os.path.abspath(project_dir).encode()).hexdigest()[:12]
 
-    # Sort by relevance descending
-    scored.sort(key=lambda x: -x[0])
 
-    matches = []
-    chars_used = 0
+def _get_or_build_index(bridge, project_dir):
+    """Load a cached EmbeddingIndex or build one from the graph.
 
-    for score, node in scored[:8]:  # Top 8 matches
-        # Get callers
-        incoming = bridge.graph.get_incoming_edges(node.id)
-        cross_callers = []
-        for e in incoming:
-            src = bridge.graph.get_node(e.source_id)
-            if src and src.file_path != node.file_path:
-                cross_callers.append(f"{os.path.basename(src.file_path)}:{src.name}")
+    Checks for a cached index at ~/.claude/streamrag/embeddings/{project_hash}.npz.
+    If it exists and has the same node count as the graph, load it.
+    Otherwise, build from the graph and save for next time.
 
-        # Get affected files
-        affected = bridge.get_affected_files(node.file_path, node.name)
+    If the embedding model is not yet cached locally (first-time ~200 MB
+    download), returns None immediately to avoid blocking the hook's
+    2-second SIGALRM timeout.  The daemon (which has no timeout) will
+    build the index on its own schedule.
 
-        info = f"{node.name} ({node.type}, {os.path.basename(node.file_path)} L{node.line_start}-{node.line_end})"
-        if cross_callers:
-            info += f" -- called by: {', '.join(cross_callers[:3])}"
-        if affected:
-            aff_names = sorted(set(os.path.basename(f) for f in affected))[:4]
-            info += f" -- affects: {', '.join(aff_names)}"
+    Returns an EmbeddingIndex or None on failure.
+    """
+    try:
+        from streamrag.embeddings.index import EmbeddingIndex
+    except ImportError:
+        return None
 
-        if chars_used + len(info) > budget:
-            break
-        matches.append(info)
-        chars_used += len(info) + 3  # +3 for "  " prefix and newline
+    cache_dir = os.path.join(os.path.expanduser("~"), ".claude", "streamrag", "embeddings")
+    phash = _project_hash(project_dir)
+    cache_path = os.path.join(cache_dir, f"index_{phash}.npz")
 
-    # Also check for file path matches
-    tracked_files = set()
-    for node in all_nodes:
-        tracked_files.add(node.file_path)
+    # Try loading cached index
+    if os.path.exists(cache_path):
+        try:
+            index = EmbeddingIndex.load(cache_path)
+            # If the cached index has roughly the right size, use it
+            if index.size > 0:
+                return index
+        except Exception:
+            pass
 
-    for word in prompt_words:
-        for fp in tracked_files:
-            if word in fp and word not in [m.split(' ')[0] for m in matches]:
-                affected = set()
-                for node in bridge.graph.get_nodes_by_file(fp):
-                    for f in bridge.get_affected_files(fp, node.name):
-                        affected.add(f)
-                if affected:
-                    aff_names = sorted(set(os.path.basename(f) for f in affected))[:4]
-                    info = f"{fp} -- affects: {', '.join(aff_names)}"
-                else:
-                    info = fp
-                if chars_used + len(info) <= budget:
-                    matches.append(info)
-                    chars_used += len(info) + 3
-                break  # One match per word
+    # Before attempting to build (which calls embed_texts -> get_model),
+    # check if the fastembed model is already downloaded.  If not, the
+    # download (~200 MB) would exceed the hook's 2-second SIGALRM timeout.
+    try:
+        from streamrag.embeddings.model import is_model_cached
+        if not is_model_cached():
+            return None
+    except ImportError:
+        return None
 
-    return matches
+    # Build from graph and save
+    try:
+        index = EmbeddingIndex()
+        index.build_from_graph(bridge.graph)
+        if index.size == 0:
+            return None
+        os.makedirs(cache_dir, exist_ok=True)
+        index.save(cache_path)
+        return index
+    except Exception:
+        return None
 
+
+# ── Fallback handler (gated) ─────────────────────────────────────────
 
 def _fallback_handle(input_data):
-    """Direct graph processing (no daemon)."""
+    """Direct graph processing (no daemon) with embedding-based gating."""
     user_prompt = input_data.get("user_prompt", "")
     if not user_prompt or len(user_prompt) < 5:
         return None
@@ -276,27 +198,69 @@ def _fallback_handle(input_data):
     if bridge is None:
         return None
 
-    # Determine budget based on query type
-    budget = _classify_query_budget(user_prompt)
+    # Step 1: Classify the query using InjectionGate
+    gate = InjectionGate(bridge.graph)
+    decision = gate.classify_query(user_prompt)
 
-    # Try classifying as a relationship query
+    # Step 2: Silence — no injection needed
+    if decision.format_type == "silence":
+        return None
+
+    budget = decision.budget
+
+    # Step 3: Always try classify_explore_prompt first for any non-silence query.
+    # This preserves existing relationship query command support (callers, rdeps,
+    # impact, path, etc.) regardless of which format_type the gate chose.
     result = classify_explore_prompt(user_prompt)
     if result is not None:
         command, args = result
-        # Enhance rdeps with depth 2 for transitive coverage
         if command == "rdeps":
             args = list(args) + ["--depth", "2"]
         output = _execute_command(bridge, command, args, budget=budget)
         if output:
             return {"systemMessage": f"[StreamRAG] Relevant graph context:\n{output}"}
 
-    # Scan for entity/file mentions with relevance scoring
-    matches = _scan_for_entities(bridge, user_prompt, budget=budget)
-    if matches:
-        lines = ["[StreamRAG] Relevant graph context:"]
-        for m in matches:
-            lines.append(f"  {m}")
-        return {"systemMessage": "\n".join(lines)}
+    # Step 4: Impact format — dependency/impact queries (HybridScorer fallback)
+    if decision.format_type == "impact":
+        try:
+            from streamrag.embeddings.scorer import HybridScorer
+            from streamrag.agent.context_builder import format_impact_context
+
+            project_dir = input_data.get("project_path", os.getcwd())
+            index = _get_or_build_index(bridge, project_dir)
+            if index is not None and index.size > 0:
+                scorer = HybridScorer(bridge.graph, index)
+                results = scorer.rank_entities(user_prompt, top_k=5)
+                if results:
+                    node_ids = [node_id for node_id, _score in results]
+                    output = format_impact_context(bridge, node_ids, budget=budget)
+                    if output:
+                        return {"systemMessage": output}
+        except Exception:
+            pass
+
+        return None
+
+    # Step 5: Cluster format — architectural/taxonomy queries
+    if decision.format_type == "cluster":
+        try:
+            from streamrag.embeddings.cluster import SubsystemClusterer
+            from streamrag.agent.context_builder import format_cluster_context
+
+            project_dir = input_data.get("project_path", os.getcwd())
+            index = _get_or_build_index(bridge, project_dir)
+            if index is not None and index.size > 0:
+                clusterer = SubsystemClusterer()
+                clusterer.fit(index)
+                clusters = clusterer.find_clusters_for_query(user_prompt, index)
+                if clusters:
+                    output = format_cluster_context(bridge, clusters, budget=budget)
+                    if output:
+                        return {"systemMessage": output}
+        except Exception:
+            pass
+
+        return None
 
     return None
 
@@ -322,7 +286,6 @@ def main():
 
     # Fast path: daemon
     project_path = input_data.get("project_path", os.getcwd())
-    budget = _classify_query_budget(user_prompt)
     try:
         from streamrag.daemon_client import ensure_daemon, send_request
         if ensure_daemon(project_path):
@@ -331,7 +294,6 @@ def main():
                 "user_prompt": user_prompt,
                 "project_path": project_path,
                 "session_id": session_id,
-                "budget": budget,
             }, timeout=1.5)
             if response is not None:
                 if response:  # Non-empty response
@@ -340,7 +302,7 @@ def main():
     except Exception:
         pass
 
-    # Fallback: direct processing
+    # Fallback: direct processing with gating
     result = _fallback_handle(input_data)
     if result:
         print(json.dumps(result), file=sys.stdout)

@@ -115,8 +115,8 @@ class TestDaemonUnit(unittest.TestCase):
         self.assertIn("first file edit", result.get("systemMessage", ""))
 
     def test_get_read_context_with_file(self):
-        """get_read_context returns context for tracked file."""
-        # First process a file to populate the graph
+        """get_read_context returns empty for isolated file (no cross-file deps)."""
+        # A single file with no cross-file callers/callees is gated as silence
         test_file = os.path.join(self.project_dir, "test_file.py")
         self.daemon.handle_process_change({
             "file_path": "test_file.py",
@@ -128,8 +128,7 @@ class TestDaemonUnit(unittest.TestCase):
             "file_path": "test_file.py",
             "project_path": self.project_dir,
         })
-        self.assertIn("systemMessage", result)
-        self.assertIn("StreamRAG", result["systemMessage"])
+        self.assertEqual(result, {})
 
     def test_get_read_context_unsupported(self):
         """get_read_context returns empty for unsupported files."""

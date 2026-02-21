@@ -8,7 +8,7 @@ All formatters produce concise, token-efficient plain text:
 - No Rich markup, no prose
 """
 
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from streamrag.models import GraphNode
 
@@ -267,19 +267,43 @@ def fmt_path(
     source: str,
     target: str,
     path_nodes: List[GraphNode],
+    edge_types: Optional[List[Optional[str]]] = None,
+    reverse_exists: bool = False,
 ) -> str:
-    """Format shortest path between two nodes.
-
-    Output:
-        path source -> target (N hops):
-        node1 (type, file:line) -> node2 (type, file:line) -> ...
-    """
+    """Format shortest path with edge labels and numbered steps."""
     if not path_nodes:
-        return f"path {source} -> {target}: no path found"
+        msg = f"path {source} -> {target}: no path found"
+        if reverse_exists:
+            msg += f"\n  (reverse path exists: {target} -> {source})"
+        return msg
+
     hops = len(path_nodes) - 1
-    node_strs = [fmt_node(n) for n in path_nodes]
-    chain = " -> ".join(node_strs)
-    return f"path {source} -> {target} ({hops} hops):\n  {chain}"
+    if hops == 0:
+        return f"path {source} -> {target} (0 hops):\n  1. {fmt_node(path_nodes[0])}"
+
+    lines = [f"path {source} -> {target} ({hops} hops):"]
+    for i, node in enumerate(path_nodes):
+        lines.append(f"  {i + 1}. {fmt_node(node)}")
+        if i < len(path_nodes) - 1:
+            etype = "calls"
+            if edge_types and i < len(edge_types) and edge_types[i]:
+                etype = edge_types[i]
+            lines.append(f"     -[{etype}]->")
+
+    return "\n".join(lines)
+
+
+def fmt_file_path(
+    source: str,
+    target: str,
+    file_path_list: List[str],
+) -> str:
+    """Format a file-level dependency path."""
+    if not file_path_list:
+        return f"file path {source} -> {target}: no path found"
+    hops = len(file_path_list) - 1
+    chain = " -> ".join(file_path_list)
+    return f"file path {source} -> {target} ({hops} hops):\n  {chain}"
 
 
 def fmt_dead_code(dead_nodes: List[GraphNode]) -> str:
@@ -370,6 +394,23 @@ def fmt_scope(
     for file_path, score, reason in files:
         lines.append(f"  {file_path} ({score:.1f}) {reason}")
     return "\n".join(lines)
+
+
+def fmt_snippet(lines: List[str], indent: str = "  ") -> str:
+    """Format source snippet lines with ``|`` prefix.
+
+    Returns an empty string when *lines* is empty so callers can
+    unconditionally append the result.
+
+    Example output::
+
+        | export function LoginGate({ children }: Props) {
+        |   const { session } = useSupabase();
+        |   const persist = usePersistence();
+    """
+    if not lines:
+        return ""
+    return "\n".join(f"{indent}| {line}" for line in lines)
 
 
 def truncate_results(

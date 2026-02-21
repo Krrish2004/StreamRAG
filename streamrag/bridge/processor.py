@@ -170,9 +170,9 @@ class DeltaGraphBridge:
         """Get processing statistics.
 
         Returns:
-            Dict with node finding stats
+            Dict with resolution stats from the original bridge
         """
-        return self.node_finder.get_stats()
+        return dict(self._original._resolution_stats)
 
     @property
     def version(self) -> int:

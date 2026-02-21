@@ -41,6 +41,14 @@ class LiquidGraph:
 
     def add_node(self, node: GraphNode) -> None:
         """Add a node to the graph, updating all indexes."""
+        old = self._nodes.get(node.id)
+        if old is not None:
+            # Clean up stale index entries before overwriting
+            self._nodes_by_file[old.file_path].discard(node.id)
+            self._nodes_by_type[old.type].discard(node.id)
+            self._nodes_by_name[old.name].discard(node.id)
+            for called in old.properties.get("calls", []):
+                self._callers_of[called].discard(node.id)
         self._nodes[node.id] = node
         self._nodes_by_file[node.file_path].add(node.id)
         self._nodes_by_type[node.type].add(node.id)
@@ -108,7 +116,10 @@ class LiquidGraph:
         return node
 
     def add_edge(self, edge: GraphEdge) -> None:
-        """Add a directed edge to the graph."""
+        """Add a directed edge to the graph (skips duplicates)."""
+        for e in self._outgoing_edges.get(edge.source_id, []):
+            if e.target_id == edge.target_id and e.edge_type == edge.edge_type:
+                return  # Duplicate edge, skip
         self._outgoing_edges[edge.source_id].append(edge)
         self._incoming_edges[edge.target_id].append(edge)
 
@@ -524,6 +535,90 @@ class LiquidGraph:
                             path.append(cur)
                         return list(reversed(path))
                     queue.append((edge.target_id, depth + 1))
+
+        return None
+
+    def find_path_with_edges(
+        self,
+        source_id: str,
+        target_id: str,
+        max_depth: int = 10,
+    ) -> Optional[List[Tuple[str, Optional[str]]]]:
+        """Find shortest path with edge types.
+        Returns list of (node_id, edge_type_to_next) tuples.
+        Last tuple has edge_type=None. Returns None if no path.
+        """
+        if source_id == target_id:
+            return [(source_id, None)]
+
+        visited: Set[str] = {source_id}
+        parent: Dict[str, Tuple[str, str]] = {}  # node_id -> (parent_id, edge_type)
+        queue: deque = deque([(source_id, 0)])
+
+        while queue:
+            current_id, depth = queue.popleft()
+            if depth >= max_depth:
+                continue
+            for edge in self.get_outgoing_edges(current_id):
+                if edge.target_id not in visited:
+                    visited.add(edge.target_id)
+                    parent[edge.target_id] = (current_id, edge.edge_type)
+                    if edge.target_id == target_id:
+                        # Reconstruct path
+                        path_ids = [target_id]
+                        cur = target_id
+                        while cur in parent:
+                            cur = parent[cur][0]
+                            path_ids.append(cur)
+                        path_ids.reverse()
+                        # Build result with edge types
+                        result: List[Tuple[str, Optional[str]]] = []
+                        for i, nid in enumerate(path_ids):
+                            if i < len(path_ids) - 1:
+                                next_nid = path_ids[i + 1]
+                                result.append((nid, parent[next_nid][1]))
+                            else:
+                                result.append((nid, None))
+                        return result
+                    queue.append((edge.target_id, depth + 1))
+
+        return None
+
+    def find_file_path(
+        self,
+        source_file: str,
+        target_file: str,
+        max_depth: int = 10,
+    ) -> Optional[List[str]]:
+        """Find shortest file-level dependency path. Returns list of file paths, or None."""
+        if source_file == target_file:
+            return [source_file]
+
+        visited: Set[str] = {source_file}
+        parent: Dict[str, str] = {}
+        queue: deque = deque([(source_file, 0)])
+
+        while queue:
+            current_file, depth = queue.popleft()
+            if depth >= max_depth:
+                continue
+            for node_id in self._nodes_by_file.get(current_file, set()):
+                for edge in self.get_outgoing_edges(node_id):
+                    target_node = self.get_node(edge.target_id)
+                    if target_node is None:
+                        continue
+                    next_file = target_node.file_path
+                    if next_file not in visited:
+                        visited.add(next_file)
+                        parent[next_file] = current_file
+                        if next_file == target_file:
+                            path = [target_file]
+                            cur = target_file
+                            while cur in parent:
+                                cur = parent[cur]
+                                path.append(cur)
+                            return list(reversed(path))
+                        queue.append((next_file, depth + 1))
 
         return None
 

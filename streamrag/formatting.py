@@ -547,7 +547,6 @@ def _format_summary_rich(summary_data):
     if hot_spots:
         sections.append(Text("\nHot Spots (cross-file edges):", style=COLORS["header"]))
         for file_path, count in hot_spots[:10]:
-            import os
             hot_text = Text()
             hot_text.append("  • ", style=COLORS["metadata"])
             hot_text.append(os.path.basename(file_path), style=COLORS["file"])
@@ -593,7 +592,6 @@ def _format_summary_plain(summary_data):
     hot_spots = summary_data.get("hot_spots", [])
     if hot_spots:
         lines.append("\nHot Spots (most cross-file edges, top 10):")
-        import os
         for file_path, count in hot_spots[:10]:
             lines.append(f"  {os.path.basename(file_path)}: {count} cross-file edges")
 

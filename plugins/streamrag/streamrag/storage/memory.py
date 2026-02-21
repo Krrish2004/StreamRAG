@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import time
@@ -10,6 +11,8 @@ from typing import Optional
 from streamrag.bridge import DeltaGraphBridge
 from streamrag.graph import LiquidGraph
 from streamrag.models import GraphEdge, GraphNode
+
+logger = logging.getLogger(__name__)
 
 CURRENT_FORMAT_VERSION = 3
 
@@ -93,7 +96,7 @@ def deserialize_graph(data: dict) -> DeltaGraphBridge:
     # Backward compat: old format stored full file contents, new format stores only keys
     if "file_contents_keys" in data:
         bridge._file_contents = {}
-        bridge._tracked_files = set()
+        bridge._tracked_files = set(data["file_contents_keys"])
     elif "file_contents" in data:
         bridge._file_contents = data["file_contents"]
         bridge._tracked_files = set(bridge._file_contents.keys())
@@ -139,10 +142,10 @@ def save_state(bridge: DeltaGraphBridge, session_id: str) -> str:
     data = serialize_graph(bridge)
     fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(state_file), suffix=".tmp")
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f)
         os.replace(tmp_path, state_file)
-    except:
+    except Exception:
         os.unlink(tmp_path)
         raise
 
@@ -156,13 +159,13 @@ def load_state(session_id: str) -> Optional[DeltaGraphBridge]:
         return None
 
     try:
-        with open(state_file, "r") as f:
+        with open(state_file, "r", encoding="utf-8") as f:
             data = json.load(f)
         return deserialize_graph(data)
     except (json.JSONDecodeError, KeyError, TypeError, ValueError, IOError) as exc:
-        import sys as _sys
-        print(f"StreamRAG: corrupt state {state_file}, removing ({type(exc).__name__})",
-              file=_sys.stderr)
+        logger.warning(
+            "Corrupt state %s, removing (%s)", state_file, type(exc).__name__
+        )
         try:
             os.remove(state_file)
         except OSError:
@@ -196,10 +199,10 @@ def save_project_state(bridge: DeltaGraphBridge, project_path: str) -> str:
 
     fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(state_file), suffix=".tmp")
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f)
         os.replace(tmp_path, state_file)
-    except:
+    except Exception:
         os.unlink(tmp_path)
         raise
 
@@ -214,13 +217,14 @@ def load_project_state(project_path: str) -> Optional[DeltaGraphBridge]:
         return None
 
     try:
-        with open(state_file, "r") as f:
+        with open(state_file, "r", encoding="utf-8") as f:
             data = json.load(f)
         return deserialize_graph(data)
     except (json.JSONDecodeError, KeyError, TypeError, ValueError, IOError) as exc:
-        import sys as _sys
-        print(f"StreamRAG: corrupt project state {state_file}, removing ({type(exc).__name__})",
-              file=_sys.stderr)
+        logger.warning(
+            "Corrupt project state %s, removing (%s)",
+            state_file, type(exc).__name__,
+        )
         try:
             os.remove(state_file)
         except OSError:

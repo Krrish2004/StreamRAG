@@ -125,38 +125,18 @@ def _fallback_process_change(input_data, file_path, abs_file_path, registry):
     if not ops:
         return {}
 
-    # Build minimal summary
-    real_ops = [op for op in ops if op.node_type != "propagation"]
-    msg = f"StreamRAG: {len(real_ops)} ops"
-
+    # Silent by default — only emit a message for breaking changes
     breaking = []
     for op in ops:
         if op.op_type == "remove_node" and op.properties.get("had_callers"):
             callers = op.properties["had_callers"]
-            breaking.append(f"{op.properties['name']} removed (used by {', '.join(callers[:3])})")
+            entity = op.properties.get("name", "unknown")
+            breaking.append(f"removed {entity}() called by {', '.join(callers[:3])}")
+
     if breaking:
-        msg += " | BREAKING: " + "; ".join(breaking)
+        return {"systemMessage": "StreamRAG: BREAKING \u2014 " + "; ".join(breaking)}
 
-    if os.environ.get("STREAMRAG_PROACTIVE", ""):
-        import time as _time
-        warnings = []
-        t0 = _time.time()
-        try:
-            cycles = bridge.check_new_cycles(file_path)
-            if cycles:
-                warnings.append(f"Circular dep: {' -> '.join(cycles[0][:4])}")
-            if _time.time() - t0 < 3.0:
-                dead = bridge.check_new_dead_code(file_path)
-                new_adds = {op.properties.get("name") for op in ops if op.op_type == "add_node"}
-                new_dead = [n for n in dead if n.name in new_adds]
-                if new_dead:
-                    warnings.append(f"New unused: {', '.join(n.name for n in new_dead[:3])}")
-        except Exception:
-            pass
-        if warnings:
-            msg += " | WARNINGS: " + "; ".join(warnings)
-
-    return {"systemMessage": msg}
+    return {}
 
 
 def main():
@@ -209,7 +189,12 @@ def main():
                 "session_id": input_data.get("session_id", "default"),
             }, timeout=8.0)
             if response is not None:
-                print(json.dumps(response), file=sys.stdout)
+                # Silent by default — only pass through breaking change messages
+                msg = response.get("systemMessage", "") if isinstance(response, dict) else ""
+                if "BREAKING" in msg:
+                    print(json.dumps(response), file=sys.stdout)
+                else:
+                    print(json.dumps({}), file=sys.stdout)
                 sys.exit(0)
     except Exception:
         pass

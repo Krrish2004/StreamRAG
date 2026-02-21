@@ -26,17 +26,17 @@ def get_context_for_file(bridge: DeltaGraphBridge, file_path: str) -> Dict:
             "params": node.properties.get("params", []),
             "type_refs": node.properties.get("type_refs", []),
             "calls_out": [
-                {"target": bridge.graph.get_node(e.target_id).name if bridge.graph.get_node(e.target_id) else e.target_id,
+                {"target": tgt.name if (tgt := bridge.graph.get_node(e.target_id)) else e.target_id,
                  "type": e.edge_type,
                  "confidence": e.properties.get("confidence", ""),
-                 "target_file": (bridge.graph.get_node(e.target_id).file_path if bridge.graph.get_node(e.target_id) else "")}
+                 "target_file": tgt.file_path if tgt else ""}
                 for e in outgoing
             ],
             "called_by": [
-                {"source": bridge.graph.get_node(e.source_id).name if bridge.graph.get_node(e.source_id) else e.source_id,
+                {"source": src.name if (src := bridge.graph.get_node(e.source_id)) else e.source_id,
                  "type": e.edge_type,
                  "confidence": e.properties.get("confidence", ""),
-                 "source_file": (bridge.graph.get_node(e.source_id).file_path if bridge.graph.get_node(e.source_id) else "")}
+                 "source_file": src.file_path if src else ""}
                 for e in incoming
             ],
         })

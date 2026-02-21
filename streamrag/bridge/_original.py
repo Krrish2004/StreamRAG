@@ -1,6 +1,8 @@
 """DeltaGraphBridge: Main pipeline for incremental graph updates."""
 
+import gc
 import hashlib
+import logging
 import os
 import psutil
 from collections import defaultdict, deque
@@ -20,6 +22,7 @@ from streamrag.languages.builtins import (
     REACT_HOOKS, REACT_BUILTINS,
 )
 
+logger = logging.getLogger(__name__)
 
 MAX_FILE_CONTENTS = 500  # Max files to cache full content for
 
@@ -130,6 +133,12 @@ class DeltaGraphBridge:
         # Transient context set by callers before _find_target_node calls
         self._resolve_context: Optional[Dict] = None  # {"source_id", "source_name", "edge_type"}
 
+    def _get_module_file(self, module: str) -> Optional[str]:
+        """Look up a module in the file index, returning None for ambiguous collisions."""
+        if module in self._module_file_collisions:
+            return None
+        return self._module_file_index.get(module)
+
     @property
     def version(self) -> int:
         """Current graph version (0 if versioning disabled)."""
@@ -213,8 +222,6 @@ class DeltaGraphBridge:
         Returns:
             int: Number of files successfully processed
         """
-        import gc
-
         total = len(file_paths)
         processed = 0
 
@@ -223,12 +230,9 @@ class DeltaGraphBridge:
 
             # Check memory before processing batch
             if self._is_near_memory_limit():
-                if show_progress:
-                    memory_mb = self.get_memory_usage()
-                    print(f"  Memory usage: {memory_mb:.1f}MB / {self._memory_limit_mb}MB")
-                    print("   Running garbage collection...")
-
-                # Force garbage collection to free memory
+                memory_mb = self.get_memory_usage()
+                logger.info("Memory usage: %.1fMB / %dMB — running GC",
+                            memory_mb, self._memory_limit_mb)
                 gc.collect()
 
             # Process batch
@@ -238,14 +242,13 @@ class DeltaGraphBridge:
                         self.process_file_addition(file_path)
                         processed += 1
                 except Exception as e:
-                    # Log error but continue with other files
-                    if show_progress:
-                        print(f"  SKIP {file_path}: {e}")
+                    logger.debug("SKIP %s: %s", file_path, e)
 
-            # Show progress
-            if show_progress and (i + len(batch)) % (self._batch_size * 5) == 0:
+            # Show progress every 5 batches
+            if show_progress and ((i // self._batch_size) + 1) % 5 == 0:
                 progress = (i + len(batch)) / total * 100
-                print(f"Progress: {progress:.1f}% ({i + len(batch)}/{total} files)")
+                logger.info("Progress: %.1f%% (%d/%d files)",
+                            progress, i + len(batch), total)
 
         return processed
 
@@ -278,7 +281,7 @@ class DeltaGraphBridge:
                     files.append(os.path.join(root, filename))
 
         if show_progress:
-            print(f"Found {len(files)} source files")
+            logger.info("Found %d source files", len(files))
 
         return self.process_files_batched(files, show_progress=show_progress)
 
@@ -333,9 +336,14 @@ class DeltaGraphBridge:
 
         If new content has a syntax error, this is NOT a semantic change
         (we don't create ghost nodes from broken code).
+
+        Caches extraction results in _last_extraction for reuse by compute_delta.
         """
         old_entities = self._extract(old_content, file_path)
         new_entities = self._extract(new_content, file_path)
+
+        # Cache for reuse in compute_delta (avoids double extraction)
+        self._last_extraction = (old_content, new_content, file_path, old_entities, new_entities)
 
         # If new content fails to parse (SyntaxError), treat as non-semantic
         if new_content.strip() and not new_entities and old_entities:
@@ -352,50 +360,63 @@ class DeltaGraphBridge:
 
         Includes rename detection via entity_type + position_overlap + structure_hash.
         """
-        old_entities = self._extract(old_content, file_path)
-        new_entities = self._extract(new_content, file_path, shadow_fallback=True)
+        # Reuse cached extraction from is_semantic_change if available
+        cached = getattr(self, '_last_extraction', None)
+        if (cached and cached[0] is old_content
+                and cached[1] is new_content and cached[2] == file_path):
+            old_entities = cached[3]
+            new_entities = self._extract(new_content, file_path, shadow_fallback=True) if not cached[4] else cached[4]
+            self._last_extraction = None
+        else:
+            old_entities = self._extract(old_content, file_path, shadow_fallback=True)
+            new_entities = self._extract(new_content, file_path, shadow_fallback=True)
 
-        old_map: Dict[str, ASTEntity] = {e.name: e for e in old_entities}
-        new_map: Dict[str, ASTEntity] = {e.name: e for e in new_entities}
+        # Key by (name, entity_type) to handle duplicate names across types
+        old_map: Dict[Tuple[str, str], ASTEntity] = {
+            (e.name, e.entity_type): e for e in old_entities
+        }
+        new_map: Dict[Tuple[str, str], ASTEntity] = {
+            (e.name, e.entity_type): e for e in new_entities
+        }
 
-        old_names = set(old_map.keys())
-        new_names = set(new_map.keys())
+        old_keys = set(old_map.keys())
+        new_keys = set(new_map.keys())
 
-        potentially_removed = old_names - new_names
-        potentially_added = new_names - old_names
+        potentially_removed = old_keys - new_keys
+        potentially_added = new_keys - old_keys
 
         # Rename detection
         renamed: List[ASTEntity] = []
-        matched_added: Set[str] = set()
+        matched_added: Set[Tuple[str, str]] = set()
 
-        for old_name in list(potentially_removed):
-            old_entity = old_map[old_name]
-            for new_name in list(potentially_added - matched_added):
-                new_entity = new_map[new_name]
+        for old_key in list(potentially_removed):
+            old_entity = old_map[old_key]
+            for new_key in list(potentially_added - matched_added):
+                new_entity = new_map[new_key]
                 if (
                     old_entity.entity_type == new_entity.entity_type
                     and self._positions_overlap(old_entity, new_entity)
                     and old_entity.structure_hash == new_entity.structure_hash
                 ):
                     # It's a rename
-                    new_entity.old_name = old_name
+                    new_entity.old_name = old_entity.name
                     renamed.append(new_entity)
-                    matched_added.add(new_name)
-                    potentially_removed.discard(old_name)
+                    matched_added.add(new_key)
+                    potentially_removed.discard(old_key)
                     break
 
         potentially_added -= matched_added
 
         # Actual results
-        added = [new_map[n] for n in potentially_added]
-        removed = [old_map[n] for n in potentially_removed]
+        added = [new_map[k] for k in potentially_added]
+        removed = [old_map[k] for k in potentially_removed]
 
         # Modification detection
         modified: List[ASTEntity] = []
-        common_names = old_names & new_names
-        for name in common_names:
-            if old_map[name].signature_hash != new_map[name].signature_hash:
-                modified.append(new_map[name])
+        common_keys = old_keys & new_keys
+        for key in common_keys:
+            if old_map[key].signature_hash != new_map[key].signature_hash:
+                modified.append(new_map[key])
 
         # Renames are appended to modified
         modified.extend(renamed)
@@ -421,13 +442,12 @@ class DeltaGraphBridge:
         if not self.is_semantic_change(old_content, new_content, file_path):
             self._file_contents[file_path] = new_content
             self._tracked_files.add(file_path)
-            # Evict cache to prevent unbounded growth from non-semantic changes
+            # Evict content cache to prevent unbounded growth (keep tracked status)
             if len(self._file_contents) > MAX_FILE_CONTENTS:
                 excess = len(self._file_contents) - MAX_FILE_CONTENTS
                 keys_to_remove = list(self._file_contents.keys())[:excess]
                 for k in keys_to_remove:
                     del self._file_contents[k]
-                    self._tracked_files.discard(k)
             return []
 
         # 2. COMPUTE DELTA
@@ -476,6 +496,7 @@ class DeltaGraphBridge:
                 line_end=entity.line_end,
                 properties={
                     "signature_hash": entity.signature_hash,
+                    "structure_hash": entity.structure_hash,
                     "calls": entity.calls,
                     "uses": entity.uses,
                     "inherits": entity.inherits,
@@ -535,6 +556,7 @@ class DeltaGraphBridge:
                     line_end=entity.line_end,
                     properties={
                         "signature_hash": entity.signature_hash,
+                        "structure_hash": entity.structure_hash,
                         "calls": entity.calls,
                         "uses": entity.uses,
                         "inherits": entity.inherits,
@@ -546,6 +568,19 @@ class DeltaGraphBridge:
                     },
                 )
                 self.graph.add_node(new_node)
+                # Create first-pass edges for the renamed node
+                self._create_first_pass_edges(entity, new_node_id, file_path)
+                # Reverse import sweep: link existing import nodes to renamed definition
+                if entity.entity_type in ("function", "class", "variable"):
+                    for existing_node in list(self.graph._nodes.values()):
+                        if (existing_node.type == "import"
+                                and existing_node.name == entity.name
+                                and existing_node.file_path != file_path):
+                            self.graph.add_edge(GraphEdge(
+                                source_id=existing_node.id,
+                                target_id=new_node_id,
+                                edge_type="imports",
+                            ))
                 # V2: Record rename as RemoveNode + AddNode
                 try:
                     from streamrag.v2.operations import RemoveNode as RemoveNodeOp, AddNode as AddNodeOp
@@ -561,7 +596,14 @@ class DeltaGraphBridge:
                     existing.line_start = entity.line_start
                     existing.line_end = entity.line_end
                     existing.properties["signature_hash"] = entity.signature_hash
+                    existing.properties["structure_hash"] = entity.structure_hash
+                    # Update _callers_of index: remove old calls, add new
+                    old_calls = existing.properties.get("calls", [])
+                    for c in old_calls:
+                        self.graph._callers_of[c].discard(existing.id)
                     existing.properties["calls"] = entity.calls
+                    for c in entity.calls:
+                        self.graph._callers_of[c].add(existing.id)
                     existing.properties["uses"] = entity.uses
                     existing.properties["inherits"] = entity.inherits
                     existing.properties["imports"] = entity.imports
@@ -592,6 +634,7 @@ class DeltaGraphBridge:
                         line_end=entity.line_end,
                         properties={
                             "signature_hash": entity.signature_hash,
+                            "structure_hash": entity.structure_hash,
                             "calls": entity.calls,
                             "uses": entity.uses,
                             "inherits": entity.inherits,
@@ -632,12 +675,11 @@ class DeltaGraphBridge:
         self._file_contents[file_path] = new_content
         self._tracked_files.add(file_path)
         if len(self._file_contents) > MAX_FILE_CONTENTS:
-            # Evict oldest entries (FIFO via dict insertion order, Python 3.7+)
+            # Evict oldest content entries (FIFO, keep tracked status)
             excess = len(self._file_contents) - MAX_FILE_CONTENTS
             keys_to_remove = list(self._file_contents.keys())[:excess]
             for k in keys_to_remove:
                 del self._file_contents[k]
-                self._tracked_files.discard(k)
         self._update_dependency_index(file_path)
         self._update_module_file_index(file_path)
 
@@ -650,7 +692,8 @@ class DeltaGraphBridge:
                 new_ops = self._op_log[batch_start:]
                 if new_ops:
                     self._last_batch = OperationBatch(list(new_ops))
-                self._op_log = self._op_log[self._op_log_mark:]
+                # Clear processed ops
+                self._op_log = []
                 self._op_log_mark = 0
         except ImportError:
             pass
@@ -689,9 +732,8 @@ class DeltaGraphBridge:
 
     def _re_parse_file(self, file_path: str) -> List[GraphOperation]:
         """Re-parse a file and update the graph (for propagation)."""
-        import os
         try:
-            with open(file_path, "r") as f:
+            with open(file_path, "r", encoding="utf-8") as f:
                 content = f.read()
         except (IOError, OSError):
             return []
@@ -910,30 +952,29 @@ class DeltaGraphBridge:
         edge to each exported definition.
         """
         edges: List[Tuple[str, str]] = []
-        target_file = self._module_file_index.get(module)
+        target_file = self._get_module_file(module)
         if not target_file:
             return edges
 
         export_names = self.get_module_exports(target_file)
+        target_nodes = self.graph.get_nodes_by_file(target_file)
         for name in export_names:
-            # Find the definition node in the target file
-            for node in self.graph._nodes.values():
+            # Find the definition node in the target file using file index
+            for node in target_nodes:
                 if (node.name == name
-                        and node.type in ("function", "class", "variable")
-                        and node.file_path == target_file):
-                    if not self._edge_exists(source_id, node.id, "imports"):
-                        self.graph.add_edge(GraphEdge(
-                            source_id=source_id,
-                            target_id=node.id,
-                            edge_type="imports",
-                            properties={
-                                "module": module,
-                                "name": name,
-                                "confidence": "medium",
-                                "via_star": True,
-                            },
-                        ))
-                        edges.append((node.id, "imports"))
+                        and node.type in ("function", "class", "variable")):
+                    self.graph.add_edge(GraphEdge(
+                        source_id=source_id,
+                        target_id=node.id,
+                        edge_type="imports",
+                        properties={
+                            "module": module,
+                            "name": name,
+                            "confidence": "medium",
+                            "via_star": True,
+                        },
+                    ))
+                    edges.append((node.id, "imports"))
                     break
         return edges
 
@@ -972,7 +1013,6 @@ class DeltaGraphBridge:
         then falls back to cross-file name matching.
         Follows re-export chains when the immediate target is another import.
         """
-        import os
 
         # Early exit: bare imports of external modules (import os, import json)
         if not module:
@@ -1008,7 +1048,7 @@ class DeltaGraphBridge:
 
         # Strategy 1: Use module path to find the exact target file
         if module:
-            target_file = self._module_file_index.get(module)
+            target_file = self._get_module_file(module)
             if target_file:
                 # First try to find a definition node
                 for node in self.graph._nodes.values():
@@ -1084,11 +1124,11 @@ class DeltaGraphBridge:
                 # No edge yet — try module index from import metadata
                 for module, _name in node.properties.get("imports", []):
                     if module:
-                        file_path = self._module_file_index.get(module)
+                        file_path = self._get_module_file(module)
                         if file_path:
                             return file_path
         # Try module-to-file index directly (receiver might be a module name)
-        return self._module_file_index.get(receiver)
+        return self._get_module_file(receiver)
 
     def _is_external_name(self, name: str, current_file: str) -> bool:
         """Check if a name refers to an external/builtin symbol that cannot be in the graph."""
@@ -1097,7 +1137,6 @@ class DeltaGraphBridge:
             return True
 
         # Language-specific builtins based on file extension
-        import os
         ext = os.path.splitext(current_file)[1].lower()
         lang_builtins = _LANG_BUILTINS.get(ext)
         if lang_builtins and name in lang_builtins:
@@ -1189,7 +1228,8 @@ class DeltaGraphBridge:
 
         # Delegate to inner implementation; only update resolved/to_test_file
         # stats when count_attempt is True (first pass).
-        result = self._find_target_node_impl(name, current_file, expected_type)
+        result = self._find_target_node_impl(name, current_file, expected_type,
+                                             count_attempt=count_attempt)
         if result and count_attempt:
             self._resolution_stats["resolved"] += 1
             if _is_test_file(result.file_path):
@@ -1198,8 +1238,9 @@ class DeltaGraphBridge:
 
     def _find_target_node_impl(
         self, name: str, current_file: str, expected_type: str,
+        count_attempt: bool = True,
     ) -> Optional[GraphNode]:
-        """Inner implementation of target node resolution (no stat tracking)."""
+        """Inner implementation of target node resolution."""
         # Note: COMMON_ATTR_METHODS filtering is handled by the extractor.
         # Bare names from ast.Name calls (e.g. run()) are legitimate function
         # calls. Qualified names (Type.method) are precise from type context.
@@ -1325,7 +1366,7 @@ class DeltaGraphBridge:
                         suffix_cross_any = node
                         suffix_cross_any_score = score
 
-        if candidate_count > 1:
+        if candidate_count > 1 and count_attempt:
             self._resolution_stats["ambiguous"] += 1
             # Record ambiguous edge for LLM-guided resolution
             if len(self._ambiguous_edges) >= 100:
@@ -1553,6 +1594,10 @@ class DeltaGraphBridge:
 
     def _update_dependency_index(self, file_path: str) -> None:
         """Update the dependency index for a file (skips builtins)."""
+        # Remove stale entries for this file first
+        for deps_set in self._dependency_index.values():
+            deps_set.discard(file_path)
+        # Add current entries
         nodes = self.graph.get_nodes_by_file(file_path)
         for node in nodes:
             for called_name in node.properties.get("calls", []):

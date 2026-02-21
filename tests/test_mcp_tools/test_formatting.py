@@ -332,7 +332,9 @@ class TestFmtPath:
         n2 = _node(name="B", file_path="b.py", line_start=5)
         result = fmt_path("A", "B", [n1, n2])
         assert "1 hops" in result
-        assert "A (fn, a.py:1) -> B (fn, b.py:5)" in result
+        assert "1. A (fn, a.py:1)" in result
+        assert "-[calls]->" in result
+        assert "2. B (fn, b.py:5)" in result
 
     def test_multi_hop(self):
         n1 = _node(name="A", file_path="a.py", line_start=1)
@@ -340,7 +342,9 @@ class TestFmtPath:
         n3 = _node(name="C", file_path="c.py", line_start=10)
         result = fmt_path("A", "C", [n1, n2, n3])
         assert "2 hops" in result
-        assert "A (fn, a.py:1) -> B (fn, b.py:5) -> C (fn, c.py:10)" in result
+        assert "1. A (fn, a.py:1)" in result
+        assert "2. B (fn, b.py:5)" in result
+        assert "3. C (fn, c.py:10)" in result
 
     def test_same_node(self):
         n1 = _node(name="A", file_path="a.py", line_start=1)

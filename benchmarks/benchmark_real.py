@@ -290,6 +290,7 @@ def run_claude(
     with_streamrag: bool,
     project_dir: str,
     plugin_dir: str,
+    model: Optional[str] = None,
 ) -> Tuple[dict, float]:
     """Run claude -p and return (parsed_json, wall_time_seconds)."""
     cmd = [
@@ -298,6 +299,9 @@ def run_claude(
         "--no-session-persistence",
         *(["--max-turns", str(MAX_TURNS)] if MAX_TURNS > 0 else []),
     ]
+
+    if model:
+        cmd.extend(["--model", model])
 
     if with_streamrag:
         cmd.extend(["--plugin-dir", plugin_dir])
@@ -540,6 +544,7 @@ def run_benchmark(
     run_index: int = 0,
     randomize: bool = False,
     live_monitor=None,
+    model: Optional[str] = None,
 ) -> List[RunResult]:
     """Run all test cases with and without StreamRAG."""
     all_results: List[RunResult] = []
@@ -583,7 +588,7 @@ def run_benchmark(
             wall_time = 0.5
         else:
             raw_data, wall_time = run_claude(
-                tc.prompt, with_sr, project_dir, plugin_dir
+                tc.prompt, with_sr, project_dir, plugin_dir, model=model
             )
 
         result = build_run_result(
@@ -1142,6 +1147,10 @@ def main():
         "--randomize", action="store_true",
         help="Randomize test/mode execution order (reduces cache bias)"
     )
+    parser.add_argument(
+        "--model",
+        help="Model to use (e.g., 'sonnet', 'opus', or full model ID)"
+    )
     args = parser.parse_args()
 
     # Validate paths
@@ -1199,6 +1208,7 @@ def main():
     print(f"  Tests:      {len(TEST_CASES)}")
     print(f"  Runs:       {args.runs}")
     print(f"  Max turns:  {MAX_TURNS}")
+    print(f"  Model:      {CYAN}{args.model or 'default'}{NC}")
     print(f"  Randomize:  {args.randomize}")
     print(f"  Dry run:    {args.dry_run}")
     print(f"{'=' * 90}")
@@ -1246,7 +1256,7 @@ def main():
         run_results = run_benchmark(
             args.project_dir, args.plugin_dir, results_dir, args.dry_run,
             run_index=run_idx, randomize=args.randomize,
-            live_monitor=monitor,
+            live_monitor=monitor, model=args.model,
         )
         all_run_results.append(run_results)
 

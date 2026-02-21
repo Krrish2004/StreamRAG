@@ -220,6 +220,7 @@ class StreamRAGDaemon:
         self._context_stabilizer = None  # Set in _load_or_create_bridge
         self._session_manager = None  # Set in _load_or_create_bridge
         self._propagation_task: Optional[asyncio.Task] = None
+        self._debounce_task: Optional[asyncio.Task] = None
 
         # File watcher state
         self._file_mtimes: Dict[str, float] = {}  # file_path -> last mtime
@@ -229,7 +230,6 @@ class StreamRAGDaemon:
         # Embedding index and clusterer (lazily initialized — not at startup)
         self._embedding_index = None  # EmbeddingIndex or None
         self._clusterer = None  # SubsystemClusterer or None
-        self._project_dir = os.path.abspath(project_path)
         self._last_read_context = None
 
         # Session change tracking (for MCP session_changes tool)
@@ -331,7 +331,7 @@ class StreamRAGDaemon:
                 return None
 
             # Determine cache path
-            proj_hash = hashlib.sha256(self._project_dir.encode()).hexdigest()[:12]
+            proj_hash = hashlib.sha256(self.project_path.encode()).hexdigest()[:12]
             cache_dir = os.path.expanduser("~/.claude/streamrag/embeddings")
             os.makedirs(cache_dir, exist_ok=True)
             cache_path = os.path.join(cache_dir, f"index_{proj_hash}.npz")
@@ -342,7 +342,8 @@ class StreamRAGDaemon:
                 try:
                     index = EmbeddingIndex.load(cache_path)
                     logger.info("Loaded embedding index from cache (%d nodes)", index.size)
-                except Exception:
+                except Exception as e:
+                    logger.warning("Failed to load embedding cache: %s", e)
                     index = None
 
             # Build from scratch if cache miss or stale
@@ -353,7 +354,7 @@ class StreamRAGDaemon:
                 try:
                     index.save(cache_path)
                 except Exception as e:
-                    logger.debug("Failed to save embedding index: %s", e)
+                    logger.warning("Failed to save embedding index: %s", e)
 
             self._embedding_index = index
 
@@ -364,11 +365,11 @@ class StreamRAGDaemon:
                 self._clusterer = clusterer
                 logger.info("Fitted %d clusters", len(clusterer.clusters))
             except Exception as e:
-                logger.debug("Failed to fit clusterer: %s", e)
+                logger.warning("Failed to fit clusterer: %s", e)
 
             return self._embedding_index
         except Exception as e:
-            logger.debug("Failed to build embedding index: %s", e)
+            logger.warning("Failed to build embedding index: %s", e)
             return None
 
     def _maybe_auto_init(self, max_files: int = AUTO_INIT_MAX_FILES, timeout_s: float = AUTO_INIT_TIMEOUT_SECONDS) -> None:
@@ -438,7 +439,7 @@ class StreamRAGDaemon:
         Returns True if file was processed successfully, False otherwise.
         """
         try:
-            with open(fpath, "r") as f:
+            with open(fpath, "r", encoding="utf-8") as f:
                 content = f.read()
         except (IOError, UnicodeDecodeError):
             return False
@@ -460,7 +461,7 @@ class StreamRAGDaemon:
             for node in nodes:
                 self._embedding_index.remove_node(node.id)
         except Exception as e:
-            logger.debug("Embedding index removal failed for %s: %s", file_path, e)
+            logger.warning("Embedding index removal failed for %s: %s", file_path, e)
 
     def _cleanup_deleted_files(self) -> None:
         """Remove nodes for files that no longer exist on disk (every Nth call)."""
@@ -583,6 +584,7 @@ class StreamRAGDaemon:
             in _cleanup() after the server loop exits.
         """
         self._save_if_dirty()
+        self._parser_manager.stop_all()
         if self._server:
             self._server.close()
         return {"ok": True}
@@ -625,7 +627,7 @@ class StreamRAGDaemon:
                 if changed_nodes:
                     self._embedding_index.update_nodes_batch(changed_nodes)
             except Exception as e:
-                logger.debug("Embedding update failed for %s: %s", file_path, e)
+                logger.warning("Embedding update failed for %s: %s", file_path, e)
 
         # Build response message
         msg = self._build_change_summary(ops, file_path, bridge)
@@ -664,7 +666,7 @@ class StreamRAGDaemon:
         """
         read_path = abs_file_path if os.path.isabs(abs_file_path) else os.path.join(self.project_path, file_path)
         try:
-            with open(read_path, "r") as f:
+            with open(read_path, "r", encoding="utf-8") as f:
                 return f.read()
         except (IOError, OSError):
             return None
@@ -677,22 +679,22 @@ class StreamRAGDaemon:
         """
         try:
             from streamrag.v2.debouncer import DebounceTier
-            tier = self._classify_change_tier(old_content, new_content)
-            if tier < DebounceTier.STATEMENT:
-                # Buffer this change
-                self._debounce_buffers[file_path] = {
-                    "new_content": new_content,
-                    "old_content": old_content,
-                    "timestamp": time.time(),
-                    "abs_file_path": abs_file_path,
-                    "project_path": project_path,
-                }
-                return True
-            # Clear buffer for this file if any
-            self._debounce_buffers.pop(file_path, None)
-            return False
         except ImportError:
             return False  # Debouncer not available, process immediately
+        tier = self._classify_change_tier(old_content, new_content)
+        if tier < DebounceTier.STATEMENT:
+            # Buffer this change
+            self._debounce_buffers[file_path] = {
+                "new_content": new_content,
+                "old_content": old_content,
+                "timestamp": time.time(),
+                "abs_file_path": abs_file_path,
+                "project_path": project_path,
+            }
+            return True
+        # Clear buffer for this file if any
+        self._debounce_buffers.pop(file_path, None)
+        return False
 
     def _process_file_change(self, bridge: DeltaGraphBridge, file_path: str,
                             old_content: str, new_content: str) -> List:
@@ -758,8 +760,8 @@ class StreamRAGDaemon:
                 new_dead = [n for n in dead if n.name in new_adds]
                 if new_dead:
                     warnings.append(f"New unused: {', '.join(n.name for n in new_dead[:MAX_CALLERS_DISPLAY])}")
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("Warning generation failed: %s", e)
         return warnings
 
     def handle_get_read_context(self, req: dict) -> dict:
@@ -803,7 +805,7 @@ class StreamRAGDaemon:
             elif decision.format_type == "mini":
                 msg = self._build_context_message(file_path, nodes, bridge, budget=decision.budget)
         except Exception as e:
-            logger.debug("Gating failed for read context, falling back: %s", e)
+            logger.warning("Gating failed for read context, falling back: %s", e)
 
         # Gate says silence — respect it, inject nothing
         if gate_silence:
@@ -879,7 +881,8 @@ class StreamRAGDaemon:
             from streamrag.agent.context_builder import get_context_for_file, format_rich_context
             context = get_context_for_file(bridge, file_path)
             return format_rich_context(context, max_chars=budget)
-        except Exception:
+        except Exception as e:
+            logger.warning("Context builder failed for %s: %s", file_path, e)
             basename = os.path.basename(file_path)
             entity_count = len([n for n in nodes if n.type in ("function", "class")])
             return f"[StreamRAG] {basename}: {entity_count} entities"
@@ -1016,7 +1019,7 @@ class StreamRAGDaemon:
                 if gated_result:
                     return gated_result
         except Exception as e:
-            logger.debug("Gating failed for user prompt, falling back: %s", e)
+            logger.warning("Gating failed for user prompt, falling back: %s", e)
 
         # Fallback: scan for entity/file mentions in the prompt
         words = self._extract_words_from_prompt(user_prompt)
@@ -1049,7 +1052,7 @@ class StreamRAGDaemon:
             if msg:
                 return {"systemMessage": msg}
         except Exception as e:
-            logger.debug("Impact context failed: %s", e)
+            logger.warning("Impact context failed: %s", e)
         return None
 
     def _try_cluster_context(self, prompt: str, bridge: DeltaGraphBridge,
@@ -1074,7 +1077,7 @@ class StreamRAGDaemon:
             if msg:
                 return {"systemMessage": msg}
         except Exception as e:
-            logger.debug("Cluster context failed: %s", e)
+            logger.warning("Cluster context failed: %s", e)
         return None
 
     def _try_classify_as_query(self, user_prompt: str, bridge: DeltaGraphBridge) -> Optional[dict]:
@@ -1125,7 +1128,8 @@ class StreamRAGDaemon:
             cross_callers = self._get_cross_file_callers(node, bridge)
             try:
                 affected = bridge.get_affected_files(node.file_path, node.name)
-            except Exception:
+            except Exception as e:
+                logger.debug("get_affected_files failed for %s: %s", node.name, e)
                 affected = []
 
             info = f"{node.name} ({node.type}, {os.path.basename(node.file_path)} L{node.line_start}-{node.line_end})"
@@ -1263,7 +1267,8 @@ class StreamRAGDaemon:
             if len(output) > MAX_OUTPUT_LENGTH:
                 output = output[:MAX_OUTPUT_LENGTH] + "\n... (truncated)"
             return output
-        except Exception:
+        except Exception as e:
+            logger.debug("Command execution failed: %s", e)
             return None
 
     def handle_start_session(self, _req: dict) -> dict:
@@ -1283,11 +1288,16 @@ class StreamRAGDaemon:
         session_id = req.get("session_id", "")
         if not session_id:
             return {"error": "session_id required"}
-        result = self._session_manager.complete_session(session_id)
+        try:
+            result = self._session_manager.complete_session(session_id)
+        except (KeyError, ValueError) as exc:
+            return {"error": f"Invalid session: {exc}"}
+        if result is None:
+            return {"error": f"Session {session_id} not found"}
         return {
-            "status": result.status,
-            "drift": result.drift,
-            "can_apply": result.can_apply,
+            "status": getattr(result, "status", "unknown"),
+            "drift": getattr(result, "drift", 0),
+            "can_apply": getattr(result, "can_apply", False),
             "conflicts": [
                 {
                     "type": c.conflict_type.value,
@@ -1295,7 +1305,7 @@ class StreamRAGDaemon:
                     "node_id": c.node_id,
                     "description": c.description,
                 }
-                for c in result.conflicts
+                for c in getattr(result, "conflicts", [])
             ],
         }
 
@@ -1311,7 +1321,7 @@ class StreamRAGDaemon:
                         )
                         self._dirty = True
             except Exception as e:
-                logger.debug("Propagation queue error: %s", e)
+                logger.warning("Propagation queue error: %s", e)
 
     async def _file_watch_loop(self) -> None:
         """Poll filesystem for new, modified, and deleted files periodically."""
@@ -1324,7 +1334,7 @@ class StreamRAGDaemon:
                 consecutive_errors = 0
             except Exception as e:
                 consecutive_errors += 1
-                logger.debug("File watch error (attempt %d): %s", consecutive_errors, e)
+                logger.warning("File watch error (attempt %d): %s", consecutive_errors, e)
 
     def _scan_for_file_changes(self) -> int:
         """Scan project for file changes. Returns number of files processed."""
@@ -1410,7 +1420,7 @@ class StreamRAGDaemon:
         for rel_path in changed_files:
             fpath = os.path.join(self.project_path, rel_path)
             try:
-                with open(fpath, "r") as f:
+                with open(fpath, "r", encoding="utf-8") as f:
                     new_content = f.read()
             except (IOError, UnicodeDecodeError):
                 continue
@@ -1454,14 +1464,6 @@ class StreamRAGDaemon:
         # Remove deleted files
         for rel_path in deleted_files:
             self._file_mtimes.pop(rel_path, None)
-
-        # Add mtimes ONLY for files that haven't changed (prevents adding overflow files)
-        for rel_path, mtime in current_files.items():
-            old_mtime = self._file_mtimes.get(rel_path)
-            # Only add if file exists in cache and mtime hasn't changed
-            # This preserves overflow detection (changed files not in changed_files list)
-            if old_mtime is not None and old_mtime == mtime:
-                self._file_mtimes[rel_path] = mtime
 
     def handle_rescan(self, _req: dict) -> dict:
         """Force a full project re-scan and return file count.
@@ -1508,7 +1510,7 @@ class StreamRAGDaemon:
                         bridge.process_change(change)
                         self._dirty = True
                     except Exception as e:
-                        logger.debug("Debounce flush error: %s", e)
+                        logger.warning("Debounce flush error for %s: %s", fp, e)
 
     # ---- dispatch ---------------------------------------------------------
 
@@ -1574,20 +1576,21 @@ class StreamRAGDaemon:
             writer.write(response_bytes)
             await writer.drain()
         except asyncio.TimeoutError:
-            pass
+            logger.debug("Client read timed out")
         except Exception as e:
+            logger.warning("Client handler error: %s", e)
             try:
                 err = json.dumps({"error": str(e)}).encode() + b"\n"
                 writer.write(err)
                 await writer.drain()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Failed to send error response: %s", exc)
         finally:
             writer.close()
             try:
                 await writer.wait_closed()
-            except Exception:
-                pass
+            except OSError:
+                pass  # Connection already closed
 
     async def run(self) -> None:
         """Start the daemon server."""
@@ -1599,7 +1602,7 @@ class StreamRAGDaemon:
             os.unlink(sock_path)
 
         # Write PID
-        with open(pid_path, "w") as f:
+        with open(pid_path, "w", encoding="utf-8") as f:
             f.write(str(os.getpid()))
 
         # Pre-load bridge
@@ -1611,7 +1614,7 @@ class StreamRAGDaemon:
             try:
                 self._parser_manager.ensure_running(lang)
             except Exception as exc:
-                logger.debug("Failed to start %s daemon: %s", lang, exc)
+                logger.info("Parser daemon %s not available: %s", lang, exc)
 
         self._server = await asyncio.start_unix_server(self._handle_client, path=sock_path)
         self._save_task = asyncio.create_task(self._periodic_save_loop())

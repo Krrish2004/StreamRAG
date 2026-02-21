@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.27 (TeX Live 2025) (preloaded format=pdflatex 2026.1.13)  16 FEB 2026 09:34
+This is pdfTeX, Version 3.141592653-2.6-1.40.27 (TeX Live 2025) (preloaded format=pdflatex 2026.1.13)  21 FEB 2026 22:43
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -1330,31 +1330,28 @@ LaTeX Font Info:    Trying to load font information for U+msb on input line 172
 (/usr/local/texlive/2025/texmf-dist/tex/latex/amsfonts/umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 )
+LaTeX Font Info:    Trying to load font information for T1+pcr on input line 17
+2.
+
+(/usr/local/texlive/2025/texmf-dist/tex/latex/psnfss/t1pcr.fd
+File: t1pcr.fd 2001/06/04 font definitions for T1/pcr.
+)
 
 
-Underfull \hbox (badness 7379) in paragraph at lines 198--199
+Underfull \hbox (badness 7759) in paragraph at lines 202--203
+[]\T1/ptm/b/n/10 DeltaGraphBridge\T1/ptm/m/n/10 : A 10-stage in-cre-men-tal pip
+eline
+ []
+
+
+Underfull \hbox (badness 7379) in paragraph at lines 204--205
 []\T1/ptm/b/n/10 Native Parser Dae-mons\T1/ptm/m/n/10 : Three per-sis-tent dae-
 mon
  []
 
 
-Underfull \hbox (badness 2173) in paragraph at lines 198--199
+Underfull \hbox (badness 2173) in paragraph at lines 204--205
 \T1/ptm/m/n/10 processes---Node.js (Type-Scrip-t/-JavaScript), Rust bi-nary
- []
-
-LaTeX Font Info:    Trying to load font information for T1+pcr on input line 20
-2.
-(/usr/local/texlive/2025/texmf-dist/tex/latex/psnfss/t1pcr.fd
-File: t1pcr.fd 2001/06/04 font definitions for T1/pcr.
-)
-Underfull \hbox (badness 2662) in paragraph at lines 208--209
-[]\T1/ptm/b/n/10 Accuracy Sub-sys-tems\T1/ptm/m/n/10 : Cross-language con-ven-t
-ion re-
- []
-
-
-Underfull \hbox (badness 2903) in paragraph at lines 208--209
-\T1/ptm/m/n/10 solvers (Tauri com-mand map-ping with camelCase-to-
  []
 
 
@@ -1373,21 +1370,16 @@ LaTeX Font Info:    Trying to load font information for T1+phv on input line 24
 (/usr/local/texlive/2025/texmf-dist/tex/latex/psnfss/t1phv.fd
 File: t1phv.fd 2020/03/25 scalable font definitions for T1/phv.
 )
-Underfull \vbox (badness 1052) has occurred while \output is active []
+Underfull \vbox (badness 2503) has occurred while \output is active []
 
 
 
-<diagrams/01-full-system-architecture.png, id=283, 9571.76pt x 9025.72pt>
+<diagrams/01-full-system-architecture.png, id=324, 2392.94pt x 1682.285pt>
 File: diagrams/01-full-system-architecture.png Graphic file (type png)
 <use diagrams/01-full-system-architecture.png>
 Package pdftex.def Info: diagrams/01-full-system-architecture.png  used on inpu
 t line 288.
-(pdftex.def)             Requested size: 356.22354pt x 335.90205pt.
-
-Underfull \hbox (badness 1648) in paragraph at lines 297--297
-|[]\T1/ptm/b/n/14 CORE COM-PO-NENTS (V1 FOUN-
- []
-
+(pdftex.def)             Requested size: 477.92229pt x 335.98898pt.
 
 
 [2]
@@ -1405,6 +1397,9 @@ ies'': list,
  []
 
 
+Underfull \vbox (badness 7740) has occurred while \output is active []
+
+
 
 [3 <./diagrams/01-full-system-architecture.png>]
 Underfull \hbox (badness 10000) in paragraph at lines 424--425
@@ -1419,20 +1414,18 @@ Underfull \hbox (badness 10000) in paragraph at lines 424--425
 0 ,
  []
 
-<diagrams/03-wire-protocol.png, id=325, 4239.84pt x 6311.58pt>
+<diagrams/03-wire-protocol.png, id=360, 1059.96pt x 1577.895pt>
 File: diagrams/03-wire-protocol.png Graphic file (type png)
 <use diagrams/03-wire-protocol.png>
 Package pdftex.def Info: diagrams/03-wire-protocol.png  used on input line 428.
 
-(pdftex.def)             Requested size: 203.07655pt x 302.30714pt.
+(pdftex.def)             Requested size: 203.12508pt x 302.37938pt.
 
 Underfull \hbox (badness 3792) in paragraph at lines 440--441
 []\T1/ptm/b/n/10 Stop\T1/ptm/m/n/10 : Grace-ful \T1/pcr/m/n/10 shutdown \T1/ptm
 /m/n/10 ac-tion $\OMS/cmsy/m/n/10 !$ \T1/pcr/m/n/10 SIGTERM $\OMS/cmsy/m/n/10 !
 $
  []
-
-
 
 
 Underfull \hbox (badness 10000) in paragraph at lines 444--445
@@ -1444,12 +1437,12 @@ Overfull \hbox (8.5pt too wide) in paragraph at lines 444--445
 \T1/pcr/m/n/10 ~/.claude/streamrag/parsers/{language}.sock\T1/ptm/m/n/10 ,
  []
 
-<diagrams/06-daemon-lifecycle.png, id=327, 4010.985pt x 9106.02pt>
+<diagrams/06-daemon-lifecycle.png, id=362, 1002.74625pt x 2276.505pt>
 File: diagrams/06-daemon-lifecycle.png Graphic file (type png)
 <use diagrams/06-daemon-lifecycle.png>
 Package pdftex.def Info: diagrams/06-daemon-lifecycle.png  used on input line 4
 48.
-(pdftex.def)             Requested size: 124.30252pt x 282.20033pt.
+(pdftex.def)             Requested size: 124.31783pt x 282.23508pt.
 
 Underfull \hbox (badness 10000) in paragraph at lines 455--456
 \T1/ptm/m/n/10 The \T1/pcr/m/n/10 NativeExtractor \T1/ptm/m/n/10 bridges the as
@@ -1471,7 +1464,9 @@ Underfull \hbox (badness 1552) in paragraph at lines 470--470
 |[]\T1/ptm/b/n/14 THREE-TIER EX-TRAC-TION HI-
  []
 
-<diagrams/02-three-tier-extraction.png, id=329, 7536.155pt x 7752.965pt>
+
+
+<diagrams/02-three-tier-extraction.png, id=364, 1884.03876pt x 1938.24126pt>
 File: diagrams/02-three-tier-extraction.png Graphic file (type png)
 <use diagrams/02-three-tier-extraction.png>
 Package pdftex.def Info: diagrams/02-three-tier-extraction.png  used on input l
@@ -1479,18 +1474,16 @@ ine 500.
 (pdftex.def)             Requested size: 293.92036pt x 302.37625pt.
 
 
-[4 <./diagrams/03-wire-protocol.png> <./diagrams/06-daemon-lifecycle.png>]
-
+[4 <./diagrams/03-wire-protocol.png>]
 LaTeX Font Info:    Font shape `T1/pcr/m/it' in size <5> not available
 (Font)              Font shape `T1/pcr/m/sl' tried instead on input line 551.
 
 
-[5 <./diagrams/02-three-tier-extraction.png>]
-<diagrams/05-v2-subsystem.png, id=359, 7094.505pt x 12173.48pt>
+<diagrams/05-v2-subsystem.png, id=378, 1773.62625pt x 3043.37pt>
 File: diagrams/05-v2-subsystem.png Graphic file (type png)
 <use diagrams/05-v2-subsystem.png>
 Package pdftex.def Info: diagrams/05-v2-subsystem.png  used on input line 569.
-(pdftex.def)             Requested size: 215.3158pt x 369.46095pt.
+(pdftex.def)             Requested size: 215.39697pt x 369.60027pt.
 
 Underfull \hbox (badness 5217) in paragraph at lines 581--582
 []\T1/ptm/b/n/10 STATEMENT\T1/ptm/m/n/10 : Com-plete state-ment de-tected (clos
@@ -1498,25 +1491,13 @@ Underfull \hbox (badness 5217) in paragraph at lines 581--582
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 597--598
-\T1/ptm/m/n/10 8 atomic op-er-a-tion types (\T1/pcr/m/n/10 AddNode\T1/ptm/m/n/1
-0 , \T1/pcr/m/n/10 RemoveNode\T1/ptm/m/n/10 ,
+Underfull \hbox (badness 1394) in paragraph at lines 597--598
+\T1/ptm/m/n/10 The V2 sub-sys-tem in-tro-duces 8 atomic op-er-a-tion types
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 597--598
-\T1/pcr/m/n/10 UpdateNode\T1/ptm/m/n/10 , \T1/pcr/m/n/10 RenameNode\T1/ptm/m/n/
-10 , \T1/pcr/m/n/10 MoveNode\T1/ptm/m/n/10 , \T1/pcr/m/n/10 AddEdge\T1/ptm/m/n/
-10 ,
- []
 
-
-Underfull \hbox (badness 1365) in paragraph at lines 597--598
-\T1/pcr/m/n/10 RemoveEdge\T1/ptm/m/n/10 , \T1/pcr/m/n/10 RetargetEdge\T1/ptm/m/
-n/10 ), each im-ple-ment-ing an
- []
-
-
+[5 <./diagrams/06-daemon-lifecycle.png>]
 Underfull \hbox (badness 10000) in paragraph at lines 613--614
 []\T1/ptm/m/n/10 A \T1/pcr/m/n/10 ScopeAwareExtractor \T1/ptm/m/n/10 tracks sco
 pe
@@ -1536,16 +1517,16 @@ Underfull \hbox (badness 1400) in paragraph at lines 613--614
 
 
 
-[6]
+[6 <./diagrams/02-three-tier-extraction.png>]
 
 
+
+[7 <./diagrams/05-v2-subsystem.png>]
 Underfull \hbox (badness 10000) in paragraph at lines 670--671
 []\T1/ptm/b/n/10 TauriCommandResolver\T1/ptm/m/n/10 : Re-solves Type-Script
  []
 
 
-
-[7 <./diagrams/05-v2-subsystem.png>]
 Underfull \hbox (badness 10000) in paragraph at lines 674--675
 \T1/ptm/m/n/10 The reg-istry is in-te-grated into
  []
@@ -1597,28 +1578,49 @@ Underfull \hbox (badness 1859) in paragraph at lines 684--685
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 696--697
-\T1/ptm/m/n/10 The core dae-mon re-mains an asyn-cio server
+
+
+Overfull \hbox (20.87955pt too wide) detected at line 709
+[][][][]\OT1/cmr/m/n/10 (\OML/cmm/m/it/10 q\OT1/cmr/m/n/10 ) = []
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 696--697
+
+[8]
+<diagrams/07-mcp-tools.png, id=423, 1491.5725pt x 1426.32875pt>
+File: diagrams/07-mcp-tools.png Graphic file (type png)
+<use diagrams/07-mcp-tools.png>
+Package pdftex.def Info: diagrams/07-mcp-tools.png  used on input line 757.
+(pdftex.def)             Requested size: 251.99356pt x 240.97096pt.
+
+Underfull \hbox (badness 1490) in paragraph at lines 758--758
+\T1/ptm/m/n/8 via std-in/std-out JSON-RPC. Each tool queries the graph through 
+the
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 770--771
+\T1/ptm/m/n/10 The core dae-mon is an asyn-cio server
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 770--771
 \T1/ptm/m/n/10 com-mu-ni-cat-ing via Unix do-main socket
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 696--697
+Underfull \hbox (badness 10000) in paragraph at lines 770--771
 \T1/ptm/m/n/10 (\T1/pcr/m/n/10 ~/.claude/streamrag/daemon_{hash}.sock\T1/ptm/m/
 n/10 )
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 696--697
+Underfull \hbox (badness 10000) in paragraph at lines 770--771
 \T1/ptm/m/n/10 with newline-delimited JSON. RPC meth-ods:
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 696--697
+Underfull \hbox (badness 10000) in paragraph at lines 770--771
 \T1/pcr/m/n/10 ping\T1/ptm/m/n/10 , \T1/pcr/m/n/10 process_change\T1/ptm/m/n/10
  , \T1/pcr/m/n/10 get_read_context\T1/ptm/m/n/10 ,
  []
@@ -1626,83 +1628,97 @@ Underfull \hbox (badness 10000) in paragraph at lines 696--697
 
 
 LaTeX Font Info:    Font shape `T1/phv/m/it' in size <5> not available
-(Font)              Font shape `T1/phv/m/sl' tried instead on input line 740.
+(Font)              Font shape `T1/phv/m/sl' tried instead on input line 814.
 
 
-[8]
-Underfull \hbox (badness 10000) in paragraph at lines 826--826
+[9 <./diagrams/07-mcp-tools.png>]
+Underfull \hbox (badness 10000) in paragraph at lines 897--897
 |[]\T1/ptm/b/n/12 Comparison: Stream-RAG vs Batch
  []
 
 
+Underfull \hbox (badness 7907) in paragraph at lines 921--921
+|[]\T1/ptm/b/n/12 Real-World Bench-mark: Cross-Language
+ []
 
 
-
-[9]
-Package pgfplots info on input line 948: Using 'lua backend=false' for axis: st
-acked plots unsupported (yet).
-Package pgfplots info on input line 948: Using 'lua backend=false' for axis: x 
-coord trafo unsupported.
-
-Underfull \hbox (badness 6641) in paragraph at lines 962--962
-|[]\T1/ptm/b/n/14 CASE STUDY: AR-CHI-TEC-TURE
+Underfull \hbox (badness 3179) in paragraph at lines 943--944
+\T1/ptm/m/n/10 is \T1/ptm/b/n/10 15% faster \T1/ptm/m/n/10 (966s $\OMS/cmsy/m/n
+/10 !$ \T1/ptm/m/n/10 821s), and \T1/ptm/b/n/10 11.6% cheaper
  []
 
 
 
+<diagrams/08-benchmark-radar.png, id=452, 565.1514pt x 493.845pt>
+File: diagrams/08-benchmark-radar.png Graphic file (type png)
+<use diagrams/08-benchmark-radar.png>
+Package pdftex.def Info: diagrams/08-benchmark-radar.png  used on input line 97
+1.
+(pdftex.def)             Requested size: 251.99605pt x 220.20114pt.
 
-Underfull \hbox (badness 1648) in paragraph at lines 1000--1001
-[]|\T1/ptm/m/n/8 Typed edge with con-fi-
+Underfull \hbox (badness 4084) in paragraph at lines 1007--1008
+\T1/ptm/m/n/10 proved ac-cu-racy by \T1/ptm/b/n/10 +25pp \T1/ptm/m/n/10 (75% $\
+OMS/cmsy/m/n/10 !$ \T1/ptm/m/n/10 100%). The
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 1004--1005
-[]|\T1/ptm/m/n/8 HOT/WARM/COLD
- []
-
-
-Underfull \hbox (badness 1558) in paragraph at lines 1018--1019
-[]|\T1/ptm/m/n/8 Monorepo bound-ary de-
- []
+Underfull \vbox (badness 10000) has occurred while \output is active []
 
 
 
 [10]
-Underfull \hbox (badness 10000) in paragraph at lines 1060--1061
+
+Package pgfplots info on input line 1055: Using 'lua backend=false' for axis: s
+tacked plots unsupported (yet).
+Package pgfplots info on input line 1055: Using 'lua backend=false' for axis: x
+ coord trafo unsupported.
+
+Underfull \hbox (badness 2181) in paragraph at lines 1069--1069
+|[]\T1/ptm/b/n/14 CASE STUDY: MCP TOOLS IN
+ []
+
+
+
+[11 <./diagrams/08-benchmark-radar.png>]
+Underfull \hbox (badness 3179) in paragraph at lines 1133--1133
+[]|\T1/ptm/m/n/8 Extracted en-tity with calls,
+ []
+
+
+
+
+
+[12]
+Underfull \hbox (badness 2035) in paragraph at lines 1167--1168
+\T1/ptm/m/n/10 for all node mu-ta-tions. Edge op-er-a-tions (\T1/pcr/m/n/10 Add
+Edge\T1/ptm/m/n/10 ,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 1175--1176
 []\T1/ptm/b/n/10 BUILTINS \T1/ptm/m/n/10 (84 names): \T1/pcr/m/n/10 print\T1/pt
 m/m/n/10 , \T1/pcr/m/n/10 len\T1/ptm/m/n/10 , \T1/pcr/m/n/10 range\T1/ptm/m/n/1
 0 ,
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 1062--1063
+Underfull \hbox (badness 10000) in paragraph at lines 1177--1178
 []\T1/ptm/b/n/10 STDLIB_MODULES \T1/ptm/m/n/10 + \T1/ptm/b/n/10 KNOWN_EXTERNAL_
 
  []
 
 
-Underfull \hbox (badness 3049) in paragraph at lines 1062--1063
+Underfull \hbox (badness 3049) in paragraph at lines 1177--1178
 \T1/ptm/b/n/10 PACKAGES \T1/ptm/m/n/10 (170+ names): Calls through these are
  []
 
 
-Underfull \hbox (badness 3803) in paragraph at lines 1074--1075
+Underfull \hbox (badness 3803) in paragraph at lines 1191--1192
 []\T1/ptm/b/n/10 Native Parser Dae-mons\T1/ptm/m/n/10 : Three per-sis-tent pro-
 cesses
  []
 
 
-
-
-Underfull \hbox (badness 2662) in paragraph at lines 1082--1083
-[]\T1/ptm/b/n/10 Accuracy Sub-sys-tems\T1/ptm/m/n/10 : Cross-language con-ven-t
-ion re-
- []
-
-
-Underfull \hbox (badness 1946) in paragraph at lines 1085--1086
-[]\T1/ptm/m/n/10 StreamRAG v2 main-tains the v1 per-for-mance pro-file
- []
 
 
 ** Conference Paper **
@@ -1717,60 +1733,51 @@ Before submitting the final camera ready copy, remember to:
 
 
 
-[11] (./streamragd.aux)
+[13] (./streamragd.aux)
  ***********
 LaTeX2e <2024-11-01> patch level 2
 L3 programming layer <2025-01-18>
  ***********
-
-
-Package rerunfilecheck Warning: File `streamragd.out' has changed.
-(rerunfilecheck)                Rerun to get outlines right
-(rerunfilecheck)                or use package `bookmark'.
-
-Package rerunfilecheck Info: Checksums for `streamragd.out':
-(rerunfilecheck)             Before: 83176988BFCC4C73F894CF853334B70D;9442
-(rerunfilecheck)             After:  D1975C9882F41DECD0EBFF4ED37F4F56;9319.
+Package rerunfilecheck Info: File `streamragd.out' has not changed.
+(rerunfilecheck)             Checksum: 4E2B12D9FB943E4549CBE62A6DC3B1A8;10828.
  ) 
 Here is how much of TeX's memory you used:
- 44141 strings out of 473190
- 1042634 string characters out of 5715800
- 1816141 words of memory out of 5000000
- 66508 multiletter control sequences out of 15000+600000
- 705770 words of font info for 188 fonts, out of 8000000 for 9000
+ 44173 strings out of 473190
+ 1043449 string characters out of 5715800
+ 1804141 words of memory out of 5000000
+ 66527 multiletter control sequences out of 15000+600000
+ 707334 words of font info for 193 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 84i,13n,96p,2276b,2523s stack positions out of 10000i,1000n,20000p,200000b,200000s
-
-pdfTeX warning (dest): name{subsection.14.1} has been referenced but does not e
-xist, replaced by a fixed one
-
-</usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb><
-/usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></
-usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></us
-r/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></usr/
+ 84i,13n,96p,2545b,2523s stack positions out of 10000i,1000n,20000p,200000b,200000s
+</usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb
+></usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb>
+</usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></
+usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></us
+r/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></usr/
 local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></usr/lo
 cal/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmr5.pfb></usr/local
 /texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/local/te
 xlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/local/texli
-ve/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texliv
-e/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy5.pfb></usr/local/texlive/
-2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/20
-25/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2025
-/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2025/t
-exmf-dist/fonts/type1/public/amsfonts/symbols/msam10.pfb></usr/local/texlive/20
-25/texmf-dist/fonts/type1/urw/courier/ucrb8a.pfb></usr/local/texlive/2025/texmf
--dist/fonts/type1/urw/courier/ucrr8a.pfb></usr/local/texlive/2025/texmf-dist/fo
-nts/type1/urw/courier/ucrro8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/typ
-e1/urw/helvetic/uhvb8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/
-helvetic/uhvr8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/helveti
-c/uhvro8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/times/utmb8a.
-pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/times/utmbi8a.pfb></usr
-/local/texlive/2025/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/local/tex
-live/2025/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on streamragd.pdf (11 pages, 4606092 bytes).
+ve/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/local/texlive/
+2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/local/texlive/2
+025/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy5.pfb></usr/local/texlive/202
+5/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/local/texlive/2025/
+texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></usr/local/texlive/2025/te
+xmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/local/texlive/2025/texm
+f-dist/fonts/type1/public/amsfonts/symbols/msam10.pfb></usr/local/texlive/2025/
+texmf-dist/fonts/type1/urw/courier/ucrb8a.pfb></usr/local/texlive/2025/texmf-di
+st/fonts/type1/urw/courier/ucrr8a.pfb></usr/local/texlive/2025/texmf-dist/fonts
+/type1/urw/courier/ucrro8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/
+urw/helvetic/uhvb8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/hel
+vetic/uhvr8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/helvetic/u
+hvro8a.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/times/utmb8a.pfb
+></usr/local/texlive/2025/texmf-dist/fonts/type1/urw/times/utmbi8a.pfb></usr/lo
+cal/texlive/2025/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/local/texliv
+e/2025/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
+Output written on streamragd.pdf (13 pages, 1235099 bytes).
 PDF statistics:
- 571 PDF objects out of 1000 (max. 8388607)
- 471 compressed objects within 5 object streams
- 135 named destinations out of 1000 (max. 500000)
- 614 words of extra memory for PDF output out of 10000 (max. 10000000)
+ 638 PDF objects out of 1000 (max. 8388607)
+ 527 compressed objects within 6 object streams
+ 146 named destinations out of 1000 (max. 500000)
+ 696 words of extra memory for PDF output out of 10000 (max. 10000000)
 

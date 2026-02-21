@@ -1,11 +1,14 @@
 """Fine-grained graph operations with inverse support and atomic batches."""
 
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from streamrag.graph import LiquidGraph
 from streamrag.models import GraphEdge, GraphNode
+
+logger = logging.getLogger(__name__)
 
 
 class GraphOp(ABC):
@@ -433,6 +436,6 @@ class OperationBatch:
         for op in reversed(self._applied):
             try:
                 op.inverse().apply(graph)
-            except Exception:
-                pass  # Best-effort rollback
+            except Exception as exc:
+                logger.warning("Rollback failed for %s: %s", op, exc)
         self._applied = []

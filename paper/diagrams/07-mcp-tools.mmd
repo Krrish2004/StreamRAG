@@ -1,0 +1,64 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F1F5F9', 'primaryTextColor': '#1E293B', 'primaryBorderColor': '#94A3B8', 'lineColor': '#475569', 'secondaryColor': '#F8FAFC', 'tertiaryColor': '#EFF6FF', 'fontSize': '20px', 'fontFamily': 'Helvetica, Arial, sans-serif'}}}%%
+
+graph TD
+    CLAUDE["Claude Code\nAI Assistant"] <-->|"stdin/stdout\nJSON-RPC"| FASTMCP["FastMCP Server\nstreamrag.mcp_server"]
+
+    FASTMCP --> SERVER["StreamRAGMCPServer"]
+
+    SERVER -->|"1. try daemon"| DAEMON["Daemon\nUnix socket query"]
+    SERVER -.->|"2. fallback"| DISK["Load from\ngraph_{hash}.json"]
+
+    DAEMON --> BRIDGE["DeltaGraphBridge\n+ LiquidGraph"]
+    DISK --> BRIDGE
+
+    subgraph TOOLS["15 MCP Tools"]
+        direction TB
+
+        subgraph NAV["Navigation  ·  5 tools"]
+            direction LR
+            T1["find_symbol"]
+            T2["get_callers"]
+            T3["get_callees"]
+            T4["get_file_deps"]
+            T5["get_file_rdeps"]
+        end
+
+        subgraph ANAL["Analysis  ·  4 tools"]
+            direction LR
+            T6["analyze_impact"]
+            T7["find_path"]
+            T8["find_dead_code"]
+            T9["find_cycles"]
+        end
+
+        subgraph OVR["Overview  ·  3 tools"]
+            direction LR
+            T10["scope_task"]
+            T11["get_file_structure"]
+            T12["get_architecture"]
+        end
+
+        subgraph OTHER["Smart · Tracking · Viz  ·  3 tools"]
+            direction LR
+            T13["ask_graph"]
+            T14["session_changes"]
+            T15["visualize_deps"]
+        end
+    end
+
+    TOOLS --> FORMAT["LLM-Optimized\nFormatters"]
+    FORMAT -->|"minimal tokens"| FASTMCP
+
+    SERVER --> TOOLS
+
+    classDef claude fill:#FCE7F3,stroke:#DB2777,color:#831843,stroke-width:2px,font-weight:bold
+    classDef server fill:#D1FAE5,stroke:#059669,color:#064E3B,stroke-width:2px,font-weight:bold
+    classDef tool fill:#FDE68A,stroke:#B45309,color:#78350F,stroke-width:1.5px,font-weight:bold
+    classDef backend fill:#E0E7FF,stroke:#4F46E5,color:#312E81,stroke-width:1.5px
+    classDef format fill:#DBEAFE,stroke:#2563EB,color:#1E3A5F,stroke-width:1.5px
+
+    class CLAUDE claude
+    class FASTMCP,SERVER server
+    class T1,T2,T3,T4,T5,T6,T7,T8,T9,T10,T11,T12,T13,T14,T15 tool
+    class DAEMON,DISK,BRIDGE backend
+    class FORMAT format
