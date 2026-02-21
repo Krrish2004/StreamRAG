@@ -36,12 +36,38 @@
 
 </div>
 
+### Option A: Plugin Install (recommended)
+
 ```bash
 claude plugin marketplace add Krrish109/StreamRAG
 claude plugin install streamrag@streamrag
 ```
 
-> **That's it.** Restart Claude Code — StreamRAG activates automatically on every session. No config needed.
+> **That's it.** Restart Claude Code — hooks + MCP tools activate automatically. No config needed.
+
+### Option B: Manual MCP Setup
+
+If you want to add StreamRAG as a standalone MCP server (without the plugin), add this to your project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "streamrag": {
+      "command": "python3",
+      "args": ["-m", "streamrag.mcp_server"],
+      "env": {
+        "PYTHONPATH": "/path/to/StreamRAG"
+      }
+    }
+  }
+}
+```
+
+Then install dependencies:
+
+```bash
+pip install mcp rich psutil
+```
 
 <br/>
 
