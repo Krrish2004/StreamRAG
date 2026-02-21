@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, List, Optional, Tuple
 from streamrag.models import GraphNode
 
 from .formatting import (
+    _DEFINITION_TYPES,
     fmt_callers,
     fmt_callees,
     fmt_file_deps,
@@ -151,14 +152,37 @@ def tool_find_symbol(
 ) -> str:
     """Find where a function/class/variable is defined.
 
-    Returns one line per match using ``fmt_node()``, or a not-found message.
+    Prioritizes definitions (fn, cls, method, etc.) over imports.
+    When definitions exist, imports are compressed to a count line.
+    Deduplicates by (name, file_path, type).
     """
     nodes = _resolve_nodes(server, name, type_filter=type)
 
     if not nodes:
         return f"Symbol '{name}' not found in graph"
 
-    lines = [fmt_node(n) for n in nodes]
+    # Deduplicate by (name, file_path, type)
+    seen: set = set()
+    unique: List[GraphNode] = []
+    for n in nodes:
+        key = (n.name, n.file_path, n.type)
+        if key not in seen:
+            seen.add(key)
+            unique.append(n)
+
+    # Partition into definitions and imports
+    definitions = [n for n in unique if n.type in _DEFINITION_TYPES]
+    imports = [n for n in unique if n.type not in _DEFINITION_TYPES]
+
+    if definitions:
+        lines = [fmt_node(n) for n in definitions]
+        lines = truncate_results(lines)
+        if imports:
+            lines.append(f"+ {len(imports)} imports")
+        return "\n".join(lines)
+
+    # Only imports found — show them but truncated
+    lines = [fmt_node(n) for n in imports]
     lines = truncate_results(lines)
     return "\n".join(lines)
 
@@ -170,7 +194,9 @@ def tool_get_callers(
 ) -> str:
     """Find everything that calls/imports a function/class.
 
-    For depth > 1, performs BFS to find transitive callers.
+    Prioritizes definition nodes over imports. Filters out nodes with
+    no callers when other nodes have callers. For depth > 1, performs
+    BFS to find transitive callers.
     """
     nodes = _resolve_nodes(server, name)
 
@@ -179,6 +205,11 @@ def tool_get_callers(
 
     if depth < 1:
         depth = 1
+
+    # Prioritize definitions over imports for caller queries
+    definitions = [n for n in nodes if n.type in _DEFINITION_TYPES]
+    if definitions:
+        nodes = definitions
 
     results: List[str] = []
     for node in nodes:
@@ -216,6 +247,11 @@ def tool_get_callers(
 
             results.append(fmt_callers(node, all_callers))
 
+    # Filter out "<- (none)" results when other results have callers
+    with_callers = [r for r in results if "<- (none)" not in r]
+    if with_callers:
+        results = with_callers
+
     return "\n".join(truncate_results(results))
 
 
@@ -223,16 +259,30 @@ def tool_get_callees(
     server: "StreamRAGMCPServer",
     name: str,
 ) -> str:
-    """Find everything a function/class calls or imports."""
+    """Find everything a function/class calls or imports.
+
+    Prioritizes definition nodes over imports. Filters out nodes with
+    no callees when other nodes have callees.
+    """
     nodes = _resolve_nodes(server, name)
 
     if not nodes:
         return f"Symbol '{name}' not found in graph"
 
+    # Prioritize definitions over imports
+    definitions = [n for n in nodes if n.type in _DEFINITION_TYPES]
+    if definitions:
+        nodes = definitions
+
     results: List[str] = []
     for node in nodes:
         callees = _get_callees_for_node(server, node)
         results.append(fmt_callees(node, callees))
+
+    # Filter out "-> (none)" results when other results have callees
+    with_callees = [r for r in results if "-> (none)" not in r]
+    if with_callees:
+        results = with_callees
 
     return "\n".join(truncate_results(results))
 
@@ -260,7 +310,11 @@ def tool_get_file_deps(
             if target is not None and target.file_path != resolved:
                 dep_files.add(target.file_path)
 
-    return fmt_file_deps(resolved, sorted(dep_files))
+    sorted_deps = sorted(dep_files)
+    if len(sorted_deps) > 30:
+        truncated = sorted_deps[:30]
+        return fmt_file_deps(resolved, truncated) + f"\n... and {len(sorted_deps) - 30} more"
+    return fmt_file_deps(resolved, sorted_deps)
 
 
 def tool_get_file_rdeps(
@@ -291,7 +345,11 @@ def tool_get_file_rdeps(
                 if source is not None and source.file_path != resolved:
                     rdep_files.add(source.file_path)
 
-        return fmt_file_rdeps(resolved, sorted(rdep_files), depth)
+        sorted_deps = sorted(rdep_files)
+        if len(sorted_deps) > 30:
+            truncated = sorted_deps[:30]
+            return fmt_file_rdeps(resolved, truncated, depth) + f"\n... and {len(sorted_deps) - 30} more"
+        return fmt_file_rdeps(resolved, sorted_deps, depth)
     else:
         # BFS for transitive reverse deps
         visited_files = {resolved}
@@ -316,7 +374,11 @@ def tool_get_file_rdeps(
                         all_rdeps.append(source.file_path)
                         queue.append((source.file_path, current_depth + 1))
 
-        return fmt_file_rdeps(resolved, sorted(all_rdeps), depth)
+        sorted_deps = sorted(all_rdeps)
+        if len(sorted_deps) > 30:
+            truncated = sorted_deps[:30]
+            return fmt_file_rdeps(resolved, truncated, depth) + f"\n... and {len(sorted_deps) - 30} more"
+        return fmt_file_rdeps(resolved, sorted_deps, depth)
 
 
 # ---------------------------------------------------------------------------
@@ -330,24 +392,39 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
     @mcp.tool()
     def find_symbol(name: str, type: str = "") -> str:
         """Find where a function/class/variable is defined. Use instead of Grep when looking for a definition."""
-        return tool_find_symbol(server, name, type=type or None)
+        try:
+            return tool_find_symbol(server, name, type=type or None)
+        except Exception as exc:
+            return f"Error in find_symbol: {exc}"
 
     @mcp.tool()
     def get_callers(name: str, depth: int = 1) -> str:
         """Find all callers/importers of a function or class. Use before refactoring to understand who depends on it."""
-        return tool_get_callers(server, name, depth=depth)
+        try:
+            return tool_get_callers(server, name, depth=depth)
+        except Exception as exc:
+            return f"Error in get_callers: {exc}"
 
     @mcp.tool()
     def get_callees(name: str) -> str:
         """Find everything a function/class calls or imports. Use to understand what a function depends on."""
-        return tool_get_callees(server, name)
+        try:
+            return tool_get_callees(server, name)
+        except Exception as exc:
+            return f"Error in get_callees: {exc}"
 
     @mcp.tool()
     def get_file_deps(file: str) -> str:
         """Find what files a given file imports. Use to understand a file's dependencies."""
-        return tool_get_file_deps(server, file)
+        try:
+            return tool_get_file_deps(server, file)
+        except Exception as exc:
+            return f"Error in get_file_deps: {exc}"
 
     @mcp.tool()
     def get_file_rdeps(file: str, depth: int = 1) -> str:
         """Find what files import/depend on this file. Use to understand a file's dependents before changing it."""
-        return tool_get_file_rdeps(server, file, depth=depth)
+        try:
+            return tool_get_file_rdeps(server, file, depth=depth)
+        except Exception as exc:
+            return f"Error in get_file_rdeps: {exc}"

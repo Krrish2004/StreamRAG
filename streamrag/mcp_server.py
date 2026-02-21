@@ -35,6 +35,7 @@ class StreamRAGMCPServer:
     def __init__(self, project_path: str) -> None:
         self.project_path: str = os.path.abspath(project_path)
         self._bridge = None  # Lazy-initialized DeltaGraphBridge
+        self._session_changes: list = []  # Populated by file change processing
 
     def _get_socket_path(self) -> str:
         """Get the Unix domain socket path for the project's daemon."""

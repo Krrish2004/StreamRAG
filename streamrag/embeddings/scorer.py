@@ -56,6 +56,9 @@ class HybridScorer:
         if self._index.size == 0:
             return []
 
+        if top_k <= 0:
+            return []
+
         embedding_scores = self._embedding_scores(query)
         centrality_scores = self._centrality_scores()
         lexical_scores = self._lexical_scores(query)
@@ -135,6 +138,9 @@ class HybridScorer:
 
         Returns array of shape ``(N,)`` in [0, 1].
         """
+        if not query.strip():
+            return np.zeros(self._index.size, dtype=np.float64)
+
         query_lower = query.lower()
         query_words = set(re.findall(r"\w+", query_lower))
 

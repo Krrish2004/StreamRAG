@@ -100,137 +100,184 @@ class RunResult:
 TEST_CASES: List[TestCase] = [
     # Category 1: Dependency Analysis
     TestCase(
-        id="01_dependency_callers",
+        id="01_state_machine_deps",
         category="Dependency Analysis",
         prompt=(
-            "List every function that calls `validate_api_key` in "
-            "`api/auth/api_key_service.py`. Give exact file paths and function names. "
-            "Do NOT guess -- only list callers you can verify in the code."
+            "List every file that imports from or depends on "
+            "`src/hooks/useAppStateMachine.ts`. Give exact file paths and show "
+            "what each file imports from it. Do NOT guess -- only list "
+            "dependencies you can verify in the code."
         ),
         expected_mentions=[
-            "api/auth/decorators.py",
-            "require_api_key",
-            "optional_api_key",
-            "validate_api_key",
+            "App.tsx",
+            "useAppStateMachine",
+            "useActionQueue",
+            "requestCommon",
+            "MainApp",
         ],
     ),
     TestCase(
-        id="02_dependency_chain",
+        id="02_context_manager_chain",
         category="Dependency Analysis",
         prompt=(
-            "What files and functions depend on `api/utils/credits.py`? "
+            "What files and functions depend on `src/lib/contextManager.ts`? "
             "Show the full dependency chain -- which files import from it, "
-            "and which functions call its exports."
+            "and which functions call its exports like `applySlopeDecay` or "
+            "`CONTEXT_DECAY_TIERS`."
         ),
         expected_mentions=[
-            "credits",
-            "api/services/text.py",
-            "api/services/image.py",
-            "track_",
+            "contextManager",
+            "messageBuilder",
+            "openrouter",
+            "fireworks",
+            "applySlopeDecay",
         ],
     ),
 
     # Category 2: Impact Analysis
     TestCase(
-        id="03_refactor_impact",
+        id="03_llm_refactor_impact",
         category="Impact Analysis",
         prompt=(
-            "If I refactor the `AgenticModel` class in "
-            "`api/agentic_model/agentic_model.py`, what other files would break? "
-            "List every file that imports from or calls into this module."
+            "If I refactor the LLM streaming interface in "
+            "`src/services/llm/openrouter.ts`, what other files would break? "
+            "List every file that imports from or calls into this module, "
+            "including the orchestration layer."
         ),
         expected_mentions=[
-            "api/agentic_model/api.py",
-            "AgenticModel",
-            "chat_completion",
-            "complete",
-            "agentic_model",
+            "requestCommon",
+            "openrouter",
+            "callLLMStreaming",
+            "processAudio",
+            "generateSequenceStreaming",
         ],
     ),
     TestCase(
-        id="04_models_dict_impact",
+        id="04_action_queue_impact",
         category="Impact Analysis",
         prompt=(
-            "What would be affected if I change the `MODELS` dict in "
-            "`api/agentic_model/llm/models.py`? Which files import it, "
-            "and how is it used at runtime?"
+            "What would be affected if I change the `useActionQueue` hook in "
+            "`src/hooks/useActionQueue.ts`? Which files import it, how is it "
+            "used in the orchestration pipeline, and what does it connect to?"
         ),
         expected_mentions=[
-            "models",
-            "MODELS",
-            "llm/models.py",
-            "provider",
+            "useActionQueue",
+            "App.tsx",
+            "useAppStateMachine",
+            "resolveAttachScreenshot",
+            "ErrorBoundary",
         ],
     ),
 
     # Category 3: Architecture Tracing
     TestCase(
-        id="05_chat_completion_trace",
+        id="05_voice_pipeline_trace",
         category="Architecture Tracing",
         prompt=(
-            "Trace the complete call chain when a request hits "
-            "`/v1/chat/completions`. Start from the route registration in "
-            "the server, through the handler, into the model layer, "
-            "down to the LLM provider. List each file and function in order."
+            "Trace the complete call chain when a user presses the voice "
+            "shortcut and speaks. Start from the shortcut handler, through "
+            "audio recording, transcription, LLM processing, and action "
+            "execution. List each file and function in order."
         ),
         expected_mentions=[
-            "server",
-            "api.py",
-            "chat_completion",
-            "AgenticModel",
-            "complete",
-            "provider",
+            "recording",
+            "processAudio",
+            "transcription",
+            "callLLMStreaming",
+            "messageBuilder",
+            "useActionQueue",
         ],
     ),
     TestCase(
-        id="06_integration_registry_trace",
+        id="06_context_stack_trace",
         category="Architecture Tracing",
         prompt=(
-            "How does the integration registry work? Trace from "
-            "`api/integrations/registry.py` through discovery to when "
-            "an integration's functions are used in a chat request."
+            "How does the context stack system work end-to-end? Trace from "
+            "when a user captures a screenshot context (Fn+C), through "
+            "storage in the appStore, slope decay processing in "
+            "contextManager, to how it gets embedded in the LLM message by "
+            "messageBuilder."
         ),
         expected_mentions=[
-            "registry",
-            "IntegrationRegistry",
-            "pipedream",
-            "api.py",
+            "contextStack",
+            "appStore",
+            "contextManager",
+            "messageBuilder",
+            "applySlopeDecay",
+            "screenshot",
         ],
     ),
 
     # Category 4: Cross-Module Understanding
     TestCase(
-        id="07_auth_credit_relationship",
+        id="07_tauri_frontend_bridge",
         category="Cross-Module Understanding",
         prompt=(
-            "What is the relationship between the auth system (`api/auth/`) "
-            "and the credit system (`api/utils/credits.py`, "
-            "`api/utils/credit_check.py`)? How do they interact during a request?"
+            "What is the relationship between the TypeScript frontend "
+            "services and the Rust backend commands? List the Tauri IPC "
+            "bridge points -- which TypeScript files invoke which Rust "
+            "commands, especially for audio recording, screenshot capture, "
+            "and text injection."
         ),
         expected_mentions=[
-            "decorators",
-            "require_api_key",
-            "credit_check",
-            "credits",
-            "auth",
+            "invoke",
+            "commands",
+            "start_recording",
+            "screenshot",
+            "inject",
+            "execute_sequence",
         ],
     ),
     TestCase(
-        id="08_llm_providers",
+        id="08_auth_persistence",
         category="Cross-Module Understanding",
         prompt=(
-            "List all the different LLM providers in "
-            "`api/agentic_model/llm/providers/`. For each one, what model "
-            "names does it support and where is it referenced in the MODELS "
-            "configuration?"
+            "List all the different persistence and authentication "
+            "mechanisms in the app. For each one, what data does it store, "
+            "which files manage it, and how does the LoginGate/ActivationGate "
+            "flow work with Supabase?"
         ),
         expected_mentions=[
-            "fireworks",
-            "google_genai",
-            "cerebras",
-            "novita",
-            "models",
-            "MODELS",
+            "supabase",
+            "LoginGate",
+            "ActivationGate",
+            "storage",
+            "usePersistence",
+            "appStore",
+        ],
+    ),
+    TestCase(
+        id="09_hot_spot_callers",
+        category="Dependency Analysis",
+        prompt=(
+            "The `log_rust` function in `src-tauri/src/log.rs` is the most "
+            "referenced function in the codebase. List all the Rust modules "
+            "that call `log_rust`, grouped by subsystem (audio, commands, "
+            "platform, etc.)."
+        ),
+        expected_mentions=[
+            "log_rust",
+            "audio",
+            "analytics",
+            "commands",
+            "platform",
+            "inject",
+        ],
+    ),
+    TestCase(
+        id="10_circular_deps",
+        category="Architecture Tracing",
+        prompt=(
+            "Are there any circular dependencies in the codebase? If so, "
+            "list each cycle showing the files involved and explain which "
+            "direction the imports flow."
+        ),
+        expected_mentions=[
+            "useActionQueue",
+            "useAppStateMachine",
+            "processAudio",
+            "promptUtils",
+            "requestCommon",
         ],
     ),
 ]

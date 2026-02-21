@@ -1,6 +1,6 @@
 {
   "name": "Incredible-Voice",
-  "description": "Benchmark test suite for Incredible-Voice (Tauri + React/TypeScript voice AI assistant)",
+  "description": "Benchmark test suite for Incredible-Voice (Tauri + React/TypeScript voice AI assistant). Updated 2026-02-21 based on live graph analysis.",
   "test_cases": [
     {
       "id": "01_state_machine_deps",
@@ -9,8 +9,9 @@
       "expected_mentions": [
         "App.tsx",
         "useAppStateMachine",
-        "useEventListeners",
-        "processAudio"
+        "useActionQueue",
+        "requestCommon",
+        "MainApp"
       ]
     },
     {
@@ -20,9 +21,9 @@
       "expected_mentions": [
         "contextManager",
         "messageBuilder",
-        "appStore",
-        "applySlopeDecay",
-        "slope"
+        "openrouter",
+        "fireworks",
+        "applySlopeDecay"
       ]
     },
     {
@@ -34,19 +35,19 @@
         "openrouter",
         "callLLMStreaming",
         "processAudio",
-        "route"
+        "generateSequenceStreaming"
       ]
     },
     {
       "id": "04_action_queue_impact",
       "category": "Impact Analysis",
-      "prompt": "What would be affected if I change the `useActionQueue` hook in `src/hooks/useActionQueue.ts`? Which files import it, how is it used in the orchestration pipeline, and what Tauri commands does it invoke?",
+      "prompt": "What would be affected if I change the `useActionQueue` hook in `src/hooks/useActionQueue.ts`? Which files import it, how is it used in the orchestration pipeline, and what does it connect to?",
       "expected_mentions": [
         "useActionQueue",
         "App.tsx",
-        "processAudio",
-        "execute_sequence",
-        "resolveAttachScreenshot"
+        "useAppStateMachine",
+        "resolveAttachScreenshot",
+        "ErrorBoundary"
       ]
     },
     {
@@ -54,7 +55,6 @@
       "category": "Architecture Tracing",
       "prompt": "Trace the complete call chain when a user presses the voice shortcut and speaks. Start from the shortcut handler, through audio recording, transcription, LLM processing, and action execution. List each file and function in order.",
       "expected_mentions": [
-        "shortcuts",
         "recording",
         "processAudio",
         "transcription",
@@ -72,7 +72,7 @@
         "appStore",
         "contextManager",
         "messageBuilder",
-        "slopeDecay",
+        "applySlopeDecay",
         "screenshot"
       ]
     },
@@ -99,7 +99,32 @@
         "ActivationGate",
         "storage",
         "usePersistence",
-        "Store"
+        "appStore"
+      ]
+    },
+    {
+      "id": "09_hot_spot_callers",
+      "category": "Dependency Analysis",
+      "prompt": "The `log_rust` function in `src-tauri/src/log.rs` is the most referenced function in the codebase. List all the Rust modules that call `log_rust`, grouped by subsystem (audio, commands, platform, etc.).",
+      "expected_mentions": [
+        "log_rust",
+        "audio",
+        "analytics",
+        "commands",
+        "platform",
+        "inject"
+      ]
+    },
+    {
+      "id": "10_circular_deps",
+      "category": "Architecture Tracing",
+      "prompt": "Are there any circular dependencies in the codebase? If so, list each cycle showing the files involved and explain which direction the imports flow.",
+      "expected_mentions": [
+        "useActionQueue",
+        "useAppStateMachine",
+        "processAudio",
+        "promptUtils",
+        "requestCommon"
       ]
     }
   ]

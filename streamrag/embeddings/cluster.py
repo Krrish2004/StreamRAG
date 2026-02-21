@@ -32,11 +32,15 @@ class Subsystem:
             if node:
                 by_file.setdefault(os.path.basename(node.file_path), []).append(node)
         lines = [f"[SR] {self.label} ({len(self.node_ids)} entities, {len(by_file)} files):"]
+        current_len = len(lines[0])
         for fname, nodes in sorted(by_file.items()):
             names = ", ".join(n.name for n in sorted(nodes, key=lambda n: n.line_start)[:5])
-            lines.append(f"  {fname}: {names}")
-            if sum(len(l) for l in lines) > max_chars:
+            candidate = f"  {fname}: {names}"
+            # +1 for the newline separator
+            if current_len + 1 + len(candidate) > max_chars:
                 break
+            lines.append(candidate)
+            current_len += 1 + len(candidate)
         return "\n".join(lines)
 
 
@@ -66,6 +70,9 @@ class SubsystemClusterer:
         from sklearn.cluster import KMeans
 
         if index.size <= 3:
+            if index.size == 0:
+                self.clusters = []
+                return self.clusters
             # Single cluster with all nodes
             centroid = np.mean(index.embeddings, axis=0) if index.size > 0 else np.zeros(index.embeddings.shape[1])
             label = self._label_from_ids(list(index._node_ids))
@@ -125,6 +132,9 @@ class SubsystemClusterer:
         from streamrag.embeddings.model import embed_texts
 
         if not self.clusters:
+            return []
+
+        if not query or not query.strip():
             return []
 
         query_vec = embed_texts([query])[0]  # shape (EMBEDDING_DIM,)

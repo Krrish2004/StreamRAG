@@ -51,6 +51,9 @@ try:
     from streamrag.embeddings.index import EmbeddingIndex
     from streamrag.embeddings.scorer import HybridScorer
     from streamrag.embeddings.cluster import SubsystemClusterer
+    # Also verify fastembed is installed (model.py imports it lazily)
+    import importlib
+    importlib.import_module("fastembed")
     HAS_EMBEDDINGS = True
 except ImportError:
     HAS_EMBEDDINGS = False
@@ -227,6 +230,10 @@ class StreamRAGDaemon:
         self._embedding_index = None  # EmbeddingIndex or None
         self._clusterer = None  # SubsystemClusterer or None
         self._project_dir = os.path.abspath(project_path)
+        self._last_read_context = None
+
+        # Session change tracking (for MCP session_changes tool)
+        self._session_changes: List[Dict[str, Any]] = []
 
     # ---- lifecycle --------------------------------------------------------
 
@@ -615,13 +622,23 @@ class StreamRAGDaemon:
         if self._embedding_index is not None:
             try:
                 changed_nodes = bridge.graph.get_nodes_by_file(file_path)
-                for node in changed_nodes:
-                    self._embedding_index.update_node(node)
+                if changed_nodes:
+                    self._embedding_index.update_nodes_batch(changed_nodes)
             except Exception as e:
                 logger.debug("Embedding update failed for %s: %s", file_path, e)
 
         # Build response message
         msg = self._build_change_summary(ops, file_path, bridge)
+
+        # Track session change for MCP session_changes tool
+        add_count = sum(1 for op in ops if op.op_type == "add_node")
+        remove_count = sum(1 for op in ops if op.op_type == "remove_node")
+        change_type = "added" if remove_count == 0 and add_count > 0 else "modified"
+        self._session_changes.append({
+            "file": file_path,
+            "ops": len(ops),
+            "type": change_type,
+        })
 
         # Invalidate context stabilizer cache
         if self._context_stabilizer:
@@ -717,7 +734,7 @@ class StreamRAGDaemon:
         """
         breaking = []
         for op in ops:
-            if op.op_type == "remove_node" and op.properties.get("had_callers"):
+            if op.op_type == "remove_node" and getattr(op, 'properties', None) and op.properties.get("had_callers"):
                 callers = op.properties["had_callers"]
                 breaking.append(
                     f"{op.properties['name']} removed (used by {', '.join(callers[:MAX_CALLERS_DISPLAY])})"
@@ -813,7 +830,7 @@ class StreamRAGDaemon:
             return file_path, nodes
 
         # Try fuzzy matching
-        for fp in set(n.file_path for n in bridge.graph._nodes.values()):
+        for fp in set(bridge.graph._nodes_by_file.keys()):
             if fp.endswith(file_path) or file_path.endswith(fp) or file_path in fp:
                 nodes = bridge.graph.get_nodes_by_file(fp)
                 return fp, nodes
@@ -836,7 +853,7 @@ class StreamRAGDaemon:
             return None
 
         # Return cached result — skip expensive context rebuild
-        if hasattr(self, '_last_read_context') and self._last_read_context.get("file") == file_path:
+        if self._last_read_context is not None and self._last_read_context.get("file") == file_path:
             return self._last_read_context.get("result", {})
 
         return None
@@ -854,7 +871,10 @@ class StreamRAGDaemon:
             budget: Optional token budget override. If None, uses env var or default.
         """
         if budget is None:
-            budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", str(DEFAULT_CONTEXT_BUDGET)))
+            try:
+                budget = int(os.environ.get("STREAMRAG_CONTEXT_BUDGET", DEFAULT_CONTEXT_BUDGET))
+            except (ValueError, TypeError):
+                budget = DEFAULT_CONTEXT_BUDGET
         try:
             from streamrag.agent.context_builder import get_context_for_file, format_rich_context
             context = get_context_for_file(bridge, file_path)
@@ -1009,7 +1029,7 @@ class StreamRAGDaemon:
                             decision: GateDecision) -> Optional[dict]:
         """Try to build impact context using HybridScorer.
 
-        Only uses embedding index if already built (does not trigger building).
+        Lazily builds the embedding index if not yet initialized.
         Returns systemMessage dict if successful, None to fall back.
         """
         if not HAS_EMBEDDINGS:
@@ -1036,7 +1056,7 @@ class StreamRAGDaemon:
                              decision: GateDecision) -> Optional[dict]:
         """Try to build cluster context using SubsystemClusterer.
 
-        Only uses clusterer if already fitted (does not trigger building).
+        Lazily builds the embedding index if not yet initialized.
         Returns systemMessage dict if successful, None to fall back.
         """
         if not HAS_EMBEDDINGS:
@@ -1103,7 +1123,10 @@ class StreamRAGDaemon:
                 continue
 
             cross_callers = self._get_cross_file_callers(node, bridge)
-            affected = bridge.get_affected_files(node.file_path, node.name)
+            try:
+                affected = bridge.get_affected_files(node.file_path, node.name)
+            except Exception:
+                affected = []
 
             info = f"{node.name} ({node.type}, {os.path.basename(node.file_path)} L{node.line_start}-{node.line_end})"
             if cross_callers:
@@ -1132,7 +1155,7 @@ class StreamRAGDaemon:
 
         Returns formatted file info strings with affected files.
         """
-        tracked_files = {node.file_path for node in bridge.graph.get_all_nodes()}
+        tracked_files = set(bridge.graph._nodes_by_file.keys())
         matched_entities = {m.split(' ')[0] for m in existing_matches}
         matches = []
 
@@ -1190,19 +1213,26 @@ class StreamRAGDaemon:
         for etype, count in sorted(entity_counts.items()):
             lines.append(f"  {etype}: {count}")
 
-        cross_file = []
+        cross_file_count = 0
+        cross_file_samples: List[str] = []
         for edge in bridge.graph.get_all_edges():
             src = bridge.graph.get_node(edge.source_id)
             tgt = bridge.graph.get_node(edge.target_id)
             if src and tgt and src.file_path != tgt.file_path:
-                cross_file.append(f"{src.file_path}:{src.name} -> {tgt.file_path}:{tgt.name}")
+                cross_file_count += 1
+                if len(cross_file_samples) < MAX_CROSS_FILE_DEPS_DISPLAY:
+                    cross_file_samples.append(f"{src.file_path}:{src.name} -> {tgt.file_path}:{tgt.name}")
 
-        if cross_file:
-            lines.append(f"Cross-file deps ({len(cross_file)}):")
-            for dep in cross_file[:MAX_CROSS_FILE_DEPS_DISPLAY]:
+        if cross_file_count:
+            lines.append(f"Cross-file deps ({cross_file_count}):")
+            for dep in cross_file_samples:
                 lines.append(f"  {dep}")
 
         return {"systemMessage": "\n".join(lines)}
+
+    def handle_get_session_changes(self, req: dict) -> dict:
+        """Return all file changes tracked during this daemon session."""
+        return {"changes": self._session_changes}
 
     def _execute_command(self, bridge: DeltaGraphBridge, command: str, args: list) -> Optional[str]:
         """Execute a StreamRAG query command, return output string or None."""
@@ -1490,6 +1520,7 @@ class StreamRAGDaemon:
         "classify_query": "handle_classify_query",
         "classify_user_prompt": "handle_classify_user_prompt",
         "get_compact_summary": "handle_get_compact_summary",
+        "get_session_changes": "handle_get_session_changes",
         "start_session": "handle_start_session",
         "complete_session": "handle_complete_session",
         "rescan": "handle_rescan",

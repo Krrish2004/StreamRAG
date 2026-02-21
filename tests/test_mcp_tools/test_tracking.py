@@ -35,6 +35,9 @@ class FakeServer:
     def _ensure_graph_loaded(self):
         return self._bridge
 
+    def _query_daemon(self, request):
+        return None
+
 
 # ===================================================================
 # _get_session_changes

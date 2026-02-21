@@ -18,6 +18,9 @@ logger = logging.getLogger("streamrag.mcp_tools.tracking")
 def _get_session_changes(server: "StreamRAGMCPServer") -> List[Dict[str, Any]]:
     """Retrieve session changes from the server.
 
+    Tries the daemon first (it tracks all file changes processed this session),
+    then falls back to the local attribute.
+
     Each entry is a dict with:
         file: str — relative file path
         ops: int — number of operations (fns added/removed/modified)
@@ -25,6 +28,11 @@ def _get_session_changes(server: "StreamRAGMCPServer") -> List[Dict[str, Any]]:
 
     Returns an empty list if no changes have been tracked.
     """
+    # Try daemon for live session data
+    daemon_result = server._query_daemon({"cmd": "get_session_changes"})
+    if daemon_result and isinstance(daemon_result.get("changes"), list):
+        return daemon_result["changes"]
+
     return getattr(server, "_session_changes", [])
 
 
@@ -71,4 +79,7 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
     @mcp.tool()
     def session_changes() -> str:
         """Show what files changed this session with entity-level diffs. Use for PR summaries or impact review."""
-        return tool_session_changes(server)
+        try:
+            return tool_session_changes(server)
+        except Exception as exc:
+            return f"Error in session_changes: {exc}"

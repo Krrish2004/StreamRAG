@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from typing import List
 
@@ -23,6 +24,7 @@ MODEL_CACHE_DIR: str = str(Path.home() / ".claude" / "streamrag" / "models")
 # ---------------------------------------------------------------------------
 
 _model_instance = None
+_model_lock = threading.Lock()
 
 
 def is_model_cached() -> bool:
@@ -52,13 +54,15 @@ def get_model():
     """
     global _model_instance
     if _model_instance is None:
-        from fastembed import TextEmbedding
+        with _model_lock:
+            if _model_instance is None:  # double-checked locking
+                from fastembed import TextEmbedding
 
-        os.makedirs(MODEL_CACHE_DIR, exist_ok=True)
-        _model_instance = TextEmbedding(
-            model_name=MODEL_NAME,
-            cache_dir=MODEL_CACHE_DIR,
-        )
+                os.makedirs(MODEL_CACHE_DIR, exist_ok=True)
+                _model_instance = TextEmbedding(
+                    model_name=MODEL_NAME,
+                    cache_dir=MODEL_CACHE_DIR,
+                )
     return _model_instance
 
 
@@ -100,18 +104,18 @@ def node_to_embed_text(node: GraphNode) -> str:
     props = node.properties
 
     if props.get("params"):
-        parts.append(f"params:{','.join(props['params'])}")
+        parts.append(f"params:{','.join(str(p) for p in props['params'])}")
 
     if props.get("calls"):
-        parts.append(f"calls:{','.join(props['calls'])}")
+        parts.append(f"calls:{','.join(str(c) for c in props['calls'])}")
 
     if props.get("type_refs"):
-        parts.append(f"type_refs:{','.join(props['type_refs'])}")
+        parts.append(f"type_refs:{','.join(str(t) for t in props['type_refs'])}")
 
     if props.get("inherits"):
-        parts.append(f"inherits:{','.join(props['inherits'])}")
+        parts.append(f"inherits:{','.join(str(i) for i in props['inherits'])}")
 
     if props.get("decorators"):
-        parts.append(f"decorators:{','.join(props['decorators'])}")
+        parts.append(f"decorators:{','.join(str(d) for d in props['decorators'])}")
 
     return " ".join(parts)

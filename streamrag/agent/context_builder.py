@@ -370,7 +370,8 @@ def format_hub_context(bridge: DeltaGraphBridge, file_path: str, budget: int = 1
 
     result = "\n".join(lines)
     if len(result) > budget:
-        result = result[:budget]
+        # Truncate at last complete line within budget
+        result = result[:budget].rsplit("\n", 1)[0]
     return result
 
 
@@ -444,7 +445,7 @@ def format_impact_context(
 
     result = "\n\n".join(sections)
     if len(result) > budget:
-        result = result[:budget]
+        result = result[:budget].rsplit("\n", 1)[0]
     return result
 
 
@@ -472,5 +473,5 @@ def format_cluster_context(
 
     result = "\n".join(parts)
     if len(result) > budget:
-        result = result[:budget]
+        result = result[:budget].rsplit("\n", 1)[0]
     return result

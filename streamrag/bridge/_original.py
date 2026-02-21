@@ -203,6 +203,9 @@ class DeltaGraphBridge:
     def process_files_batched(self, file_paths: List[str], show_progress: bool = False) -> int:
         """Process multiple files in batches with memory management.
 
+        Handles all languages supported by the extractor registry
+        (Python, TypeScript, JavaScript, Rust, C, C++, Java).
+
         Args:
             file_paths: List of file paths to process
             show_progress: Whether to print progress updates
@@ -222,7 +225,7 @@ class DeltaGraphBridge:
             if self._is_near_memory_limit():
                 if show_progress:
                     memory_mb = self.get_memory_usage()
-                    print(f"⚠️  Memory usage: {memory_mb:.1f}MB / {self._memory_limit_mb}MB")
+                    print(f"  Memory usage: {memory_mb:.1f}MB / {self._memory_limit_mb}MB")
                     print("   Running garbage collection...")
 
                 # Force garbage collection to free memory
@@ -231,14 +234,13 @@ class DeltaGraphBridge:
             # Process batch
             for file_path in batch:
                 try:
-                    if file_path.endswith('.py'):
-                        # Process Python file (will be implemented in process_file_addition)
+                    if self._extractor_registry.can_handle(file_path):
                         self.process_file_addition(file_path)
                         processed += 1
                 except Exception as e:
                     # Log error but continue with other files
                     if show_progress:
-                        print(f"⚠️  Error processing {file_path}: {e}")
+                        print(f"  SKIP {file_path}: {e}")
 
             # Show progress
             if show_progress and (i + len(batch)) % (self._batch_size * 5) == 0:
@@ -248,7 +250,10 @@ class DeltaGraphBridge:
         return processed
 
     def process_directory(self, directory: str, show_progress: bool = True) -> int:
-        """Process all files in a directory.
+        """Process all supported source files in a directory.
+
+        Discovers and processes files for all languages supported by the
+        extractor registry (Python, TypeScript, JavaScript, Rust, C, C++, Java).
 
         Args:
             directory: Path to directory to process
@@ -257,21 +262,23 @@ class DeltaGraphBridge:
         Returns:
             int: Number of files processed
         """
-        # Discover all Python files
+        from streamrag.models import SUPPORTED_EXTENSIONS
+
         files = []
         for root, dirs, filenames in os.walk(directory):
             # Skip common ignore directories
             dirs[:] = [d for d in dirs if d not in {
                 'node_modules', '.git', '__pycache__', '.venv', 'venv',
-                '.pytest_cache', '.mypy_cache', 'build', 'dist'
+                '.pytest_cache', '.mypy_cache', 'build', 'dist',
+                '.next', '.nuxt', 'target', 'out', '.turbo',
             }]
 
             for filename in filenames:
-                if filename.endswith('.py'):
+                if any(filename.endswith(ext) for ext in SUPPORTED_EXTENSIONS):
                     files.append(os.path.join(root, filename))
 
         if show_progress:
-            print(f"Found {len(files)} Python files")
+            print(f"Found {len(files)} source files")
 
         return self.process_files_batched(files, show_progress=show_progress)
 

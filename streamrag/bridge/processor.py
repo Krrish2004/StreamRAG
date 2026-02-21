@@ -130,7 +130,7 @@ class DeltaGraphBridge:
         return self._original.process_files_batched(file_paths, show_progress)
 
     def process_directory(self, directory: str, show_progress: bool = True) -> int:
-        """Process all Python files in a directory.
+        """Process all supported source files in a directory.
 
         Args:
             directory: Directory path
@@ -140,6 +140,20 @@ class DeltaGraphBridge:
             Number of files successfully processed
         """
         return self._original.process_directory(directory, show_progress)
+
+    def upsert_file(self, file_path: str) -> List:
+        """Add or update a single file in the graph.
+
+        Reads the file, extracts entities, and processes it as a change.
+        If the file was already in the graph, existing nodes are updated.
+
+        Args:
+            file_path: Path to the source file
+
+        Returns:
+            List of GraphOperations performed
+        """
+        return self._original.process_file_addition(file_path)
 
     def get_file_content(self, file_path: str) -> str:
         """Get cached file content.

@@ -42,9 +42,11 @@ def tool_ask_graph(
     2. If no match, fall back to keyword extraction + scope_task
     3. If all else fails, return helpful usage guidance
     """
-    from streamrag.smart_query import parse_query
-
-    parsed = parse_query(question)
+    try:
+        from streamrag.smart_query import parse_query
+        parsed = parse_query(question)
+    except Exception:
+        parsed = None
 
     if parsed is not None:
         command, args = parsed
@@ -154,7 +156,7 @@ def _keyword_fallback(
         task_str = " ".join(keywords)
         result = tool_scope_task(server, task_str)
         # If scope_task found something, return it with context
-        if "no relevant files" not in result:
+        if "no relevant files found" not in result:
             return f'Interpreted as scope query for: {task_str}\n\n{result}'
 
     return _HELP_TEXT
@@ -171,4 +173,7 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
     @mcp.tool()
     def ask_graph(question: str) -> str:
         """Ask a natural language question about code structure. Use when unsure which graph tool to call."""
-        return tool_ask_graph(server, question)
+        try:
+            return tool_ask_graph(server, question)
+        except Exception as exc:
+            return f"Error in ask_graph: {exc}"

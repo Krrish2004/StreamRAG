@@ -6,9 +6,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Dict, List, Optional
 
-import numpy as np
-
 if TYPE_CHECKING:
+    import numpy as np
     from streamrag.graph import LiquidGraph
 
 
@@ -18,7 +17,7 @@ class GateDecision:
 
     should_inject: bool
     format_type: str  # "hub", "mini", "impact", "cluster", "silence"
-    query_type: str = "unknown"  # "dependency", "architectural", "simple", "exploratory"
+    query_type: str = "unknown"  # "dependency", "architectural", "simple"
     budget: int = 0
 
 
@@ -59,6 +58,7 @@ def _get_centroids() -> Dict[str, np.ndarray]:
     if _CENTROIDS is not None:
         return _CENTROIDS
 
+    import numpy as np
     from streamrag.embeddings.model import embed_texts
 
     centroids: Dict[str, np.ndarray] = {}
@@ -82,7 +82,7 @@ _ARCHITECTURE_RE = re.compile(
 )
 
 _DEPENDENCY_RE = re.compile(
-    r"\b(calls?|called|callers?|imports?|imported|depends?|uses?|impacts?|affects?|affected|breaks?)\b",
+    r"\b(who\s+calls|what\s+calls|what\s+uses|what\s+imports|callers?\s+of|depends?\s+on|dependen\w+\s+of|impact\s+of|affects?\s+if|be\s+affected|affected\s+by|what\s+breaks|blast\s+radius|who\s+uses|who\s+imports|what\s+would)\b",
     re.IGNORECASE,
 )
 
@@ -188,6 +188,7 @@ class InjectionGate:
     def _classify_by_embedding(self, prompt: str) -> Optional[str]:
         """Embed the prompt, compare to centroids, return best match or None."""
         try:
+            import numpy as np
             from streamrag.embeddings.model import embed_texts
 
             prompt_vec = embed_texts([prompt])  # (1, 768)
@@ -218,17 +219,21 @@ class InjectionGate:
                 return None
 
             return best_type
-        except Exception:
+        except Exception as exc:
+            import logging
+            logging.getLogger("streamrag.gating").debug(
+                "Embedding classification failed, falling back to regex: %s", exc
+            )
             return None
 
     @staticmethod
     def _classify_by_regex(prompt: str) -> str:
         """Classify using regex patterns. Returns query type string."""
-        # Order: simple first (most specific), then architectural, then dependency
-        if _SIMPLE_RE.search(prompt):
-            return "simple"
-        if _ARCHITECTURE_RE.search(prompt):
-            return "architectural"
+        # Order: most specific (multi-word) first, then single-word fallback
         if _DEPENDENCY_RE.search(prompt):
             return "dependency"
+        if _ARCHITECTURE_RE.search(prompt):
+            return "architectural"
+        if _SIMPLE_RE.search(prompt):
+            return "simple"
         return "simple"

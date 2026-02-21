@@ -163,10 +163,11 @@ def tool_find_path(
     if not target_nodes:
         return f"Target '{target}' not found in graph"
 
-    # Try all combinations, pick shortest path
+    # Try combinations (capped to avoid O(S*T) explosion on common names),
+    # pick shortest path
     best_path: Optional[List[str]] = None
-    for src_node in source_nodes:
-        for tgt_node in target_nodes:
+    for src_node in source_nodes[:10]:
+        for tgt_node in target_nodes[:10]:
             path_ids = graph.find_path(src_node.id, tgt_node.id)
             if path_ids is not None:
                 if best_path is None or len(path_ids) < len(best_path):
@@ -197,6 +198,8 @@ def tool_find_dead_code(
     graph: LiquidGraph = bridge.graph
 
     dead_nodes = graph.find_dead_code()
+    if len(dead_nodes) > 50:
+        dead_nodes = dead_nodes[:50]
     return fmt_dead_code(dead_nodes)
 
 
@@ -212,6 +215,8 @@ def tool_find_cycles(
     graph: LiquidGraph = bridge.graph
 
     cycles = graph.find_cycles()
+    if len(cycles) > 20:
+        cycles = cycles[:20]
     return fmt_cycles(cycles)
 
 
@@ -226,19 +231,31 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
     @mcp.tool()
     def analyze_impact(target: str, depth: int = 3) -> str:
         """Show the full blast radius of changing a file or entity. Use before any refactor to understand what might break."""
-        return tool_analyze_impact(server, target, depth=depth)
+        try:
+            return tool_analyze_impact(server, target, depth=depth)
+        except Exception as exc:
+            return f"Error in analyze_impact: {exc}"
 
     @mcp.tool()
     def find_path(source: str, target: str) -> str:
         """Find the shortest dependency path between two entities. Use to understand how components connect."""
-        return tool_find_path(server, source, target)
+        try:
+            return tool_find_path(server, source, target)
+        except Exception as exc:
+            return f"Error in find_path: {exc}"
 
     @mcp.tool()
     def find_dead_code() -> str:
         """Find unreachable functions and classes. Use during cleanup or code review."""
-        return tool_find_dead_code(server)
+        try:
+            return tool_find_dead_code(server)
+        except Exception as exc:
+            return f"Error in find_dead_code: {exc}"
 
     @mcp.tool()
     def find_cycles() -> str:
         """Find circular file dependencies. Use during architecture review."""
-        return tool_find_cycles(server)
+        try:
+            return tool_find_cycles(server)
+        except Exception as exc:
+            return f"Error in find_cycles: {exc}"

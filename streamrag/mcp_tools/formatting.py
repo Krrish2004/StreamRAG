@@ -4,10 +4,11 @@ All formatters produce concise, token-efficient plain text:
 - One entity per line
 - Arrows: -> (calls/depends), <- (called-by)
 - Max 30 results by default, truncated with count
+- Deduplication by node id where applicable
 - No Rich markup, no prose
 """
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Set, Tuple
 
 from streamrag.models import GraphNode
 
@@ -23,14 +24,38 @@ _TYPE_ABBREV: Dict[str, str] = {
     "type_alias": "type",
     "enum": "enum",
     "module": "mod",
+    "module_code": "blk",
     "decorator": "dec",
     "property": "prop",
 }
+
+# Node types considered "definitions" (not imports).
+_DEFINITION_TYPES: Set[str] = {
+    "function", "class", "method", "variable", "constant",
+    "interface", "type_alias", "enum", "module", "module_code",
+    "decorator", "property",
+}
+
+# Max inline callers/callees before switching to multi-line format.
+_INLINE_THRESHOLD = 5
 
 
 def _abbrev(node_type: str) -> str:
     """Return abbreviated type string, falling back to the raw type."""
     return _TYPE_ABBREV.get(node_type, node_type)
+
+
+def _dedup_nodes(
+    nodes_with_edge: List[Tuple[GraphNode, str]],
+) -> List[GraphNode]:
+    """Deduplicate a list of (node, edge_type) tuples by node id."""
+    seen: Set[str] = set()
+    result: List[GraphNode] = []
+    for node, _ in nodes_with_edge:
+        if node.id not in seen:
+            seen.add(node.id)
+            result.append(node)
+    return result
 
 
 def fmt_node(node: GraphNode) -> str:
@@ -44,16 +69,32 @@ def fmt_callers(
 ) -> str:
     """Format callers of a target node.
 
-    Output:
+    Deduplicates callers by node id. Uses inline format for <=5 callers,
+    multi-line with truncation for larger sets.
+
+    Output (small):
         name (type, file:line) <- file:caller:line, file:caller:line
+    Output (large):
+        name (type, file:line) <- 42 callers:
+          file:caller:line
+          file:caller:line
+          ... and N more
     """
     header = fmt_node(target)
     if not callers:
         return f"{header} <- (none)"
+    unique = _dedup_nodes(callers)
     caller_parts = [
-        f"{c.file_path}:{c.name}:{c.line_start}" for c, _ in callers
+        f"{c.file_path}:{c.name}:{c.line_start}" for c in unique
     ]
-    return f"{header} <- {', '.join(caller_parts)}"
+    if len(caller_parts) <= _INLINE_THRESHOLD:
+        return f"{header} <- {', '.join(caller_parts)}"
+    # Multi-line with truncation
+    caller_parts = truncate_results(caller_parts)
+    lines = [f"{header} <- {len(unique)} callers:"]
+    for part in caller_parts:
+        lines.append(f"  {part}")
+    return "\n".join(lines)
 
 
 def fmt_callees(
@@ -62,16 +103,32 @@ def fmt_callees(
 ) -> str:
     """Format callees of a target node.
 
-    Output:
+    Deduplicates callees by node id. Uses inline format for <=5 callees,
+    multi-line with truncation for larger sets.
+
+    Output (small):
         name (type, file:line) -> file:callee:line, file:callee:line
+    Output (large):
+        name (type, file:line) -> 42 callees:
+          file:callee:line
+          file:callee:line
+          ... and N more
     """
     header = fmt_node(target)
     if not callees:
         return f"{header} -> (none)"
+    unique = _dedup_nodes(callees)
     callee_parts = [
-        f"{c.file_path}:{c.name}:{c.line_start}" for c, _ in callees
+        f"{c.file_path}:{c.name}:{c.line_start}" for c in unique
     ]
-    return f"{header} -> {', '.join(callee_parts)}"
+    if len(callee_parts) <= _INLINE_THRESHOLD:
+        return f"{header} -> {', '.join(callee_parts)}"
+    # Multi-line with truncation
+    callee_parts = truncate_results(callee_parts)
+    lines = [f"{header} -> {len(unique)} callees:"]
+    for part in callee_parts:
+        lines.append(f"  {part}")
+    return "\n".join(lines)
 
 
 def fmt_file_deps(file_path: str, deps: List[str]) -> str:
@@ -84,9 +141,10 @@ def fmt_file_deps(file_path: str, deps: List[str]) -> str:
     """
     if not deps:
         return f"{file_path} imports: (none)"
+    dep_lines = [f"  {dep}" for dep in deps]
+    dep_lines = truncate_results(dep_lines)
     lines = [f"{file_path} imports:"]
-    for dep in deps:
-        lines.append(f"  {dep}")
+    lines.extend(dep_lines)
     return "\n".join(lines)
 
 
@@ -100,9 +158,10 @@ def fmt_file_rdeps(file_path: str, rdeps: List[str], depth: int) -> str:
     """
     if not rdeps:
         return f"{file_path} imported-by (depth={depth}): (none)"
+    rdep_lines = [f"  {rdep}" for rdep in rdeps]
+    rdep_lines = truncate_results(rdep_lines)
     lines = [f"{file_path} imported-by (depth={depth}):"]
-    for rdep in rdeps:
-        lines.append(f"  {rdep}")
+    lines.extend(rdep_lines)
     return "\n".join(lines)
 
 
@@ -115,6 +174,7 @@ def fmt_impact(
     """Format impact analysis with risk level.
 
     Risk: HIGH if >=3 direct, MEDIUM if >=3 total, LOW otherwise.
+    Truncates direct/transitive lists at 20 each.
 
     Output:
         IMPACT target (file) risk=HIGH
@@ -131,12 +191,16 @@ def fmt_impact(
 
     lines = [f"IMPACT {target} ({target_file}) risk={risk}"]
     if direct:
-        lines.append(f"  direct ({len(direct)}): {', '.join(direct)}")
+        shown = direct[:20]
+        overflow = f", ... and {len(direct) - 20} more" if len(direct) > 20 else ""
+        lines.append(f"  direct ({len(direct)}): {', '.join(shown)}{overflow}")
     else:
         lines.append("  direct (0): (none)")
     if transitive:
+        shown = transitive[:20]
+        overflow = f", ... and {len(transitive) - 20} more" if len(transitive) > 20 else ""
         lines.append(
-            f"  transitive ({len(transitive)}): {', '.join(transitive)}"
+            f"  transitive ({len(transitive)}): {', '.join(shown)}{overflow}"
         )
     else:
         lines.append("  transitive (0): (none)")
@@ -156,6 +220,8 @@ def fmt_file_entities(
     """Format all entities in a file with their relationships.
 
     Each entity on one line, with callers (<-) and callees (->) appended.
+    Deduplicates caller/callee names and caps at 8 per entity.
+    Truncates total entities at 50.
 
     Output:
         file_path (N entities):
@@ -163,16 +229,37 @@ def fmt_file_entities(
     """
     if not entities:
         return f"{file_path}: (empty)"
-    lines = [f"{file_path} ({len(entities)} entities):"]
-    for node, callers, callees in entities:
+    total = len(entities)
+    shown = entities[:50]
+    lines = [f"{file_path} ({total} entities):"]
+    for node, callers, callees in shown:
         parts = [f"  {node.name} ({_abbrev(node.type)}, L{node.line_start})"]
         if callers:
-            caller_names = [c.name for c, _ in callers]
-            parts.append(f"<- {', '.join(caller_names)}")
+            # Deduplicate caller names, cap at 8
+            seen: Set[str] = set()
+            unique_names: List[str] = []
+            for c, _ in callers:
+                if c.name not in seen:
+                    seen.add(c.name)
+                    unique_names.append(c.name)
+            if len(unique_names) > 8:
+                parts.append(f"<- {', '.join(unique_names[:8])}, +{len(unique_names) - 8}")
+            else:
+                parts.append(f"<- {', '.join(unique_names)}")
         if callees:
-            callee_names = [c.name for c, _ in callees]
-            parts.append(f"-> {', '.join(callee_names)}")
+            seen2: Set[str] = set()
+            unique_names2: List[str] = []
+            for c, _ in callees:
+                if c.name not in seen2:
+                    seen2.add(c.name)
+                    unique_names2.append(c.name)
+            if len(unique_names2) > 8:
+                parts.append(f"-> {', '.join(unique_names2[:8])}, +{len(unique_names2) - 8}")
+            else:
+                parts.append(f"-> {', '.join(unique_names2)}")
         lines.append(" ".join(parts))
+    if total > 50:
+        lines.append(f"  ... and {total - 50} more entities")
     return "\n".join(lines)
 
 
@@ -198,6 +285,8 @@ def fmt_path(
 def fmt_dead_code(dead_nodes: List[GraphNode]) -> str:
     """Format dead code (unreferenced nodes).
 
+    Truncates at 30 entries.
+
     Output:
         dead code (N):
         name (type, file:line)
@@ -205,13 +294,16 @@ def fmt_dead_code(dead_nodes: List[GraphNode]) -> str:
     if not dead_nodes:
         return "dead code (0): none found"
     lines = [f"dead code ({len(dead_nodes)}):"]
-    for node in dead_nodes:
-        lines.append(f"  {fmt_node(node)}")
+    node_lines = [f"  {fmt_node(node)}" for node in dead_nodes]
+    node_lines = truncate_results(node_lines)
+    lines.extend(node_lines)
     return "\n".join(lines)
 
 
 def fmt_cycles(cycles: List[List[str]]) -> str:
     """Format dependency cycles.
+
+    Truncates at 20 cycles.
 
     Output:
         cycles (N):
@@ -220,8 +312,9 @@ def fmt_cycles(cycles: List[List[str]]) -> str:
     if not cycles:
         return "cycles (0): none found"
     lines = [f"cycles ({len(cycles)}):"]
-    for cycle in cycles:
-        lines.append(f"  {' -> '.join(cycle)}")
+    cycle_lines = [f"  {' -> '.join(cycle)}" for cycle in cycles]
+    cycle_lines = truncate_results(cycle_lines, max_items=20)
+    lines.extend(cycle_lines)
     return "\n".join(lines)
 
 

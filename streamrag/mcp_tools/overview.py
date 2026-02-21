@@ -297,45 +297,46 @@ def tool_get_architecture(server: "StreamRAGMCPServer") -> str:
         )
 
     # Total edges
-    total_edges = sum(
-        len(edges) for edges in graph._outgoing_edges.values()
-    )
+    total_edges = graph.edge_count
 
     # Total files
     total_files = len(graph._nodes_by_file)
 
-    # Entities per directory (module)
+    # Single pass: collect module counts, entry points, and hot spots
     module_counts: Dict[str, int] = defaultdict(int)
+    entry_point_set: Set[str] = set()
+    hot_spot_max: Dict[str, int] = {}
+
     for node in all_nodes:
+        # Module counts
         directory = os.path.dirname(node.file_path) or "."
         module_counts[directory] += 1
+
+        # Edge analysis (single lookup per direction)
+        incoming = graph.get_incoming_edges(node.id)
+        outgoing = graph.get_outgoing_edges(node.id)
+
+        # Entry points: outgoing but no incoming
+        if not incoming and outgoing:
+            entry_point_set.add(node.name)
+
+        # Hot spots: most incoming edges
+        incoming_count = len(incoming)
+        if incoming_count > 0:
+            if node.name not in hot_spot_max or incoming_count > hot_spot_max[node.name]:
+                hot_spot_max[node.name] = incoming_count
 
     # Sort by count descending, take top 5
     top_modules = sorted(
         module_counts.items(), key=lambda x: x[1], reverse=True
     )[:5]
 
-    # Entry points: have outgoing edges but no incoming edges
-    entry_points: List[str] = []
-    for node in all_nodes:
-        incoming = graph.get_incoming_edges(node.id)
-        outgoing = graph.get_outgoing_edges(node.id)
-        if not incoming and outgoing:
-            entry_points.append(node.name)
-    # Sort and cap at 10
-    entry_points.sort()
-    entry_points = entry_points[:10]
+    entry_points = sorted(entry_point_set)[:10]
 
-    # Hot spots: most incoming edges (most referenced)
-    hot_spots_raw: List[Tuple[str, int]] = []
-    for node in all_nodes:
-        incoming_count = len(graph.get_incoming_edges(node.id))
-        if incoming_count > 0:
-            hot_spots_raw.append((node.name, incoming_count))
-
-    # Sort by incoming count descending, take top 5
-    hot_spots_raw.sort(key=lambda x: x[1], reverse=True)
-    hot_spots = hot_spots_raw[:5]
+    # Sort by count descending, take top 5
+    hot_spots = sorted(
+        hot_spot_max.items(), key=lambda x: x[1], reverse=True
+    )[:5]
 
     return fmt_architecture(
         total_nodes=total_nodes,
@@ -361,6 +362,8 @@ def tool_scope_task(
     4. Expand via dependency edges (boost connected files)
     5. Rank and return top N files
     """
+    max_files = max(1, min(max_files, 50))
+
     bridge = server._ensure_graph_loaded()
     graph: LiquidGraph = bridge.graph
 
@@ -453,14 +456,23 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
     @mcp.tool()
     def get_file_structure(file: str) -> str:
         """Get all entities in a file with their relationships. Use to understand a file's structure before editing."""
-        return tool_get_file_structure(server, file)
+        try:
+            return tool_get_file_structure(server, file)
+        except Exception as exc:
+            return f"Error in get_file_structure: {exc}"
 
     @mcp.tool()
     def get_architecture() -> str:
         """Get high-level architecture: modules, entry points, hot spots. Use at session start or for big-picture understanding."""
-        return tool_get_architecture(server)
+        try:
+            return tool_get_architecture(server)
+        except Exception as exc:
+            return f"Error in get_architecture: {exc}"
 
     @mcp.tool()
     def scope_task(task: str, max_files: int = 10) -> str:
         """RECOMMENDED before starting any multi-file task. Given a task description, returns the set of relevant files and their relationships. Saves exploration time."""
-        return tool_scope_task(server, task, max_files=max_files)
+        try:
+            return tool_scope_task(server, task, max_files=max_files)
+        except Exception as exc:
+            return f"Error in scope_task: {exc}"

@@ -56,6 +56,8 @@ def _bfs_file_deps(
     seen_edges: Set[Tuple[str, str]] = set()
 
     while queue:
+        if len(all_files) > 50:
+            break
         current_file, depth = queue.popleft()
         if depth >= max_depth:
             continue
@@ -113,6 +115,8 @@ def _bfs_entity_deps(
     seen_edges: Set[Tuple[str, str]] = set()
 
     while queue:
+        if len(visited) > 50:
+            break
         current_id, depth = queue.popleft()
         if depth >= max_depth:
             continue
@@ -125,10 +129,10 @@ def _bfs_entity_deps(
         for edge in graph.get_outgoing_edges(current_id):
             target = graph.get_node(edge.target_id)
             if target is not None:
-                edge_key = (current.name, target.name)
+                edge_key = (current_id, target.id)
                 if edge_key not in seen_edges:
                     seen_edges.add(edge_key)
-                    all_edges.append(edge_key)
+                    all_edges.append((current.name, target.name))
                 if target.id not in visited:
                     visited.add(target.id)
                     node_labels[target.id] = target.name
@@ -138,10 +142,10 @@ def _bfs_entity_deps(
         for edge in graph.get_incoming_edges(current_id):
             source = graph.get_node(edge.source_id)
             if source is not None:
-                edge_key = (source.name, current.name)
+                edge_key = (source.id, current_id)
                 if edge_key not in seen_edges:
                     seen_edges.add(edge_key)
-                    all_edges.append(edge_key)
+                    all_edges.append((source.name, current.name))
                 if source.id not in visited:
                     visited.add(source.id)
                     node_labels[source.id] = source.name
@@ -265,4 +269,7 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
         depth: int = 2,
     ) -> str:
         """Generate a Mermaid or DOT dependency diagram. Use for PR descriptions, docs, or understanding architecture."""
-        return tool_visualize_deps(server, target, format=format, depth=depth)
+        try:
+            return tool_visualize_deps(server, target, format=format, depth=depth)
+        except Exception as exc:
+            return f"Error in visualize_deps: {exc}"

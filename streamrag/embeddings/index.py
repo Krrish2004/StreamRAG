@@ -78,6 +78,9 @@ class EmbeddingIndex:
         if self.size == 0:
             return []
 
+        if top_k <= 0:
+            return []
+
         query_vec = embed_texts([query])[0]  # shape (EMBEDDING_DIM,)
 
         # Cosine similarity: dot(a, b) / (||a|| * ||b||)
@@ -130,6 +133,36 @@ class EmbeddingIndex:
             self._id_to_idx[node.id] = len(self._node_ids)
             self._node_ids.append(node.id)
             self.embeddings = np.vstack([self.embeddings, vec[np.newaxis, :]])
+
+    def update_nodes_batch(self, nodes: List[GraphNode]) -> None:
+        """Re-embed multiple nodes efficiently.
+
+        Existing nodes are updated in-place; new nodes are appended
+        in a single vstack to avoid O(N) copies per node.
+        """
+        if not nodes:
+            return
+
+        texts = [node_to_embed_text(n) for n in nodes]
+        vecs = embed_texts(texts)  # (len(nodes), EMBEDDING_DIM)
+
+        new_ids: List[str] = []
+        new_vecs: List[np.ndarray] = []
+
+        for node, vec in zip(nodes, vecs):
+            idx = self._id_to_idx.get(node.id)
+            if idx is not None:
+                self.embeddings[idx] = vec
+            else:
+                new_ids.append(node.id)
+                new_vecs.append(vec)
+
+        if new_vecs:
+            start_idx = len(self._node_ids)
+            self._node_ids.extend(new_ids)
+            for i, nid in enumerate(new_ids):
+                self._id_to_idx[nid] = start_idx + i
+            self.embeddings = np.vstack([self.embeddings] + [v[np.newaxis, :] for v in new_vecs])
 
     def remove_node(self, node_id: str) -> None:
         """Remove a node from the index.

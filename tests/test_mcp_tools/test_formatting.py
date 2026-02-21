@@ -120,14 +120,34 @@ class TestFmtCallers:
 
     def test_multiple_callers(self):
         target = _node(name="handle", file_path="srv.py", line_start=10)
-        c1 = _node(name="main", file_path="app.py", line_start=50)
-        c2 = _node(name="run", file_path="cli.py", line_start=5)
+        c1 = _node(name="main", file_path="app.py", line_start=50, node_id="c1")
+        c2 = _node(name="run", file_path="cli.py", line_start=5, node_id="c2")
         result = fmt_callers(target, [(c1, "calls"), (c2, "calls")])
         assert "<-" in result
         assert "app.py:main:50" in result
         assert "cli.py:run:5" in result
-        # Verify single line
+        # Small count stays inline
         assert "\n" not in result
+
+    def test_many_callers_multiline(self):
+        target = _node(name="util", file_path="lib.py", line_start=1)
+        callers = [
+            (_node(name=f"fn{i}", file_path=f"f{i}.py", line_start=i, node_id=f"id{i}"), "calls")
+            for i in range(10)
+        ]
+        result = fmt_callers(target, callers)
+        # Multi-line format for >5 callers
+        assert "\n" in result
+        assert "10 callers:" in result
+        assert "  f0.py:fn0:0" in result
+
+    def test_dedup_callers(self):
+        target = _node(name="handle", file_path="srv.py", line_start=10)
+        c1 = _node(name="main", file_path="app.py", line_start=50, node_id="dup")
+        c2 = _node(name="main", file_path="app.py", line_start=50, node_id="dup")
+        result = fmt_callers(target, [(c1, "calls"), (c2, "imports")])
+        # Duplicates removed — only one "main"
+        assert result.count("app.py:main:50") == 1
 
 
 # ===================================================================
@@ -148,13 +168,31 @@ class TestFmtCallees:
 
     def test_multiple_callees(self):
         target = _node(name="init", file_path="a.py", line_start=1)
-        c1 = _node(name="setup", file_path="b.py", line_start=20)
-        c2 = _node(name="validate", file_path="c.py", line_start=30)
+        c1 = _node(name="setup", file_path="b.py", line_start=20, node_id="c1")
+        c2 = _node(name="validate", file_path="c.py", line_start=30, node_id="c2")
         result = fmt_callees(target, [(c1, "calls"), (c2, "calls")])
         assert "->" in result
         assert "b.py:setup:20" in result
         assert "c.py:validate:30" in result
+        # Small count stays inline
         assert "\n" not in result
+
+    def test_many_callees_multiline(self):
+        target = _node(name="main", file_path="app.py", line_start=1)
+        callees = [
+            (_node(name=f"fn{i}", file_path=f"f{i}.py", line_start=i, node_id=f"id{i}"), "calls")
+            for i in range(8)
+        ]
+        result = fmt_callees(target, callees)
+        assert "\n" in result
+        assert "8 callees:" in result
+
+    def test_dedup_callees(self):
+        target = _node(name="init", file_path="a.py", line_start=1)
+        c1 = _node(name="setup", file_path="b.py", line_start=20, node_id="dup")
+        c2 = _node(name="setup", file_path="b.py", line_start=20, node_id="dup")
+        result = fmt_callees(target, [(c1, "calls"), (c2, "imports")])
+        assert result.count("b.py:setup:20") == 1
 
 
 # ===================================================================
@@ -487,3 +525,85 @@ class TestTruncateResults:
         result = truncate_results(items, max_items=30)
         assert len(result) == 31
         assert result[-1] == "... and 1 more"
+
+
+# ===================================================================
+# Dead code truncation
+# ===================================================================
+
+class TestDeadCodeTruncation:
+    def test_truncates_at_30(self):
+        nodes = [
+            _node(name=f"fn{i}", file_path=f"f{i}.py", line_start=i, node_id=f"id{i}")
+            for i in range(50)
+        ]
+        result = fmt_dead_code(nodes)
+        assert "dead code (50):" in result
+        assert "... and 20 more" in result
+        # Header + 30 items + overflow = 32 lines
+        lines = result.split("\n")
+        assert len(lines) == 32
+
+
+# ===================================================================
+# Cycles truncation
+# ===================================================================
+
+class TestCyclesTruncation:
+    def test_truncates_at_20(self):
+        cycles = [[f"a{i}.py", f"b{i}.py", f"a{i}.py"] for i in range(30)]
+        result = fmt_cycles(cycles)
+        assert "cycles (30):" in result
+        assert "... and 10 more" in result
+
+
+# ===================================================================
+# Impact truncation
+# ===================================================================
+
+class TestImpactTruncation:
+    def test_direct_truncates_at_20(self):
+        direct = [f"file{i}.py" for i in range(25)]
+        result = fmt_impact("target", "t.py", direct, [])
+        assert "direct (25):" in result
+        assert "... and 5 more" in result
+
+    def test_transitive_truncates_at_20(self):
+        trans = [f"file{i}.py" for i in range(30)]
+        result = fmt_impact("target", "t.py", ["a.py"], trans)
+        assert "transitive (30):" in result
+        assert "... and 10 more" in result
+
+
+# ===================================================================
+# File entities truncation and dedup
+# ===================================================================
+
+class TestFileEntitiesTruncation:
+    def test_entity_callers_dedup(self):
+        node = _node(name="foo", file_path="a.py", line_start=1, node_id="n1")
+        # Same caller name from different edges
+        c1 = _node(name="bar", file_path="b.py", line_start=5, node_id="c1")
+        c2 = _node(name="bar", file_path="c.py", line_start=10, node_id="c2")
+        result = fmt_file_entities("a.py", [(node, [(c1, "calls"), (c2, "calls")], [])])
+        # "bar" should appear only once (deduped by name)
+        line = result.split("\n")[1]
+        assert line.count("bar") == 1
+
+    def test_entity_callers_cap_at_8(self):
+        node = _node(name="foo", file_path="a.py", line_start=1, node_id="n1")
+        callers = [
+            (_node(name=f"caller{i}", file_path=f"f{i}.py", line_start=i, node_id=f"c{i}"), "calls")
+            for i in range(12)
+        ]
+        result = fmt_file_entities("a.py", [(node, callers, [])])
+        assert "+4" in result  # 12 - 8 = 4 overflow
+
+    def test_entities_truncate_at_50(self):
+        entities = [
+            (_node(name=f"fn{i}", file_path="big.py", line_start=i, node_id=f"id{i}"), [], [])
+            for i in range(60)
+        ]
+        result = fmt_file_entities("big.py", entities)
+        assert "60 entities" in result
+        assert "... and 10 more entities" in result
