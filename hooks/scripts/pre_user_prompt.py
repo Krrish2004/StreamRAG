@@ -125,7 +125,7 @@ def _get_or_build_index(bridge, project_dir):
 
     cache_dir = os.path.join(os.path.expanduser("~"), ".claude", "streamrag", "embeddings")
     phash = _project_hash(project_dir)
-    cache_path = os.path.join(cache_dir, f"{phash}.npz")
+    cache_path = os.path.join(cache_dir, f"index_{phash}.npz")
 
     # Try loading cached index
     if os.path.exists(cache_path):

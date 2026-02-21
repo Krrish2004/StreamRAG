@@ -757,21 +757,26 @@ class StreamRAGDaemon:
         if cached_result:
             return cached_result
 
-        # Use gating to decide injection format (enhanced context for hub files)
+        # Use gating to decide injection format
         msg = None
+        gate_silence = False
         try:
             gate = InjectionGate(bridge.graph)
             decision = gate.should_inject_on_read(file_path)
-            if decision.should_inject and decision.format_type == "hub":
+            if not decision.should_inject:
+                gate_silence = True
+            elif decision.format_type == "hub":
                 msg = format_hub_context(bridge, file_path, budget=decision.budget)
-            elif decision.should_inject and decision.format_type == "mini":
-                # Mini: use existing rich context with reduced budget
+            elif decision.format_type == "mini":
                 msg = self._build_context_message(file_path, nodes, bridge, budget=decision.budget)
-            # If gate says silence, fall through to default context builder
         except Exception as e:
             logger.debug("Gating failed for read context, falling back: %s", e)
 
-        # Fallback to existing context builder
+        # Gate says silence — respect it, inject nothing
+        if gate_silence:
+            return {}
+
+        # Fallback to existing context builder (only if gating didn't produce a message)
         if msg is None:
             msg = self._build_context_message(file_path, nodes, bridge)
 
@@ -994,7 +999,7 @@ class StreamRAGDaemon:
         if not HAS_EMBEDDINGS:
             return None
         try:
-            index = self._embedding_index
+            index = self._ensure_embedding_index()
             if index is None or index.size == 0:
                 return None
 
@@ -1021,7 +1026,7 @@ class StreamRAGDaemon:
         if not HAS_EMBEDDINGS:
             return None
         try:
-            index = self._embedding_index
+            index = self._ensure_embedding_index()
             if index is None or self._clusterer is None:
                 return None
 

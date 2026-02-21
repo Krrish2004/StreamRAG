@@ -82,7 +82,7 @@ _ARCHITECTURE_RE = re.compile(
 )
 
 _DEPENDENCY_RE = re.compile(
-    r"\b(call[s|ed|er|ers]?|import[s|ed]?|depend|uses?|impact|affect|break)\b",
+    r"\b(calls?|called|callers?|imports?|imported|depends?|uses?|impacts?|affects?|affected|breaks?)\b",
     re.IGNORECASE,
 )
 
@@ -179,7 +179,11 @@ class InjectionGate:
     # Minimum cosine similarity for embedding classification to be trusted.
     # Below this threshold we fall back to regex to avoid misclassifying
     # non-code or ambiguous prompts.
-    EMBEDDING_MIN_SIMILARITY = 0.43
+    EMBEDDING_MIN_SIMILARITY = 0.50
+
+    # Minimum gap between best and second-best similarity. If the margin is
+    # too small the classification is ambiguous and we fall back to regex.
+    EMBEDDING_MIN_MARGIN = 0.05
 
     def _classify_by_embedding(self, prompt: str) -> Optional[str]:
         """Embed the prompt, compare to centroids, return best match or None."""
@@ -191,8 +195,7 @@ class InjectionGate:
                 return None
 
             centroids = _get_centroids()
-            best_type: Optional[str] = None
-            best_sim = -1.0
+            sims: List[tuple] = []
 
             for qtype, centroid in centroids.items():
                 # Cosine similarity
@@ -201,12 +204,17 @@ class InjectionGate:
                     np.linalg.norm(prompt_vec[0]) * np.linalg.norm(centroid)
                 )
                 sim = dot / norm if norm > 0 else 0.0
-                if sim > best_sim:
-                    best_sim = sim
-                    best_type = qtype
+                sims.append((qtype, sim))
+
+            sims.sort(key=lambda x: x[1], reverse=True)
+            best_type, best_sim = sims[0]
 
             # Low confidence: fall back to regex
             if best_sim < self.EMBEDDING_MIN_SIMILARITY:
+                return None
+
+            # Ambiguous: best and second-best are too close
+            if len(sims) > 1 and (best_sim - sims[1][1]) < self.EMBEDDING_MIN_MARGIN:
                 return None
 
             return best_type
