@@ -25,6 +25,25 @@ MODEL_CACHE_DIR: str = str(Path.home() / ".claude" / "streamrag" / "models")
 _model_instance = None
 
 
+def is_model_cached() -> bool:
+    """Check if the embedding model is already downloaded.
+
+    Looks for any ONNX file inside the model cache directory, which
+    indicates fastembed has already downloaded and unpacked the model
+    weights.  This allows callers (especially hooks with tight SIGALRM
+    timeouts) to skip embedding operations when a ~200 MB download
+    would be required.
+    """
+    if not os.path.isdir(MODEL_CACHE_DIR):
+        return False
+    # fastembed stores models in subdirectories; look for any .onnx file
+    for dirpath, _dirs, filenames in os.walk(MODEL_CACHE_DIR):
+        for fname in filenames:
+            if fname.endswith(".onnx"):
+                return True
+    return False
+
+
 def get_model():
     """Return the TextEmbedding singleton, lazy-loaded on first call.
 

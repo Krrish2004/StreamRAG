@@ -26,6 +26,15 @@ class FeedbackTracker:
 
         If found: reset consecutive_ignores to 0, return True.
         If not found: increment consecutive_ignores, return False.
+
+        NOTE: This method is currently a **placeholder for v4's MCP feedback loop**.
+        It is not called from any hook because hooks (PreToolUse, UserPromptSubmit)
+        cannot observe Claude's subsequent responses or tool calls. Wiring this
+        into hooks would require a PostToolUse or PostResponse hook that can
+        inspect Claude's output — which is only feasible with MCP server tools
+        (v4) where the tool handler can see the full conversation context.
+        The method and its tests are retained so that the v4 MCP integration
+        can call ``tracker.check_usage(tool_args)`` directly.
         """
         tool_args_lower = tool_args.lower()
         for name in self.last_injected:

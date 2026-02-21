@@ -196,6 +196,12 @@ def main():
         sys.exit(0)
 
     # Fast path: daemon
+    # NOTE: The daemon path intentionally skips FeedbackTracker updates.
+    # The daemon manages its own injection gating (InjectionGate) in-process
+    # and does not rely on file-based feedback state. FeedbackTracker dampening
+    # only applies to the fallback path below, where the hook loads the graph
+    # from disk and needs a lightweight mechanism to avoid over-injection.
+    # Full usage-based feedback (check_usage) is deferred to v4 MCP tools.
     project_path = input_data.get("project_path", os.getcwd())
     try:
         from streamrag.daemon_client import ensure_daemon, send_request

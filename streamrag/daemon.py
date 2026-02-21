@@ -440,6 +440,21 @@ class StreamRAGDaemon:
         bridge.process_change(change)
         return True
 
+    def _remove_file_from_embedding_index(self, file_path: str, bridge: DeltaGraphBridge) -> None:
+        """Remove all nodes for a file from the embedding index.
+
+        Called before bridge.remove_file() so that node IDs are still
+        available in the graph for lookup.
+        """
+        if self._embedding_index is None:
+            return
+        try:
+            nodes = bridge.graph.get_nodes_by_file(file_path)
+            for node in nodes:
+                self._embedding_index.remove_node(node.id)
+        except Exception as e:
+            logger.debug("Embedding index removal failed for %s: %s", file_path, e)
+
     def _cleanup_deleted_files(self) -> None:
         """Remove nodes for files that no longer exist on disk (every Nth call)."""
         self._cleanup_counter += 1
@@ -453,6 +468,7 @@ class StreamRAGDaemon:
             if not os.path.isabs(file_path):
                 check_path = os.path.join(self.project_path, file_path)
             if not os.path.exists(check_path):
+                self._remove_file_from_embedding_index(file_path, bridge)
                 bridge.remove_file(file_path)
                 self._dirty = True
 
@@ -1383,9 +1399,13 @@ class StreamRAGDaemon:
     def _process_file_deletions(self, deleted_files: List[str], bridge: DeltaGraphBridge) -> int:
         """Process deleted files.
 
+        Removes nodes from the embedding index before removing from the graph
+        (node IDs must still be resolvable during embedding cleanup).
+
         Returns count of files processed.
         """
         for rel_path in deleted_files:
+            self._remove_file_from_embedding_index(rel_path, bridge)
             bridge.remove_file(rel_path)
             self._dirty = True
         return len(deleted_files)
