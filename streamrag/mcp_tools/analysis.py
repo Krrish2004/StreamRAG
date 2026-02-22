@@ -198,6 +198,15 @@ def tool_find_path(
             if node is not None:
                 path_nodes.append(node)
                 edge_types.append(etype)
+
+        # Try native enrichment with call-site source lines
+        project_path = getattr(server, "project_path", "")
+        if project_path and path_nodes:
+            from .native import enrich_path_with_call_sites
+            return enrich_path_with_call_sites(
+                project_path, path_nodes, edge_types=edge_types,
+            )
+
         return fmt_path(source, target, path_nodes, edge_types=edge_types)
 
     # No forward path — check reverse

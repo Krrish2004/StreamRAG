@@ -95,6 +95,7 @@ def _dispatch(
         tool_get_callees,
         tool_get_file_deps,
         tool_get_file_rdeps,
+        tool_search,
     )
     from streamrag.mcp_tools.analysis import (
         tool_analyze_impact,
@@ -104,6 +105,7 @@ def _dispatch(
     )
     from streamrag.mcp_tools.overview import (
         tool_get_architecture,
+        tool_get_exports,
         tool_get_file_structure,
         tool_scope_task,
     )
@@ -143,14 +145,14 @@ def _dispatch(
             return tool_get_architecture(server)
 
         if command == "search" and len(args) >= 1:
-            return tool_find_symbol(server, args[0])
+            return tool_search(server, args[0])
 
         # Commands that parse_query returns but we handle via existing tools
         if command == "entity" and len(args) >= 1:
             return tool_find_symbol(server, args[0])
 
         if command == "exports" and len(args) >= 1:
-            return tool_get_file_structure(server, args[0])
+            return tool_get_exports(server, args[0])
 
         if command == "visualize" and len(args) >= 1:
             # Delegate to the visualize_deps tool
@@ -175,14 +177,30 @@ def _keyword_fallback(
     server: "StreamRAGMCPServer",
     question: str,
 ) -> str:
-    """Try keyword extraction + scope_task as a last resort."""
+    """Try code-token extraction + entity search + scope_task as fallback."""
     from streamrag.mcp_tools.overview import extract_keywords, tool_scope_task
+    from streamrag.mcp_tools.navigation import tool_search
+    from streamrag.smart_query import _extract_code_tokens
 
+    # 1. Try code-like tokens first (preserves camelCase, qualified names)
+    code_tokens = _extract_code_tokens(question)
+    for token in code_tokens[:3]:
+        result = tool_search(server, token)
+        if "No entities matching" not in result and "No matches for" not in result:
+            return f'Interpreted as search for: {token}\n\n{result}'
+
+    # 2. Try keyword extraction (splits camelCase/snake_case into parts)
     keywords = extract_keywords(question)
+    for kw in keywords:
+        if len(kw) >= 3 and kw not in code_tokens:
+            result = tool_search(server, kw)
+            if "No entities matching" not in result and "No matches for" not in result:
+                return f'Interpreted as search for: {kw}\n\n{result}'
+
+    # 3. Fall back to scope_task for file-level matching
     if keywords:
         task_str = " ".join(keywords)
         result = tool_scope_task(server, task_str)
-        # If scope_task found something, return it with context
         if "no relevant files found" not in result:
             return f'Interpreted as scope query for: {task_str}\n\n{result}'
 
