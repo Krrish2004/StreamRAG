@@ -226,7 +226,7 @@ def tool_search(
     if project_path:
         from .native import native_code_search
         result = native_code_search(project_path, pattern)
-        if "0 matches" not in result:
+        if "\n" in result:  # has file matches (0-match result is single line)
             return result
 
     # Fallback: graph entity name search
@@ -266,6 +266,7 @@ def tool_get_callers(
 
     if depth < 1:
         depth = 1
+    depth = min(depth, 10)
 
     # Prioritize definitions over imports for caller queries
     definitions = [n for n in nodes if n.type in _DEFINITION_TYPES]
@@ -408,6 +409,7 @@ def tool_get_file_rdeps(
 
     if depth < 1:
         depth = 1
+    depth = min(depth, 10)
 
     bridge = server._ensure_graph_loaded()
     graph = bridge.graph

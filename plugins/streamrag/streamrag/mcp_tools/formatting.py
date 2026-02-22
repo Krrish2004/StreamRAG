@@ -263,6 +263,48 @@ def fmt_file_entities(
     return "\n".join(lines)
 
 
+def fmt_search_results(
+    pattern: str,
+    matches: List[GraphNode],
+) -> str:
+    """Format search results (entities matching a pattern).
+
+    Output:
+        search "pattern" (N matches):
+        name (type, file:line)
+    """
+    if not matches:
+        return f'search "{pattern}": no matches'
+    # Sort by file path then line
+    matches = sorted(matches, key=lambda n: (n.file_path, n.line_start))
+    lines = [f'search "{pattern}" ({len(matches)} matches):']
+    node_lines = [f"  {fmt_node(node)}" for node in matches]
+    node_lines = truncate_results(node_lines)
+    lines.extend(node_lines)
+    return "\n".join(lines)
+
+
+def fmt_exports(
+    file_path: str,
+    exports: List[GraphNode],
+) -> str:
+    """Format file exports (definition entities only).
+
+    Output:
+        file_path exports (N):
+        name (type, line)
+    """
+    if not exports:
+        return f"{file_path} exports: (none)"
+    lines = [f"{file_path} exports ({len(exports)}):"]
+    shown = exports[:50]
+    for node in shown:
+        lines.append(f"  {node.name} ({_abbrev(node.type)}, L{node.line_start})")
+    if len(exports) > 50:
+        lines.append(f"  ... and {len(exports) - 50} more")
+    return "\n".join(lines)
+
+
 def fmt_path(
     source: str,
     target: str,

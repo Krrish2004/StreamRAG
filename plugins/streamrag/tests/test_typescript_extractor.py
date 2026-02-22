@@ -304,3 +304,28 @@ def test_string_contents_do_not_produce_entities(ext):
     names = [e.name for e in entities if e.entity_type == "function"]
     assert "hidden" not in names
     assert "visible" in names
+
+
+# ── Keywords not extracted as methods ────────────────────────────────
+
+def test_keywords_not_extracted_as_methods(ext):
+    """Control-flow keywords inside a class body must not become entities."""
+    code = (
+        "class Foo {\n"
+        "    async handleRequest() {\n"
+        "        if (x) { console.log(x) }\n"
+        "        for (let i = 0; i < 10; i++) { }\n"
+        "        while (running) { tick() }\n"
+        "        void doSomething()\n"
+        "        setTimeout(() => {}, 100)\n"
+        "    }\n"
+        "}\n"
+    )
+    entities = ext.extract(code, "test.ts")
+    names = [e.name for e in entities if e.entity_type != "import"]
+    # Reserved keywords must not appear as entities
+    for kw in ("if", "for", "while", "void"):
+        assert kw not in names, f"{kw!r} should not be an entity"
+    # Real declarations must still be present
+    assert "Foo" in names
+    assert "Foo.handleRequest" in names

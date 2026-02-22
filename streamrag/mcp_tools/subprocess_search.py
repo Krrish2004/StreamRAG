@@ -10,18 +10,36 @@ so we probe known install locations before falling back to grep.
 
 from __future__ import annotations
 
+import glob
 import os
 import re
 import shutil
 import subprocess
 from typing import Dict, List, Optional
 
+
+def _discover_rg_paths() -> List[str]:
+    """Build list of candidate rg binary paths, including vendored copies."""
+    paths = [
+        "/opt/homebrew/bin/rg",
+        "/usr/local/bin/rg",
+        os.path.expanduser("~/.cargo/bin/rg"),
+    ]
+    # Claude Code vendors rg inside its npm package
+    for nvm_rg in glob.glob(os.path.expanduser(
+        "~/.nvm/versions/node/*/lib/node_modules/@anthropic-ai/claude-code/vendor/ripgrep/*/rg"
+    )):
+        paths.append(nvm_rg)
+    # Also check npm global without nvm
+    for global_rg in glob.glob(
+        "/usr/local/lib/node_modules/@anthropic-ai/claude-code/vendor/ripgrep/*/rg"
+    ):
+        paths.append(global_rg)
+    return paths
+
+
 # Known locations for ripgrep binary (checked in order)
-_RG_PATHS = [
-    "/opt/homebrew/bin/rg",
-    "/usr/local/bin/rg",
-    os.path.expanduser("~/.cargo/bin/rg"),
-]
+_RG_PATHS = _discover_rg_paths()
 
 _rg_binary_cache: Optional[object] = None
 
@@ -115,7 +133,7 @@ def _grep_with_rg(
 
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True,
+            cmd, capture_output=True, encoding="utf-8", errors="replace",
             timeout=timeout, cwd=search_path,
         )
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
@@ -131,7 +149,12 @@ def _grep_with_grep(
     file_types: Optional[List[str]],
     timeout: float,
 ) -> List[Dict[str, object]]:
-    cmd = ["/usr/bin/grep", "-rn", "--color=never"]
+    cmd = ["/usr/bin/grep", "-rnI", "--color=never",
+           "-m", str(max(max_results, 5))]
+    # Exclude common build/dependency directories (rg does this via .gitignore)
+    for d in ("node_modules", "dist", ".git", "__pycache__", ".next",
+              "build", "target", ".tox", ".venv", "venv"):
+        cmd.extend(["--exclude-dir", d])
     if file_types:
         for ft in file_types:
             include = _GREP_INCLUDE_MAP.get(ft)
@@ -141,7 +164,7 @@ def _grep_with_grep(
 
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True,
+            cmd, capture_output=True, encoding="utf-8", errors="replace",
             timeout=timeout, cwd=search_path,
         )
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
@@ -184,24 +207,29 @@ def grep_in_file(
     pattern: str,
     file_path: str,
     *,
+    max_results: int = 50,
     context: int = 0,
     timeout: float = 5.0,
 ) -> List[Dict[str, object]]:
+    limit = max(max_results, 5)
     rg = find_rg_binary()
     if rg:
-        cmd = [rg, "-n", "-H", "--no-heading", "--color", "never"]
+        cmd = [rg, "-n", "-H", "--no-heading", "--color", "never",
+               "--max-count", str(limit)]
         if context > 0:
             cmd.extend(["-C", str(context)])
         cmd.extend([pattern, file_path])
     else:
-        cmd = ["/usr/bin/grep", "-n", "-H", "--color=never"]
+        cmd = ["/usr/bin/grep", "-nI", "-H", "--color=never",
+               "-m", str(limit)]
         if context > 0:
             cmd.extend(["-C", str(context)])
         cmd.extend([pattern, file_path])
 
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout,
+            cmd, capture_output=True, encoding="utf-8", errors="replace",
+            timeout=timeout,
         )
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
         return []

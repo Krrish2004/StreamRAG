@@ -414,8 +414,8 @@ class StreamRAGDaemon:
         start = time.time()
 
         for root, dirs, files in os.walk(self.project_path):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
-            for fname in files:
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS)
+            for fname in sorted(files):
                 if not self.registry.can_handle(fname):
                     continue
 
@@ -430,6 +430,13 @@ class StreamRAGDaemon:
 
                 if self._process_single_file(rel_path, fpath, bridge):
                     new_count += 1
+
+        # Final global resolution pass: resolve edges that couldn't be
+        # created during per-file processing due to file ordering
+        if new_count > 0:
+            new_edges = bridge.resolve_all_edges()
+            if new_edges:
+                logger.info("Global resolution pass: %d new edges", new_edges)
 
         return new_count
 

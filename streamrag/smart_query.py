@@ -85,7 +85,7 @@ NL_PATTERNS: List[Tuple[str, str, Optional[int]]] = [
     (r"(?:project|codebase)\s+(?:summary|overview|structure)", "summary", None),
 
     # ── Visualize ──
-    (r"(?:visuali[zs]e|diagram|draw|graph|chart|map)\s*(?:of\s+|for\s+)?(\S+)?", "visualize", 1),
+    (r"(?:visuali[zs]e|diagram|draw|chart|map)\s*(?:of\s+|for\s+)?(\S+)?", "visualize", 1),
 
     # ── File structure / exports (must be before entity detail to match "what is in X") ──
     (r"(?:exports?|public\s+API|symbols?\s+in)\s+(?:of\s+|for\s+|from\s+|in\s+)?(\S+)", "exports", 1),
@@ -101,6 +101,35 @@ NL_PATTERNS: List[Tuple[str, str, Optional[int]]] = [
 
 
 _STOP_WORDS = {"me", "the", "a", "an", "this", "that", "my", "your", "it", "its"}
+
+# Commands where captured args may be incidental English words, not code entities.
+# For these, we validate that captured args look like code identifiers.
+_AMBIGUOUS_COMMANDS = {"entity", "visualize"}
+
+
+def _looks_like_code_entity(name: str) -> bool:
+    """Return True if *name* looks like a code identifier, not a plain English word.
+
+    Code identifiers have at least one of: dots, underscores, slashes,
+    mixed case (camelCase/PascalCase), or ALL_CAPS.  A single all-lowercase
+    word with no special characters is treated as English.
+    """
+    if not name:
+        return False
+    # File paths and qualified names
+    if "/" in name or "\\" in name or "::" in name or "." in name:
+        return True
+    # snake_case or _private
+    if "_" in name:
+        return True
+    # PascalCase or camelCase (upper letter after position 0)
+    if any(c.isupper() for c in name[1:]):
+        return True
+    # ALL_CAPS (len >= 2 to avoid single-letter matches)
+    if name.isupper() and len(name) >= 2:
+        return True
+    # All lowercase, no special chars → probably English
+    return False
 
 
 def _ensure_query_graph():
@@ -149,8 +178,128 @@ def parse_query(query: str) -> Optional[Tuple[str, List[str]]]:
                     if val.lower() in _STOP_WORDS:
                         continue
                     args = [val]
+            # For ambiguous commands, validate the arg looks like code
+            if command in _AMBIGUOUS_COMMANDS and args:
+                if not _looks_like_code_entity(args[0]):
+                    continue
             return (command, args)
 
+    return None
+
+
+def _extract_code_tokens(query: str) -> List[str]:
+    """Extract code-like tokens from a natural language query.
+
+    Finds identifiers that look like code: camelCase, snake_case,
+    PascalCase, qualified names (a.b), and file paths.
+    Returns tokens ordered by likelihood of being a code entity.
+    """
+    tokens = []
+    seen = set()
+
+    # 1. File paths (contain / or end with an extension)
+    for m in re.finditer(r'[\w./\\-]+\.\w{1,5}', query):
+        tok = m.group(0)
+        if tok not in seen:
+            seen.add(tok)
+            tokens.append(tok)
+
+    # 2. Qualified names (a.b.c)
+    for m in re.finditer(r'\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b', query):
+        tok = m.group(0)
+        if tok not in seen:
+            seen.add(tok)
+            tokens.append(tok)
+
+    # 3. Code identifiers (camelCase, PascalCase, snake_case, UPPER_CASE)
+    nl_stops = {
+        "what", "who", "how", "does", "is", "are", "the", "from", "to",
+        "in", "of", "for", "and", "or", "with", "by", "this", "that",
+        "find", "show", "list", "get", "tell", "about", "where", "can",
+        "which", "all", "any", "there", "between", "calls", "call",
+        "uses", "used", "depends", "function", "class", "file", "method",
+    }
+    for m in re.finditer(r'\b[A-Za-z_][A-Za-z0-9_]*\b', query):
+        word = m.group(0)
+        if word in seen or len(word) < 3 or word.lower() in nl_stops:
+            continue
+        # Must look like code: contains uppercase after first char,
+        # or contains underscore, or is all-uppercase
+        if (any(c.isupper() for c in word[1:])
+                or '_' in word
+                or word.isupper()):
+            seen.add(word)
+            tokens.append(word)
+
+    # 4. Remaining identifiers >= 4 chars not in stops
+    for m in re.finditer(r'\b[A-Za-z_][A-Za-z0-9_]*\b', query):
+        word = m.group(0)
+        if word not in seen and len(word) >= 4 and word.lower() not in nl_stops:
+            seen.add(word)
+            tokens.append(word)
+
+    return tokens
+
+
+def _graph_search_fallback(bridge, query: str) -> Optional[str]:
+    """Try to answer a query by extracting code tokens and searching the graph.
+
+    Returns a formatted result string, or None if nothing found.
+    """
+    tokens = _extract_code_tokens(query)
+    if not tokens:
+        return None
+
+    results = []
+    for token in tokens[:5]:  # Try top 5 tokens
+        # Try exact name match
+        nodes = bridge.graph.get_nodes_by_name(token)
+        if not nodes:
+            # Try suffix match
+            suffix = f".{token}"
+            nodes = [n for n in bridge.graph._nodes.values() if n.name.endswith(suffix)]
+        if not nodes:
+            # Try regex match
+            try:
+                nodes = bridge.graph.query_regex(token)
+            except re.error:
+                continue
+
+        if nodes:
+            # Show matching entities with their relationships
+            lines = [f'Found {len(nodes)} entities matching "{token}":']
+            for node in nodes[:10]:
+                entry = f"  {node.name} ({node.type}, {node.file_path}:{node.line_start})"
+                # Show callers/callees summary
+                incoming = bridge.graph.get_incoming_edges(node.id)
+                outgoing = bridge.graph.get_outgoing_edges(node.id)
+                if incoming or outgoing:
+                    parts = []
+                    if incoming:
+                        caller_names = []
+                        for edge in incoming[:5]:
+                            src = bridge.graph.get_node(edge.source_id)
+                            if src:
+                                caller_names.append(src.name)
+                        if caller_names:
+                            parts.append(f"<- {', '.join(caller_names)}")
+                    if outgoing:
+                        callee_names = []
+                        for edge in outgoing[:5]:
+                            tgt = bridge.graph.get_node(edge.target_id)
+                            if tgt:
+                                callee_names.append(tgt.name)
+                        if callee_names:
+                            parts.append(f"-> {', '.join(callee_names)}")
+                    if parts:
+                        entry += " " + " ".join(parts)
+                lines.append(entry)
+            if len(nodes) > 10:
+                lines.append(f"  ... and {len(nodes) - 10} more")
+            results.append("\n".join(lines))
+
+    if results:
+        return "\n\n".join(results)
     return None
 
 
@@ -161,7 +310,10 @@ def execute_query(bridge, query: str) -> str:
     """
     parsed = parse_query(query)
     if parsed is None:
-        # Try LLM fallback for complex/unrecognized queries
+        # Try graph search before LLM fallback
+        graph_result = _graph_search_fallback(bridge, query)
+        if graph_result is not None:
+            return graph_result
         return _llm_query_fallback(bridge, query)
 
     command, args = parsed

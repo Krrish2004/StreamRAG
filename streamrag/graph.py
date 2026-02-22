@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from streamrag.models import (
     FRAMEWORK_DEAD_CODE_PATTERNS, FRAMEWORK_ENTRY_DECORATORS,
+    JS_RUNTIME_GLOBALS,
     GraphEdge, GraphNode, _is_test_file,
 )
 
@@ -38,6 +39,8 @@ class LiquidGraph:
         self._incoming_edges: Dict[str, List[GraphEdge]] = defaultdict(list)
         # Reverse calls index: called_name -> {node_ids that call it}
         self._callers_of: Dict[str, Set[str]] = defaultdict(set)
+        # Method name index: bare method name -> {node_ids with dotted names ending in that method}
+        self._nodes_by_method: Dict[str, Set[str]] = defaultdict(set)
 
     def add_node(self, node: GraphNode) -> None:
         """Add a node to the graph, updating all indexes."""
@@ -47,12 +50,16 @@ class LiquidGraph:
             self._nodes_by_file[old.file_path].discard(node.id)
             self._nodes_by_type[old.type].discard(node.id)
             self._nodes_by_name[old.name].discard(node.id)
+            if "." in old.name:
+                self._nodes_by_method[old.name.rsplit(".", 1)[1]].discard(node.id)
             for called in old.properties.get("calls", []):
                 self._callers_of[called].discard(node.id)
         self._nodes[node.id] = node
         self._nodes_by_file[node.file_path].add(node.id)
         self._nodes_by_type[node.type].add(node.id)
         self._nodes_by_name[node.name].add(node.id)
+        if "." in node.name:
+            self._nodes_by_method[node.name.rsplit(".", 1)[1]].add(node.id)
         # Update reverse calls index from node's calls list
         for called in node.properties.get("calls", []):
             self._callers_of[called].add(node.id)
@@ -81,6 +88,15 @@ class LiquidGraph:
             name_set.discard(node_id)
             if not name_set:
                 del self._nodes_by_name[node.name]
+
+        # Clean method name index
+        if "." in node.name:
+            method = node.name.rsplit(".", 1)[1]
+            method_set = self._nodes_by_method.get(method)
+            if method_set:
+                method_set.discard(node_id)
+                if not method_set:
+                    del self._nodes_by_method[method]
 
         # Clean reverse calls index
         for called in node.properties.get("calls", []):
@@ -325,9 +341,35 @@ class LiquidGraph:
             bare = node.name.rsplit(".", 1)[-1] if "." in node.name else node.name
             if bare.startswith("__") and bare.endswith("__"):
                 continue
+            # JS/TS runtime globals captured by extractors (e.g. setTimeout from destructuring)
+            if bare in JS_RUNTIME_GLOBALS:
+                continue
             if exclude_tests and _is_test_file(node.file_path):
                 continue
             if exclude_framework and any(bare.startswith(p) for p in FRAMEWORK_DEAD_CODE_PATTERNS):
+                continue
+
+            # React component heuristic: PascalCase functions in .tsx/.jsx
+            # are React components rendered via <Name /> in JSX
+            is_tsx = node.file_path.endswith((".tsx", ".jsx"))
+            if is_tsx and node.type in ("function", "class") and bare[:1].isupper():
+                continue
+
+            # JSX callback heuristic: methods nested inside React components
+            # (e.g. App.handleClick) are passed as props, not called directly
+            if is_tsx and "." in node.name:
+                parent_name = node.name.rsplit(".", 1)[0]
+                parent_bare = parent_name.rsplit(".", 1)[-1] if "." in parent_name else parent_name
+                if parent_bare[:1].isupper():
+                    continue
+
+            # TS type-definition classes: classes in types/ or *.types.ts
+            # are used via type annotations, not runtime calls
+            if node.type == "class" and (
+                "/types/" in node.file_path
+                or "/types." in node.file_path
+                or node.file_path.endswith(("/types.ts", "/types.tsx"))
+            ):
                 continue
 
             # Glob exclusion
@@ -778,6 +820,9 @@ class LiquidGraph:
         )
         new_graph._callers_of = defaultdict(
             set, {k: set(v) for k, v in self._callers_of.items()}
+        )
+        new_graph._nodes_by_method = defaultdict(
+            set, {k: set(v) for k, v in self._nodes_by_method.items()}
         )
         return new_graph
 

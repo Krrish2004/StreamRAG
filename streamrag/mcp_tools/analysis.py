@@ -96,6 +96,7 @@ def tool_analyze_impact(
 
     if depth < 1:
         depth = 1
+    depth = min(depth, 10)
 
     # Try as file first
     resolved_file = _resolve_file(server, target)

@@ -82,14 +82,30 @@ class ParserDaemonManager:
         # Build command with socket path appended
         cmd = list(self.DAEMON_COMMANDS[language]) + [sock]
 
-        # Resolve relative binary paths against project root
-        if not os.path.isabs(cmd[0]):
+        # Resolve relative binary paths against project root, but leave
+        # bare command names (no path separator) for PATH lookup.
+        if not os.path.isabs(cmd[0]) and os.sep in cmd[0]:
             cmd[0] = os.path.join(self._project_root, cmd[0])
 
         try:
+            env = os.environ.copy()
+            # Rust parser daemon links dynamically to libclang.  Help the
+            # dynamic linker find it on macOS.
+            if language == "rust":
+                libclang_dirs = [
+                    "/opt/homebrew/opt/llvm/lib",
+                    "/opt/homebrew/opt/llvm@20/lib",
+                    "/Library/Developer/CommandLineTools/usr/lib",
+                ]
+                extra = ":".join(d for d in libclang_dirs if os.path.isdir(d))
+                if extra:
+                    existing = env.get("DYLD_LIBRARY_PATH", "")
+                    env["DYLD_LIBRARY_PATH"] = f"{extra}:{existing}" if existing else extra
+
             proc = subprocess.Popen(
                 cmd,
                 cwd=self._project_root,
+                env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,

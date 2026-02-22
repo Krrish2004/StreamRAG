@@ -1128,3 +1128,74 @@ def test_module_index_collision_cleared_on_remove(bridge):
 
     bridge.remove_file("pkg1/utils.py")
     assert "utils" not in bridge._module_file_collisions
+
+
+# ── Instance method resolution via _nodes_by_method index ─────────────────
+
+
+def test_instance_method_resolves_via_method_index(bridge):
+    """graph.add_node() should resolve to LiquidGraph.add_node via method index."""
+    code_a = "class LiquidGraph:\n    def add_node(self):\n        pass\n"
+    bridge.process_change(CodeChange("graph.py", "", code_a))
+
+    code_b = "def run(g):\n    g.add_node(n)\n"
+    bridge.process_change(CodeChange("main.py", "", code_b))
+
+    run_nodes = bridge.graph.query(name="run")
+    assert len(run_nodes) == 1
+    outgoing = bridge.graph.get_outgoing_edges(run_nodes[0].id)
+    call_edges = [e for e in outgoing if e.edge_type == "calls"]
+    assert len(call_edges) >= 1
+    target = bridge.graph.get_node(call_edges[0].target_id)
+    assert target is not None
+    assert target.name == "LiquidGraph.add_node"
+
+
+def test_instance_method_external_not_resolved(bridge):
+    """response.json() should NOT resolve when json is not a method in the graph."""
+    code = "def fetch():\n    response.json()\n"
+    bridge.process_change(CodeChange("api.py", "", code))
+
+    fetch_nodes = bridge.graph.query(name="fetch")
+    assert len(fetch_nodes) == 1
+    outgoing = bridge.graph.get_outgoing_edges(fetch_nodes[0].id)
+    call_edges = [e for e in outgoing if e.edge_type == "calls"]
+    # No method named "json" in the graph, so should not resolve
+    assert len(call_edges) == 0
+
+
+def test_instance_method_disambiguates_by_import(bridge):
+    """When multiple classes define the same method, prefer the imported one."""
+    code_a = "class Foo:\n    def process(self):\n        pass\n"
+    code_b = "class Bar:\n    def process(self):\n        pass\n"
+    bridge.process_change(CodeChange("pkg/foo.py", "", code_a))
+    bridge.process_change(CodeChange("pkg/bar.py", "", code_b))
+
+    code_c = "from pkg.foo import Foo\ndef run(obj):\n    obj.process()\n"
+    bridge.process_change(CodeChange("pkg/main.py", "", code_c))
+
+    run_nodes = bridge.graph.query(name="run")
+    assert len(run_nodes) == 1
+    outgoing = bridge.graph.get_outgoing_edges(run_nodes[0].id)
+    call_edges = [e for e in outgoing if e.edge_type == "calls"]
+    assert len(call_edges) >= 1
+    target = bridge.graph.get_node(call_edges[0].target_id)
+    assert target is not None
+    assert target.name == "Foo.process"
+
+
+def test_nodes_by_method_index_maintained(bridge):
+    """_nodes_by_method index is maintained on add and remove."""
+    from streamrag.graph import LiquidGraph
+    from streamrag.models import GraphNode
+
+    g = LiquidGraph()
+    node = GraphNode(
+        id="n1", type="function", name="MyClass.do_work",
+        file_path="a.py", line_start=1, line_end=3, properties={},
+    )
+    g.add_node(node)
+    assert "n1" in g._nodes_by_method.get("do_work", set())
+
+    g.remove_node("n1")
+    assert "n1" not in g._nodes_by_method.get("do_work", set())

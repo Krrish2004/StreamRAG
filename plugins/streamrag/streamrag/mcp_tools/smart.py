@@ -95,6 +95,7 @@ def _dispatch(
         tool_get_callees,
         tool_get_file_deps,
         tool_get_file_rdeps,
+        tool_search,
     )
     from streamrag.mcp_tools.analysis import (
         tool_analyze_impact,
@@ -104,6 +105,7 @@ def _dispatch(
     )
     from streamrag.mcp_tools.overview import (
         tool_get_architecture,
+        tool_get_exports,
         tool_get_file_structure,
         tool_scope_task,
     )
@@ -143,14 +145,14 @@ def _dispatch(
             return tool_get_architecture(server)
 
         if command == "search" and len(args) >= 1:
-            return tool_find_symbol(server, args[0])
+            return tool_search(server, args[0])
 
         # Commands that parse_query returns but we handle via existing tools
         if command == "entity" and len(args) >= 1:
             return tool_find_symbol(server, args[0])
 
         if command == "exports" and len(args) >= 1:
-            return tool_get_file_structure(server, args[0])
+            return tool_get_exports(server, args[0])
 
         if command == "visualize" and len(args) >= 1:
             # Delegate to the visualize_deps tool
@@ -175,18 +177,157 @@ def _keyword_fallback(
     server: "StreamRAGMCPServer",
     question: str,
 ) -> str:
-    """Try keyword extraction + scope_task as a last resort."""
-    from streamrag.mcp_tools.overview import extract_keywords, tool_scope_task
+    """Try code-token extraction + entity search + scope_task as fallback.
 
+    Searches multiple tokens and aggregates results into a structured
+    narrative with file references and graph entity context.
+    """
+    from streamrag.mcp_tools.overview import extract_keywords, tool_scope_task
+    from streamrag.mcp_tools.navigation import tool_search
+    from streamrag.smart_query import _extract_code_tokens
+
+    # Gather all candidate search terms — code tokens first, then keywords
+    code_tokens = _extract_code_tokens(question)
     keywords = extract_keywords(question)
+    # Filter out common English stopwords that produce noisy search results
+    _STOPWORDS = {
+        "what", "how", "does", "work", "the", "this", "that", "with",
+        "from", "for", "are", "and", "but", "not", "can", "has", "have",
+        "where", "when", "why", "which", "about", "into", "all", "use",
+        "used", "using", "between", "each", "them", "there", "been",
+        "make", "get", "set", "run", "new", "call", "like", "show",
+        "code", "file", "function", "class", "method", "type", "module",
+        "handle", "handles", "handler", "process", "create", "build",
+        "check", "find", "look", "main", "init", "start", "stop",
+        "data", "info", "result", "error", "value", "name", "list",
+    }
+    # Filter stopwords from code tokens too (only single-word tokens)
+    filtered_code = [
+        t for t in code_tokens
+        if t.lower() not in _STOPWORDS or not t.isalpha() or len(t) > 12
+    ]
+    all_terms = list(dict.fromkeys(
+        filtered_code[:3] + [
+            kw for kw in keywords
+            if len(kw) >= 3 and kw not in filtered_code and kw.lower() not in _STOPWORDS
+        ]
+    ))
+
+    # Search each term, collecting results
+    found_sections: list[str] = []
+    matched_terms: list[str] = []
+    entity_sections: list[str] = []
+
+    for token in all_terms[:3]:
+        result = tool_search(server, token)
+        if "No entities matching" not in result and "No matches for" not in result:
+            matched_terms.append(token)
+            found_sections.append(result)
+            ctx = _entity_context(server, token)
+            if ctx:
+                entity_sections.append(ctx)
+
+    if found_sections:
+        # Build structured response
+        parts: list[str] = []
+        terms_str = ", ".join(f'"{t}"' for t in matched_terms)
+        parts.append(f"### Searched for: {terms_str}\n")
+
+        # Deduplicate file references across search sections
+        combined_files: dict[str, list[str]] = {}
+        for section in found_sections:
+            cur_file = None
+            for line in section.splitlines():
+                # Skip search summary headers like 'search "foo" (N matches in M files):'
+                if line.startswith("search ") or line.startswith("... truncated"):
+                    continue
+                # File path lines: "  path/to/file.ts:" (2-space indent, ends with colon)
+                stripped = line.strip()
+                if line.startswith("  ") and not line.startswith("    ") and stripped.endswith(":"):
+                    cur_file = stripped.rstrip(":")
+                elif cur_file and stripped:
+                    combined_files.setdefault(cur_file, []).append(stripped)
+
+        if combined_files:
+            parts.append(f"**Relevant files** ({len(combined_files)}):")
+            for fpath, lines in list(combined_files.items())[:15]:
+                parts.append(f"  {fpath}")
+                for ln in lines[:3]:
+                    parts.append(f"    {ln}")
+                if len(lines) > 3:
+                    parts.append(f"    ... +{len(lines)-3} more")
+
+        if entity_sections:
+            parts.append("")
+            parts.extend(entity_sections)
+
+        return "\n".join(parts)
+
+    # Fall back to scope_task for file-level matching
     if keywords:
         task_str = " ".join(keywords)
         result = tool_scope_task(server, task_str)
-        # If scope_task found something, return it with context
         if "no relevant files found" not in result:
             return f'Interpreted as scope query for: {task_str}\n\n{result}'
 
     return _build_help_text(server)
+
+
+def _entity_context(server: "StreamRAGMCPServer", token: str) -> str:
+    """If *token* matches a graph entity, return callers/callees summary."""
+    try:
+        from streamrag.graph import LiquidGraph
+
+        bridge = server._ensure_graph_loaded()
+        graph: LiquidGraph = bridge.graph
+
+        # Check exact and suffix matches
+        nodes = graph.get_nodes_by_name(token)
+        if not nodes:
+            suffix = f".{token}"
+            for indexed_name, nids in graph._nodes_by_name.items():
+                if indexed_name.endswith(suffix):
+                    nodes.extend(
+                        n for nid in nids
+                        if (n := graph._nodes.get(nid)) is not None
+                    )
+        if not nodes:
+            return ""
+
+        # Limit to definition types (functions, classes)
+        defs = [n for n in nodes if n.type in ("function", "class", "method")]
+        if not defs:
+            return ""
+
+        parts: list[str] = []
+        for node in defs[:3]:  # Cap at 3 entities
+            header = f"**{node.name}** ({node.type} in {node.file_path})"
+            incoming = graph.get_incoming_edges(node.id)
+            outgoing = graph.get_outgoing_edges(node.id)
+            caller_names = []
+            for e in incoming[:5]:
+                src = graph._nodes.get(e.source_id)
+                if src:
+                    caller_names.append(src.name)
+            callee_names = []
+            for e in outgoing[:5]:
+                tgt = graph._nodes.get(e.target_id)
+                if tgt:
+                    callee_names.append(tgt.name)
+            lines = [header]
+            if caller_names:
+                lines.append(f"  Called by: {', '.join(caller_names)}")
+            if callee_names:
+                lines.append(f"  Calls: {', '.join(callee_names)}")
+            if caller_names or callee_names:
+                parts.append("\n".join(lines))
+
+        if not parts:
+            return ""
+        return "### Graph context\n" + "\n\n".join(parts)
+    except Exception:
+        logger.debug("_entity_context failed", exc_info=True)
+        return ""
 
 
 # ---------------------------------------------------------------------------

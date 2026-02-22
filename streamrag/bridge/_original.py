@@ -943,6 +943,151 @@ class DeltaGraphBridge:
                         properties={"confidence": confidence},
                     ))
 
+    def resolve_all_edges(self) -> int:
+        """Final global resolution pass — rebuild edges deterministically.
+
+        Three-phase approach ensures identical output regardless of file
+        processing order:
+
+          Phase 0: Clear all non-import edges created during per-file
+                   processing (these vary by file order).
+          Phase 1: Fill in any missing import edges so
+                   ``_get_imported_file_paths`` is complete.
+          Phase 2: Rebuild all call/inherit/type_ref/decorator edges from
+                   scratch using complete graph knowledge.
+
+        Returns the total number of edges created in phases 1+2.
+        """
+        new_edges = 0
+        all_nodes = sorted(self.graph._nodes.values(), key=lambda n: (n.file_path, n.name))
+
+        # Phase 0: clear ALL edges and rebuild module index deterministically
+        self.graph._outgoing_edges.clear()
+        self.graph._incoming_edges.clear()
+        # Rebuild _module_file_index from sorted file paths so collision
+        # handling is identical regardless of original processing order.
+        self._module_file_index.clear()
+        self._module_file_collisions.clear()
+        for file_path in sorted({n.file_path for n in all_nodes}):
+            self._update_module_file_index(file_path)
+
+        # Phase 1a: module-based import resolution
+        import_nodes = [n for n in all_nodes if n.type == "import"]
+        for node in import_nodes:
+            source_id = node.id
+            file_path = node.file_path
+            for imp in node.properties.get("imports", []):
+                if isinstance(imp, (list, tuple)) and len(imp) >= 2:
+                    _module, imported_name = imp[0], imp[1]
+                else:
+                    continue
+                if imported_name == "*":
+                    continue
+                target = self._find_import_target(imported_name, file_path, module=_module)
+                if target and target.id != source_id:
+                    if not self._edge_exists(source_id, target.id, "imports"):
+                        self.graph.add_edge(GraphEdge(
+                            source_id=source_id, target_id=target.id,
+                            edge_type="imports",
+                            properties={"module": _module, "name": imported_name, "confidence": "high"},
+                        ))
+                        new_edges += 1
+
+        # Phase 1b: reverse import sweep — link import nodes to closest
+        # definition by name match (replicates per-file reverse sweep).
+        # Group definitions by name, then for each import node pick the
+        # closest definition by path proximity (deterministic tiebreaker).
+        definition_types = {"function", "class", "variable"}
+        defs_by_name: Dict[str, List[GraphNode]] = {}
+        for defn in all_nodes:
+            if defn.type in definition_types:
+                defs_by_name.setdefault(defn.name, []).append(defn)
+
+        for imp_node in import_nodes:
+            matching_defs = defs_by_name.get(imp_node.name, [])
+            # Filter to cross-file definitions
+            cross_file_defs = [d for d in matching_defs if d.file_path != imp_node.file_path]
+            if not cross_file_defs:
+                continue
+            # Skip if already has an import edge from phase 1a
+            has_import_edge = False
+            for e in self.graph.get_outgoing_edges(imp_node.id):
+                if e.edge_type == "imports":
+                    has_import_edge = True
+                    break
+            if has_import_edge:
+                continue
+            # Pick closest by path similarity (deterministic via node.id)
+            best = max(cross_file_defs, key=lambda d: (_path_similarity(imp_node.file_path, d.file_path), d.id))
+            self.graph.add_edge(GraphEdge(
+                source_id=imp_node.id, target_id=best.id,
+                edge_type="imports",
+            ))
+            new_edges += 1
+
+        # Phase 2: rebuild calls, inherits, type_refs, decorators
+        for node in all_nodes:
+            source_id = node.id
+            file_path = node.file_path
+
+            for called_name in node.properties.get("calls", []):
+                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "calls"}
+                target = self._find_target_node(called_name, file_path, "function", count_attempt=False)
+                if target is None:
+                    target = self._find_target_node(called_name, file_path, "class", count_attempt=False)
+                self._resolve_context = None
+                if target and target.id != source_id:
+                    if not self._edge_exists(source_id, target.id, "calls"):
+                        self.graph.add_edge(GraphEdge(
+                            source_id=source_id, target_id=target.id,
+                            edge_type="calls",
+                            properties={"confidence": self._last_confidence},
+                        ))
+                        new_edges += 1
+
+            for base_name in node.properties.get("inherits", []):
+                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "inherits"}
+                target = self._find_target_node(base_name, file_path, "class", count_attempt=False)
+                self._resolve_context = None
+                if target and target.id != source_id:
+                    if not self._edge_exists(source_id, target.id, "inherits"):
+                        self.graph.add_edge(GraphEdge(
+                            source_id=source_id, target_id=target.id,
+                            edge_type="inherits",
+                            properties={"confidence": self._last_confidence},
+                        ))
+                        new_edges += 1
+
+            for type_name in node.properties.get("type_refs", []):
+                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "uses_type"}
+                target = self._find_target_node(type_name, file_path, "class", count_attempt=False)
+                self._resolve_context = None
+                if target and target.id != source_id:
+                    if not self._edge_exists(source_id, target.id, "uses_type"):
+                        self.graph.add_edge(GraphEdge(
+                            source_id=source_id, target_id=target.id,
+                            edge_type="uses_type",
+                            properties={"confidence": self._last_confidence},
+                        ))
+                        new_edges += 1
+
+            for dec_name in node.properties.get("decorators", []):
+                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "decorated_by"}
+                target = self._find_target_node(dec_name, file_path, "function", count_attempt=False)
+                if target is None:
+                    target = self._find_target_node(dec_name, file_path, "class", count_attempt=False)
+                self._resolve_context = None
+                if target and target.id != source_id:
+                    if not self._edge_exists(source_id, target.id, "decorated_by"):
+                        self.graph.add_edge(GraphEdge(
+                            source_id=source_id, target_id=target.id,
+                            edge_type="decorated_by",
+                            properties={"confidence": self._last_confidence},
+                        ))
+                        new_edges += 1
+
+        return new_edges
+
     def _expand_star_import(
         self, entity: ASTEntity, source_id: str, file_path: str, module: str
     ) -> List[Tuple[str, str]]:
@@ -1050,44 +1195,52 @@ class DeltaGraphBridge:
         if module:
             target_file = self._get_module_file(module)
             if target_file:
-                # First try to find a definition node
-                for node in self.graph._nodes.values():
-                    if (node.name == name
-                            and node.type in ("function", "class", "variable")
+                # First try to find a definition node (sorted for determinism)
+                candidate_ids = self.graph._nodes_by_name.get(name, set())
+                for nid in sorted(candidate_ids):
+                    node = self.graph._nodes.get(nid)
+                    if (node and node.type in ("function", "class", "variable")
                             and node.file_path == target_file):
                         return node
-                # If no definition, try to find an import node and follow the chain
-                for node in self.graph._nodes.values():
-                    if (node.name == name
-                            and node.type == "import"
+                # If no definition, try import nodes and follow the chain
+                for nid in sorted(candidate_ids):
+                    node = self.graph._nodes.get(nid)
+                    if (node and node.type == "import"
                             and node.file_path == target_file):
                         definition = self._follow_import_chain(node)
                         if definition:
                             return definition
 
-        # Strategy 2: Fallback — prefer cross-file, then same-file
-        cross_file: Optional[GraphNode] = None
-        same_file: Optional[GraphNode] = None
+        # Strategy 2: Fallback — prefer cross-file (closest path), then same-file
+        cross_file_candidates: List[GraphNode] = []
+        same_file_node: Optional[GraphNode] = None
 
         for node in self.graph._nodes.values():
             if node.name == name and node.type in ("function", "class", "variable"):
                 if node.file_path != current_file:
-                    if cross_file is None:
-                        cross_file = node
+                    cross_file_candidates.append(node)
                 else:
-                    same_file = node
+                    same_file_node = node
 
-        if cross_file or same_file:
-            return cross_file or same_file
+        if cross_file_candidates:
+            # Pick closest by path similarity, then smallest ID for determinism
+            best = max(cross_file_candidates, key=lambda c: (_path_similarity(current_file, c.file_path), c.id))
+            return best
+        if same_file_node:
+            return same_file_node
 
         # Strategy 3: Follow re-export chains from cross-file import nodes
+        reexport_candidates: List[GraphNode] = []
         for node in self.graph._nodes.values():
             if (node.name == name
                     and node.type == "import"
                     and node.file_path != current_file):
                 definition = self._follow_import_chain(node)
                 if definition:
-                    return definition
+                    reexport_candidates.append(definition)
+        if reexport_candidates:
+            best = max(reexport_candidates, key=lambda c: (_path_similarity(current_file, c.file_path), c.id))
+            return best
 
         return None
 
@@ -1115,12 +1268,19 @@ class DeltaGraphBridge:
         # Check import nodes in current file for receiver name
         for node in self.graph.get_nodes_by_file(current_file):
             if node.type == "import" and node.name == receiver:
-                # Follow import edge to find target file
+                # Follow import edge to find target file (pick closest if multiple)
+                best_target: Optional[GraphNode] = None
+                best_score = float("-inf")
                 for edge in self.graph.get_outgoing_edges(node.id):
                     if edge.edge_type == "imports":
                         target = self.graph.get_node(edge.target_id)
                         if target:
-                            return target.file_path
+                            score = _path_similarity(current_file, target.file_path)
+                            if score > best_score or (score == best_score and (best_target is None or target.id < best_target.id)):
+                                best_target = target
+                                best_score = score
+                if best_target:
+                    return best_target.file_path
                 # No edge yet — try module index from import metadata
                 for module, _name in node.properties.get("imports", []):
                     if module:
@@ -1179,7 +1339,11 @@ class DeltaGraphBridge:
                         for cid in class_ids
                     )
                     if not has_class:
-                        return True
+                        # Before marking external, check if the method part exists
+                        # in the graph (instance method calls like graph.add_node)
+                        method = name.split(".", 1)[1]
+                        if not self.graph._nodes_by_method.get(method):
+                            return True
 
             # Inherited framework method heuristic: Class.common_method where the
             # scoped name is NOT defined in the graph (e.g. Pydantic model_dump,
@@ -1262,30 +1426,72 @@ class DeltaGraphBridge:
             # Class-name qualified: find class node directly, then method in same file
             if receiver and receiver[0].isupper() and receiver not in BUILTINS:
                 class_ids = self.graph._nodes_by_name.get(receiver, set())
-                for cid in class_ids:
+                for cid in sorted(class_ids):
                     cnode = self.graph._nodes.get(cid)
                     if cnode and cnode.type == "class":
-                        for node in self.graph._nodes.values():
+                        # Collect all matching methods, pick best by proximity
+                        _qual_matches = [
+                            node for node in self.graph._nodes.values()
                             if (node.type == expected_type
-                                    and node.file_path == cnode.file_path
-                                    and (node.name == name
-                                         or node.name == method
-                                         or node.name.endswith(f".{method}"))):
-                                self._last_confidence = "high"
-                                return node
+                                and node.file_path == cnode.file_path
+                                and (node.name == name
+                                     or node.name == method
+                                     or node.name.endswith(f".{method}")))
+                        ]
+                        if _qual_matches:
+                            # Prefer exact name, then shortest name (most specific)
+                            _qual_matches.sort(key=lambda n: (n.name != name, len(n.name), n.id))
+                            self._last_confidence = "high"
+                            return _qual_matches[0]
 
             # Import-based resolution: resolve receiver as module/import
             if receiver not in BUILTINS:
                 receiver_file = self._resolve_receiver_to_file(receiver, current_file)
                 if receiver_file:
-                    for node in self.graph._nodes.values():
+                    _imp_matches = [
+                        node for node in self.graph._nodes.values()
                         if (node.type == expected_type
-                                and node.file_path == receiver_file
-                                and (node.name == method
-                                     or node.name == name
-                                     or node.name.endswith(f".{method}"))):
-                            self._last_confidence = "high"
-                            return node
+                            and node.file_path == receiver_file
+                            and (node.name == method
+                                 or node.name == name
+                                 or node.name.endswith(f".{method}")))
+                    ]
+                    if _imp_matches:
+                        _imp_matches.sort(key=lambda n: (n.name != method, n.name != name, len(n.name), n.id))
+                        self._last_confidence = "high"
+                        return _imp_matches[0]
+
+            # Method-name fallback for lowercase-receiver calls (e.g. graph.add_node)
+            # Uses _nodes_by_method index for O(1) lookup instead of scanning all nodes
+            if receiver and receiver[0].islower():
+                method_candidates = self.graph._nodes_by_method.get(method, set())
+                if method_candidates:
+                    imported_files_for_method = self._get_imported_file_paths(current_file)
+                    matching = []
+                    for nid in sorted(method_candidates):
+                        node = self.graph._nodes.get(nid)
+                        if node and node.type == expected_type:
+                            matching.append(node)
+                    if len(matching) == 1:
+                        self._last_confidence = "medium"
+                        return matching[0]
+                    elif matching:
+                        # Prefer candidate from imported file (use scoring for ties)
+                        imported_matches = [m for m in matching if m.file_path in imported_files_for_method]
+                        if imported_matches:
+                            if self._similarity_scorer:
+                                best = max(imported_matches, key=lambda c: (self._similarity_scorer.score(current_file, c), c.id))
+                            else:
+                                best = max(imported_matches, key=lambda c: (_path_similarity(current_file, c.file_path), c.id))
+                            self._last_confidence = "medium"
+                            return best
+                        # Fall back to path proximity scoring
+                        if self._similarity_scorer:
+                            best = max(matching, key=lambda c: (self._similarity_scorer.score(current_file, c), c.id))
+                        else:
+                            best = max(matching, key=lambda c: (_path_similarity(current_file, c.file_path), c.id))
+                        self._last_confidence = "low"
+                        return best
 
         # Enhanced resolution via SemanticPath (if available)
         if self._semantic_paths:
@@ -1309,11 +1515,13 @@ class DeltaGraphBridge:
         imported_files = self._get_imported_file_paths(current_file)
 
         cross_file_imported: Optional[GraphNode] = None
+        cross_file_imported_score: float = float("-inf")
         cross_file_any: Optional[GraphNode] = None
         cross_file_any_score: float = float("-inf")
         same_file: Optional[GraphNode] = None
 
         suffix_cross_imported: Optional[GraphNode] = None
+        suffix_cross_imported_score: float = float("-inf")
         suffix_cross_any: Optional[GraphNode] = None
         suffix_cross_any_score: float = float("-inf")
         suffix_same_file: Optional[GraphNode] = None
@@ -1324,20 +1532,38 @@ class DeltaGraphBridge:
         candidate_count = 0
         all_candidates: List[GraphNode] = []
 
-        for node in self.graph._nodes.values():
-            if node.type != expected_type:
+        # Use _nodes_by_name index for exact matches (deterministic via sorted IDs)
+        exact_ids = self.graph._nodes_by_name.get(name, set())
+        # Collect suffix matches from all names ending with ".name"
+        suffix_ids: set = set()
+        for indexed_name, nids in self.graph._nodes_by_name.items():
+            if indexed_name.endswith(suffix) and indexed_name != name:
+                suffix_ids.update(nids)
+
+        # Process exact matches first, then suffix matches (sorted for determinism)
+        for nid in sorted(exact_ids | suffix_ids):
+            node = self.graph._nodes.get(nid)
+            if node is None or node.type != expected_type:
                 continue
+            is_exact = nid in exact_ids
 
             # Penalize test-file targets when caller is not a test file
             test_penalty = (not caller_is_test and _is_test_file(node.file_path))
 
-            if node.name == name:
-                candidate_count += 1
-                all_candidates.append(node)
+            candidate_count += 1
+            all_candidates.append(node)
+
+            if is_exact:
                 if node.file_path == current_file:
                     same_file = node
                 elif node.file_path in imported_files:
-                    cross_file_imported = node
+                    if self._similarity_scorer:
+                        imp_score = self._similarity_scorer.score(current_file, node)
+                    else:
+                        imp_score = _path_similarity(current_file, node.file_path)
+                    if imp_score > cross_file_imported_score or (imp_score == cross_file_imported_score and (cross_file_imported is None or node.id < cross_file_imported.id)):
+                        cross_file_imported = node
+                        cross_file_imported_score = imp_score
                 else:
                     if self._similarity_scorer:
                         score = self._similarity_scorer.score(current_file, node)
@@ -1345,16 +1571,20 @@ class DeltaGraphBridge:
                         score = _path_similarity(current_file, node.file_path)
                     if test_penalty:
                         score = float("-inf")
-                    if score > cross_file_any_score:
+                    if score > cross_file_any_score or (score == cross_file_any_score and (cross_file_any is None or node.id < cross_file_any.id)):
                         cross_file_any = node
                         cross_file_any_score = score
-            elif node.name.endswith(suffix):
-                candidate_count += 1
-                all_candidates.append(node)
+            else:
                 if node.file_path == current_file:
                     suffix_same_file = node
                 elif node.file_path in imported_files:
-                    suffix_cross_imported = node
+                    if self._similarity_scorer:
+                        imp_score = self._similarity_scorer.score(current_file, node)
+                    else:
+                        imp_score = _path_similarity(current_file, node.file_path)
+                    if imp_score > suffix_cross_imported_score or (imp_score == suffix_cross_imported_score and (suffix_cross_imported is None or node.id < suffix_cross_imported.id)):
+                        suffix_cross_imported = node
+                        suffix_cross_imported_score = imp_score
                 else:
                     if self._similarity_scorer:
                         score = self._similarity_scorer.score(current_file, node)
@@ -1362,7 +1592,7 @@ class DeltaGraphBridge:
                         score = _path_similarity(current_file, node.file_path)
                     if test_penalty:
                         score = float("-inf")
-                    if score > suffix_cross_any_score:
+                    if score > suffix_cross_any_score or (score == suffix_cross_any_score and (suffix_cross_any is None or node.id < suffix_cross_any.id)):
                         suffix_cross_any = node
                         suffix_cross_any_score = score
 
@@ -1386,23 +1616,25 @@ class DeltaGraphBridge:
             })
 
         # Determine result and confidence
+        # Priority: explicit imports > same-file > cross-file > suffix variants
+        # Same-file beats cross_file_any because bare calls should resolve locally
         if cross_file_imported:
             result = cross_file_imported
+            self._last_confidence = "high"
+        elif same_file:
+            result = same_file
             self._last_confidence = "high"
         elif cross_file_any:
             result = cross_file_any
             self._last_confidence = "medium"
-        elif same_file:
-            result = same_file
+        elif suffix_same_file:
+            result = suffix_same_file
             self._last_confidence = "medium"
         elif suffix_cross_imported:
             result = suffix_cross_imported
             self._last_confidence = "medium"
         elif suffix_cross_any:
             result = suffix_cross_any
-            self._last_confidence = "low"
-        elif suffix_same_file:
-            result = suffix_same_file
             self._last_confidence = "low"
         else:
             result = None

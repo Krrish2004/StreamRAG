@@ -257,6 +257,19 @@ JAVA_EXTERNAL_PREFIXES: tuple = (
 # Patterns for framework/test methods that should be excluded from dead code detection.
 FRAMEWORK_DEAD_CODE_PATTERNS = ("test_", "visit_", "setUp", "tearDown")
 
+# JS/TS runtime globals that extractors may capture as local definitions
+# (e.g. from destructuring, callback parameters, or Promise handlers).
+# These should not be reported as dead code.
+JS_RUNTIME_GLOBALS: frozenset = frozenset({
+    "setTimeout", "clearTimeout", "setInterval", "clearInterval",
+    "requestAnimationFrame", "cancelAnimationFrame",
+    "fetch", "alert", "confirm", "prompt",
+    "atob", "btoa", "structuredClone", "queueMicrotask",
+    "resolve", "reject",  # Promise callback params
+    "addEventListener", "removeEventListener",
+    "dispatchEvent", "postMessage",
+})
+
 # Decorators that mark framework entry points (suffix-matched).
 # Functions/methods with these decorators are NOT dead code.
 FRAMEWORK_ENTRY_DECORATORS: frozenset = frozenset({
@@ -276,6 +289,8 @@ FRAMEWORK_ENTRY_DECORATORS: frozenset = frozenset({
     "listener", "on_event", "subscriber", "handler",
     # Rust / Tauri
     "command", "tauri::command",
+    # React / frontend
+    "component", "memo", "forwardRef",
     # General
     "main",
 })

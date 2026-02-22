@@ -8,6 +8,7 @@ import asyncio
 import concurrent.futures
 import logging
 import os
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
@@ -15,6 +16,13 @@ from typing import List, Optional
 from streamrag.languages.base import LanguageExtractor
 from streamrag.models import ASTEntity
 from streamrag.parsers.bridge import NativeParserBridge
+
+# IPC / event dispatch pattern — same as RegexExtractor._IPC_CALL_PATTERN.
+# Applied as a post-processing step to native daemon results so that string
+# arguments to invoke/emit/listen/etc. are captured as call targets.
+_IPC_CALL_PATTERN = re.compile(
+    r'\b(?:invoke|emit(?:_\w+)?|dispatch|listen|on|once)\s*\(\s*[\'"]([A-Za-z_]\w*)[\'"]',
+)
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +136,9 @@ class NativeExtractor(LanguageExtractor):
             source_bytes = source.encode("utf-8")
             entities = _run_async(self._bridge.parse(source_bytes, file_path))
             if entities is not None:
-                return [self._dict_to_entity(d) for d in entities]
+                result = [self._dict_to_entity(d) for d in entities]
+                self._augment_ipc_calls(source, result)
+                return result
         except Exception as exc:
             logger.debug(
                 "Native parse failed for %s (%s), falling back: %s",
@@ -147,6 +157,26 @@ class NativeExtractor(LanguageExtractor):
                 exc,
             )
             return []
+
+    @staticmethod
+    def _augment_ipc_calls(source: str, entities: List[ASTEntity]) -> None:
+        """Add IPC string-literal call targets to native parser results.
+
+        Native AST parsers extract function calls but miss string arguments
+        to IPC functions (e.g. ``listen("event_name")``).  This applies the
+        same IPC pattern used by the regex extractors to fill that gap.
+        """
+        lines = source.splitlines()
+        for entity in entities:
+            start = max(entity.line_start - 1, 0)
+            end = min(entity.line_end, len(lines))
+            body = "\n".join(lines[start:end])
+            existing = set(entity.calls)
+            for m in _IPC_CALL_PATTERN.finditer(body):
+                name = m.group(1)
+                if name not in existing:
+                    entity.calls.append(name)
+                    existing.add(name)
 
     # -- Helpers -------------------------------------------------------------
 

@@ -17,7 +17,9 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 from streamrag.models import GraphNode
 
 from .formatting import (
+    _DEFINITION_TYPES,
     fmt_architecture,
+    fmt_exports,
     fmt_file_entities,
     fmt_scope,
 )
@@ -238,32 +240,54 @@ def tool_get_file_structure(
     server: "StreamRAGMCPServer",
     file: str,
 ) -> str:
-    """Get all entities in a file with their inbound/outbound relationships.
+    """Get all entities in a file with their relationships.
 
-    Resolves file path (exact or suffix), gets all nodes in file,
-    for each node gets callers and callees, sorts by line_start,
-    and outputs via fmt_file_entities.
+    Uses native file reading for actual source signatures, enriched
+    with graph relationship data (callers/callees) when available.
     """
-    resolved = _resolve_file(server, file)
+    project_path = getattr(server, "project_path", "")
 
+    # Resolve file path
+    resolved = _resolve_file(server, file)
+    actual_path = resolved or file
+
+    # Try native file structure first
+    if project_path:
+        abs_path = os.path.join(project_path, actual_path)
+        abs_path = os.path.realpath(abs_path)
+        if not abs_path.startswith(os.path.realpath(project_path)):
+            return f"Error: path escapes project directory"
+        if os.path.isfile(abs_path):
+            from .native import native_file_structure
+            native_result = native_file_structure(abs_path)
+
+            # Append graph relationships if available
+            if resolved is not None:
+                bridge = server._ensure_graph_loaded()
+                graph: LiquidGraph = bridge.graph
+                file_nodes = graph.get_nodes_by_file(resolved)
+                if file_nodes:
+                    total_incoming = 0
+                    total_outgoing = 0
+                    for node in file_nodes:
+                        total_incoming += len(graph.get_incoming_edges(node.id))
+                        total_outgoing += len(graph.get_outgoing_edges(node.id))
+                    if total_incoming or total_outgoing:
+                        native_result += f"\n\n  graph: {total_incoming} incoming, {total_outgoing} outgoing edges"
+
+            return native_result
+
+    # Fallback: graph-only (original implementation)
     if resolved is None:
-        return f"File '{file}' not found in graph"
+        return f"File '{file}' not found"
 
     bridge = server._ensure_graph_loaded()
     graph: LiquidGraph = bridge.graph
 
     file_nodes = graph.get_nodes_by_file(resolved)
-    # Sort by line_start
     file_nodes.sort(key=lambda n: n.line_start)
 
-    entities: List[
-        Tuple[
-            GraphNode,
-            List[Tuple[GraphNode, str]],
-            List[Tuple[GraphNode, str]],
-        ]
-    ] = []
-
+    entities = []
     for node in file_nodes:
         callers = _get_callers_for_node(server, node)
         callees = _get_callees_for_node(server, node)
@@ -272,76 +296,102 @@ def tool_get_file_structure(
     return fmt_file_entities(resolved, entities)
 
 
-def tool_get_architecture(server: "StreamRAGMCPServer") -> str:
-    """High-level architecture: modules, entry points, hot spots.
+def tool_get_exports(
+    server: "StreamRAGMCPServer",
+    file: str,
+) -> str:
+    """Get exported definitions from a file.
 
-    - Count entities per directory (module)
-    - Find entry points: functions/classes with no incoming edges but have outgoing
-    - Find hot spots: entities with most incoming edges
-    - Count total nodes, edges, files
+    Uses native file reading to show actual export signatures.
+    Falls back to graph-only when file can't be read.
     """
+    project_path = getattr(server, "project_path", "")
+    resolved = _resolve_file(server, file)
+    actual_path = resolved or file
+
+    # Try native exports first
+    if project_path:
+        abs_path = os.path.join(project_path, actual_path)
+        abs_path = os.path.realpath(abs_path)
+        if not abs_path.startswith(os.path.realpath(project_path)):
+            return f"Error: path escapes project directory"
+        if os.path.isfile(abs_path):
+            from .native import native_file_exports
+            return native_file_exports(abs_path)
+
+    # Fallback: graph-only
+    if resolved is None:
+        return f"File '{file}' not found"
+
     bridge = server._ensure_graph_loaded()
     graph: LiquidGraph = bridge.graph
+    file_nodes = graph.get_nodes_by_file(resolved)
+    exports = [n for n in file_nodes if n.type in _DEFINITION_TYPES and n.type != "module_code"]
+    exports.sort(key=lambda n: n.line_start)
+    return fmt_exports(resolved, exports)
 
-    all_nodes = graph.get_all_nodes()
-    total_nodes = len(all_nodes)
 
-    if total_nodes == 0:
+def tool_get_architecture(server: "StreamRAGMCPServer") -> str:
+    """High-level architecture: modules, entry points, semantics.
+
+    Uses native file system scanning for semantic understanding,
+    enriched with graph stats when available.
+    """
+    project_path = getattr(server, "project_path", "")
+
+    # Collect graph stats if available
+    graph_stats = None
+    try:
+        bridge = server._ensure_graph_loaded()
+        graph: LiquidGraph = bridge.graph
+        all_nodes = graph.get_all_nodes()
+        if all_nodes:
+            graph_stats = {
+                "nodes": len(all_nodes),
+                "edges": graph.edge_count,
+                "files": len(graph._nodes_by_file),
+            }
+    except Exception:
+        pass
+
+    # Use native architecture if project path available
+    if project_path:
+        from .native import native_architecture
+        return native_architecture(project_path, graph_stats=graph_stats)
+
+    # Fallback: graph-only stats (original implementation)
+    if graph_stats is None:
         return fmt_architecture(
-            total_nodes=0,
-            total_edges=0,
-            total_files=0,
-            top_modules=[],
-            entry_points=[],
-            hot_spots=[],
+            total_nodes=0, total_edges=0, total_files=0,
+            top_modules=[], entry_points=[], hot_spots=[],
         )
 
-    # Total edges
-    total_edges = graph.edge_count
-
-    # Total files
-    total_files = len(graph._nodes_by_file)
-
-    # Single pass: collect module counts, entry points, and hot spots
+    # Compute top modules, entry points, hot spots from graph
+    all_nodes = graph.get_all_nodes()
     module_counts: Dict[str, int] = defaultdict(int)
-    entry_point_set: Set[str] = set()
+    entry_point_set: set = set()
     hot_spot_max: Dict[str, int] = {}
 
     for node in all_nodes:
-        # Module counts
         directory = os.path.dirname(node.file_path) or "."
         module_counts[directory] += 1
-
-        # Edge analysis (single lookup per direction)
         incoming = graph.get_incoming_edges(node.id)
         outgoing = graph.get_outgoing_edges(node.id)
-
-        # Entry points: outgoing but no incoming
         if not incoming and outgoing:
             entry_point_set.add(node.name)
-
-        # Hot spots: most incoming edges
         incoming_count = len(incoming)
         if incoming_count > 0:
             if node.name not in hot_spot_max or incoming_count > hot_spot_max[node.name]:
                 hot_spot_max[node.name] = incoming_count
 
-    # Sort by count descending, take top 5
-    top_modules = sorted(
-        module_counts.items(), key=lambda x: x[1], reverse=True
-    )[:5]
-
+    top_modules = sorted(module_counts.items(), key=lambda x: x[1], reverse=True)[:5]
     entry_points = sorted(entry_point_set)[:10]
-
-    # Sort by count descending, take top 5
-    hot_spots = sorted(
-        hot_spot_max.items(), key=lambda x: x[1], reverse=True
-    )[:5]
+    hot_spots = sorted(hot_spot_max.items(), key=lambda x: x[1], reverse=True)[:5]
 
     return fmt_architecture(
-        total_nodes=total_nodes,
-        total_edges=total_edges,
-        total_files=total_files,
+        total_nodes=graph_stats["nodes"],
+        total_edges=graph_stats["edges"],
+        total_files=graph_stats["files"],
         top_modules=top_modules,
         entry_points=entry_points,
         hot_spots=hot_spots,
@@ -468,6 +518,14 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
             return tool_get_architecture(server)
         except Exception as exc:
             return f"Error in get_architecture: {exc}"
+
+    @mcp.tool()
+    def get_exports(file: str) -> str:
+        """Get exported symbols from a file."""
+        try:
+            return tool_get_exports(server, file)
+        except Exception as exc:
+            return f"Error in get_exports: {exc}"
 
     @mcp.tool()
     def scope_task(task: str, max_files: int = 10) -> str:

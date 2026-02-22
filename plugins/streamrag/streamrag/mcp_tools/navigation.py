@@ -8,6 +8,7 @@ and produce concise, token-efficient output.
 from __future__ import annotations
 
 import logging
+import re
 from collections import deque
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
@@ -20,6 +21,7 @@ from .formatting import (
     fmt_file_deps,
     fmt_file_rdeps,
     fmt_node,
+    fmt_search_results,
     fmt_snippet,
     truncate_results,
 )
@@ -46,20 +48,30 @@ def _resolve_nodes(
 
     Strategy:
     1. Exact match via ``get_nodes_by_name``
-    2. Partial match via ``query(name=name)`` (which also does exact,
-       so this is a fallback for potential future substring support)
+    2. Suffix match: ``name`` matches ``Parent.name``
+    3. Regex fallback via ``query_regex``
 
     If *type_filter* is given, only nodes of that type are returned.
     """
+    import re
+
     bridge = server._ensure_graph_loaded()
     graph: LiquidGraph = bridge.graph
 
-    # Exact match first
+    # 1. Exact match first
     nodes = graph.get_nodes_by_name(name)
 
     if not nodes:
-        # Try query (same index, but keeps the door open for extensions)
-        nodes = graph.query(name=name)
+        # 2. Suffix match: "foo" matches "Bar.foo", "Baz.Bar.foo"
+        suffix = f".{name}"
+        nodes = [n for n in graph._nodes.values() if n.name.endswith(suffix)]
+
+    if not nodes:
+        # 3. Regex fallback
+        try:
+            nodes = graph.query_regex(name)
+        except re.error:
+            pass
 
     if type_filter:
         nodes = [n for n in nodes if n.type == type_filter]
@@ -198,6 +210,44 @@ def tool_find_symbol(
     return "\n".join(lines)
 
 
+def tool_search(
+    server: "StreamRAGMCPServer",
+    pattern: str,
+) -> str:
+    """Search for a pattern in code using native grep.
+
+    Uses ripgrep/grep to search file contents directly.
+    Falls back to graph entity name search if native search
+    returns no results.
+    """
+    project_path = getattr(server, "project_path", "")
+
+    # Try native content search first
+    if project_path:
+        from .native import native_code_search
+        result = native_code_search(project_path, pattern)
+        if "\n" in result:  # has file matches (0-match result is single line)
+            return result
+
+    # Fallback: graph entity name search
+    bridge = server._ensure_graph_loaded()
+    graph: LiquidGraph = bridge.graph
+
+    try:
+        matches = graph.query_regex(pattern)
+    except re.error:
+        pattern_lower = pattern.lower()
+        matches = [n for n in graph.get_all_nodes() if pattern_lower in n.name.lower()]
+
+    if not matches:
+        return (
+            f"No matches for '{pattern}' in code or graph.\n"
+            "Tip: Try a different pattern or broader search term."
+        )
+
+    return fmt_search_results(pattern, matches)
+
+
 def tool_get_callers(
     server: "StreamRAGMCPServer",
     name: str,
@@ -216,6 +266,7 @@ def tool_get_callers(
 
     if depth < 1:
         depth = 1
+    depth = min(depth, 10)
 
     # Prioritize definitions over imports for caller queries
     definitions = [n for n in nodes if n.type in _DEFINITION_TYPES]
@@ -358,6 +409,7 @@ def tool_get_file_rdeps(
 
     if depth < 1:
         depth = 1
+    depth = min(depth, 10)
 
     bridge = server._ensure_graph_loaded()
     graph = bridge.graph

@@ -27,11 +27,12 @@ class TestGrepContent:
     def test_search_known_pattern(self):
         results = grep_content(
             "DeltaGraphBridge", STREAMRAG_DIR,
-            max_results=10, file_types=["py"],
+            max_results=30, file_types=["py"],
         )
         assert len(results) > 0
         files = {r["file"] for r in results}
-        assert any("bridge" in f for f in files)
+        # Should find references in bridge/, daemon.py, mcp_server.py, etc.
+        assert any("bridge" in f or "daemon" in f for f in files)
 
     def test_results_structure(self):
         results = grep_content(

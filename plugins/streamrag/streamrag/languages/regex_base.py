@@ -14,6 +14,36 @@ from streamrag.languages.base import LanguageExtractor
 from streamrag.models import ASTEntity
 
 
+# Reserved keywords across C-family languages that can never be valid
+# declaration names.  Used to filter false entities from _METHOD_PATTERN
+# matches like `if (condition)` inside class bodies.
+_RESERVED_KEYWORDS: frozenset = frozenset({
+    # Control flow
+    "if", "else", "for", "while", "do", "switch", "case", "default",
+    "break", "continue", "return", "throw", "try", "catch", "finally",
+    # Operators / unary keywords
+    "void", "typeof", "instanceof", "new", "delete", "sizeof",
+    # Literals / values
+    "true", "false", "null", "undefined", "NaN", "Infinity",
+    # Self-references
+    "this", "super", "self",
+    # Declarators
+    "var", "let", "const", "static", "final",
+    "function", "class", "struct", "enum", "interface", "trait",
+    # Module keywords
+    "import", "export", "package", "module", "namespace",
+    # Access modifiers
+    "public", "private", "protected", "abstract",
+    # Async
+    "async", "await", "yield",
+    # Misc keywords
+    "in", "of", "as", "is", "with", "debugger",
+    # Rust
+    "loop", "match", "fn", "impl", "pub", "mod", "use", "mut", "ref",
+    "crate", "where", "type", "unsafe", "dyn", "extern", "move",
+})
+
+
 def _sha256_short(text: str, length: int = 12) -> str:
     """Compute truncated SHA256 hash of text.
 
@@ -71,16 +101,26 @@ class RegexExtractor(LanguageExtractor):
 
         start_line is 0-indexed into stripped_lines.
         Returns 0-indexed line number of closing brace.
+
+        Tracks parenthesis depth so braces inside parameter type annotations
+        (e.g., ``params: { a: string }``) are not counted as body braces.
+        Only braces at paren_depth == 0 are considered body-level.
         """
         depth = 0
+        paren_depth = 0
         found_open = False
         for i in range(start_line, len(stripped_lines)):
             line = stripped_lines[i]
             for ch in line:
-                if ch == '{':
+                if ch == '(':
+                    paren_depth += 1
+                elif ch == ')':
+                    if paren_depth > 0:
+                        paren_depth -= 1
+                elif ch == '{' and paren_depth == 0:
                     depth += 1
                     found_open = True
-                elif ch == '}':
+                elif ch == '}' and paren_depth == 0:
                     depth -= 1
                     if found_open and depth == 0:
                         return i
@@ -93,9 +133,10 @@ class RegexExtractor(LanguageExtractor):
     _QUALIFIED_CALL_PATTERN = re.compile(r'\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*\(')
 
     # IPC / event dispatch patterns — extract string literal arguments as call targets
-    # Matches: invoke("cmd"), emit("event"), dispatch("action"), listen("event"), on("event")
+    # Matches: invoke("cmd"), emit("event"), emit_all("event"), dispatch("action"),
+    # listen("event"), on("event"), once("event")
     _IPC_CALL_PATTERN = re.compile(
-        r'\b(?:invoke|emit|dispatch|listen|on|once)\s*\(\s*[\'"]([A-Za-z_]\w*)[\'"]',
+        r'\b(?:invoke|emit(?:_\w+)?|dispatch|listen|on|once)\s*\(\s*[\'"]([A-Za-z_]\w*)[\'"]',
     )
 
     def _extract_calls_from_body(self, body: str) -> List[str]:
@@ -325,6 +366,8 @@ class RegexExtractor(LanguageExtractor):
                 for m in pattern.finditer(stripped):
                     name = m.group("name")
                     if not name:
+                        continue
+                    if name in _RESERVED_KEYWORDS:
                         continue
 
                     line_start = stripped[:m.start()].count("\n") + 1

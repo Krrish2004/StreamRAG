@@ -326,3 +326,26 @@ def test_decorators_stop_at_non_decorator_line():
     widget = [e for e in entities if e.name == "Widget"]
     assert len(widget) == 1
     assert widget[0].decorators == ["Component"]
+
+
+# ---------------------------------------------------------------------------
+# Builtin names filtered from declarations
+# ---------------------------------------------------------------------------
+
+def test_declarations_filter_builtin_names():
+    """_extract_declarations must skip names that are in _get_builtin_names."""
+    ext = _make_extractor()
+    code = (
+        "class Service {\n"
+        "    handleEvent() {\n"
+        "        if (ready) { go() }\n"
+        "        for (const x of items) { transform(x) }\n"
+        "    }\n"
+        "}\n"
+    )
+    entities = ext.extract(code, "test.ts")
+    names = [e.name for e in entities if e.entity_type != "import"]
+    assert "if" not in names
+    assert "for" not in names
+    assert "Service" in names
+    assert "Service.handleEvent" in names

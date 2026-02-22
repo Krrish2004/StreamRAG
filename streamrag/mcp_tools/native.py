@@ -102,7 +102,7 @@ _RS_DEF_RE = re.compile(
     r"(fn\s+\w+|struct\s+\w+|enum\s+\w+|trait\s+\w+|impl\s+|type\s+\w+|const\s+\w+|mod\s+\w+)"
 )
 _JAVA_DEF_RE = re.compile(
-    r"^(\s*)(?:public|private|protected|static|abstract|final|\s)*"
+    r"^(\s*)(?:(?:public|private|protected|static|abstract|final)\s+)*"
     r"(class\s+\w+|interface\s+\w+|enum\s+\w+)"
 )
 

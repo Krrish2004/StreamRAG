@@ -19,8 +19,10 @@ class TestNativeCodeSearch:
         assert ":" in result
 
     def test_no_matches_message(self):
+        import tempfile
         from streamrag.mcp_tools.native import native_code_search
-        result = native_code_search(PROJECT_ROOT, "XYZZY_NONEXISTENT_42")
+        with tempfile.TemporaryDirectory() as tmp:
+            result = native_code_search(tmp, "anything")
         assert "0 matches" in result
 
     def test_max_results(self):

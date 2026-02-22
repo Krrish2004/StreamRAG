@@ -254,6 +254,9 @@ def tool_get_file_structure(
     # Try native file structure first
     if project_path:
         abs_path = os.path.join(project_path, actual_path)
+        abs_path = os.path.realpath(abs_path)
+        if not abs_path.startswith(os.path.realpath(project_path)):
+            return f"Error: path escapes project directory"
         if os.path.isfile(abs_path):
             from .native import native_file_structure
             native_result = native_file_structure(abs_path)
@@ -309,6 +312,9 @@ def tool_get_exports(
     # Try native exports first
     if project_path:
         abs_path = os.path.join(project_path, actual_path)
+        abs_path = os.path.realpath(abs_path)
+        if not abs_path.startswith(os.path.realpath(project_path)):
+            return f"Error: path escapes project directory"
         if os.path.isfile(abs_path):
             from .native import native_file_exports
             return native_file_exports(abs_path)
@@ -512,6 +518,14 @@ def register(mcp, server: "StreamRAGMCPServer") -> None:
             return tool_get_architecture(server)
         except Exception as exc:
             return f"Error in get_architecture: {exc}"
+
+    @mcp.tool()
+    def get_exports(file: str) -> str:
+        """Get exported symbols from a file."""
+        try:
+            return tool_get_exports(server, file)
+        except Exception as exc:
+            return f"Error in get_exports: {exc}"
 
     @mcp.tool()
     def scope_task(task: str, max_files: int = 10) -> str:

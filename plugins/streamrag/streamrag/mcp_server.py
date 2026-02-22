@@ -14,6 +14,7 @@ import logging
 import os
 import socket
 import sys
+import threading
 from typing import Optional
 
 # Configure logging to stderr only (stdout is for JSON-RPC)
@@ -152,6 +153,39 @@ class StreamRAGMCPServer:
         return bridge
 
 
+def _start_parser_daemons(plugin_root: str) -> None:
+    """Start native parser daemons in a background thread.
+
+    Daemons are started with ``start_new_session=True`` so they persist
+    independently of the MCP server process.  On subsequent startups
+    ``ensure_running`` simply pings the existing daemon and returns
+    immediately.
+    """
+
+    def _start() -> None:
+        try:
+            from streamrag.parsers.manager import ParserDaemonManager
+
+            manager = ParserDaemonManager(project_root=plugin_root)
+            for lang in ("typescript", "rust", "java"):
+                try:
+                    ok = manager.ensure_running(lang)
+                    logger.info(
+                        "Parser daemon %s: %s",
+                        lang,
+                        "running" if ok else "failed to start",
+                    )
+                except Exception as exc:
+                    logger.info("Parser daemon %s not available: %s", lang, exc)
+        except Exception as exc:
+            logger.info("Parser daemons unavailable: %s", exc)
+
+    thread = threading.Thread(
+        target=_start, daemon=True, name="parser-daemon-starter"
+    )
+    thread.start()
+
+
 def create_mcp_app(project_path: str):
     """Create and configure the FastMCP application.
 
@@ -183,6 +217,10 @@ def create_mcp_app(project_path: str):
     )
 
     server = StreamRAGMCPServer(project_path)
+
+    # Start native parser daemons in background (non-blocking)
+    plugin_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _start_parser_daemons(plugin_root)
 
     # Register all MCP tools
     from streamrag.mcp_tools import register_all_tools
