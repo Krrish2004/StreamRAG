@@ -1,25 +1,25 @@
 {
-  "description": "StreamRAG - Real-time incremental code graph maintained via file change hooks",
+  "description": "StreamRAG — incremental graph on edits and structural context at compaction",
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook on-file-change",
-            "timeout": 10
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/on_file_change.py\"",
+            "timeout": 30
           }
         ]
       }
     ],
-    "Stop": [
+    "PreCompact": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag hook pre-compact",
-            "timeout": 10
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/pre_compact.py\"",
+            "timeout": 20
           }
         ]
       }
