@@ -18,9 +18,9 @@ def scene() -> Scene:
         (lambda u: s.terminal((u, 0, 0)), 0.95, "Agent edits", "Edit, Write or\nMultiEdit", False),
         (hook, 0.6, "Edit hook", "sends notify_change,\nwaits 2 s at most", True),
         (lambda u: s.graph((u, 0, 0), 0.85), 1.3, "Daemon", "reads the file\nfrom disk", False),
-        (lambda u: s.stack((u, 0, 0), 4, mark=3), 0.8, "Journal", "broken callers\nof that file", False),
+        (lambda u: s.stack((u, 0, 0), 4, mark=3), 0.8, "Journal", "newest entry,\n5 s old at most", False),
         (note, 0.7, "Note", "600 characters\nat most", True),
-        (lambda u: s.terminal((u, 0, 0), "SLATE", "STEEL"), 0.95, "Model reads it", "with the\nedit result", False),
+        (lambda u: s.terminal((u, 0, 0), "SLATE", "STEEL"), 0.95, "Model reads it", "once the D-23\ncheck passed", False),
     ], 3.85)
 
     for u in (-3.4, -1.7, 0.0):

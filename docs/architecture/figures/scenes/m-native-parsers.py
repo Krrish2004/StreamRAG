@@ -36,5 +36,5 @@ def scene() -> Scene:
     # Fallback, used only when the child is unavailable.
     s.rod((-2.4, -2.9, 0.2), (2.7, -6.2, 0.2), 0.035, tip=True)
     s.gear((3.9, -6.9, 0), "SLATE", "STEEL", 0.9)
-    s.label((5.1, -6.9, 0.3), "tree-sitter", "fallback in the daemon,\nwhen the child is off", "right")
+    s.label((5.1, -6.9, 0.3), "tree-sitter", "fallback in the daemon, when\nthe child is not running", "right")
     return s

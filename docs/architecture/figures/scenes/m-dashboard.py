@@ -11,7 +11,7 @@ def scene() -> Scene:
     s.label((-7.6, -2.0, 0), "Daemon", "owns the graph", "below")
 
     s.stack((-3.4, 2.7, 0), 3, mark=2)
-    s.label((-3.4, 2.7, 1.5), "overview.py", "summary, schema 1,\nat most 160 files", "above", True)
+    s.label((-3.4, 2.7, 1.5), "overview.py", "summary: at most\n160 files, 260 links", "above", True)
     s.rod((-6.0, 0.7, 0.2), (-4.5, 2.2, 0.2), tip=True)
 
     s.queue((-3.4, -2.7, 0), 4, mark=3)

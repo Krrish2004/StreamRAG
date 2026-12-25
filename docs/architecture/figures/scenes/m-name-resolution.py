@@ -9,7 +9,7 @@ RULES = (("same-file", "defined in\nthe same file", 2.7),
          ("inheritance", "one walk up\nthe base classes", 2.7),
          ("type", "from type\nevidence", 1.8),
          ("convention", "Tauri invoke to\na Rust command", 1.8),
-         ("unique-name", "one definition,\nsame language", 0.9))
+         ("unique-name", "one candidate,\nsame family", 0.9))
 PITCH = 3.0
 
 

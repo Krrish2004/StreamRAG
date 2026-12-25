@@ -121,25 +121,30 @@ What other code relies on today.
 ## Failure behaviour
 
 In the target column, **proxy** is the name `decisions.md` gives the MCP server process, and `isError` is the MCP flag
-that marks a tool result as a failure. The target column is not built. In the tables below, short file names stand for
-files under `streamrag/`: `mcp_server.py`, `daemon.py`, `daemon_client.py` and `storage/memory.py` are in `streamrag/`,
-and `host.py` and `navigation.py` are in `streamrag/mcp_tools/`.
+that marks a tool result as a failure. Every target failure is a tool result with `isError: true` whose first line is
+`<code>: <message>`, below the daemon's notices when the reply has any; the proxy raises no JSON-RPC protocol error for
+a daemon failure (D-07). The target column is not built.
 
 | Situation | Today | Target |
 |---|---|---|
-| No socket, or the connection is refused | `_query_daemon` returns `None` (`mcp_server.py:78-79,108-115`). One start attempt per 10 s (`mcp_server.py:135-143`). Then the tool runs in the MCP server on the saved file or on an empty graph, with no notice (`mcp_server.py:153,207-208,261-262`) | Start the daemon once inside the call's deadline, retry once, then an MCP error "StreamRAG daemon is not running; run `streamrag doctor`" with the log path (D-07) |
-| The daemon replies `{"error": ...}` | `reply.get("result")` is `None`, so the tool runs again locally (`mcp_server.py:163,261-262`) | An `isError` result with the daemon's code and message (D-07) |
-| No reply within 60 s | The timeout becomes `None` (`mcp_server.py:108-115,162`). The tool runs again locally, after one more ping (5 s) and a snapshot fetch (15 s) (`mcp_server.py:186-191`) | An `isError` result that names the deadline and the last known state. The call is not sent again (D-07, D-09) |
-| The daemon does not know the tool | `ToolHost.call` raises `KeyError` (`host.py:41-43`), the daemon replies `{"error"}` (`daemon.py:1781-1783`), the tool runs locally | Error code `unknown_tool`. The proxy applies the version rule, then reports (D-06, D-07) |
-| The daemon runs another version | Not detected: the ping carries no version (`daemon.py:711-722`) | The version rule of `ipc.ensure_daemon`: a newer client sends `shutdown` and starts its own daemon once; an older client with an equal protocol uses the daemon and gets a `version_skew` notice; a different protocol is `version_mismatch` (D-06) |
-| The daemon is indexing | The call waits up to 20 s, then the answer gets a notice after the result (`mcp_server.py:146-152,168-170,263-264`) | No wait. The tool answers from the partial graph with the `indexing` notice first, or with error `not_indexed` when no file is indexed (D-09, D-08, D-20) |
-| Changed files are still being read after 10 s | The daemon puts a bracketed line before the result (`daemon.py:1798-1800`). On the local path this line does not exist | A `catch_up_pending` notice in the reply's `notices`. The catch-up takes at most 10 s and never more than what remains of the deadline (D-08, D-09) |
-| A tool raises | The text "Error in <tool>: ..." is returned as a normal result (`navigation.py:475-478`) | A typed error becomes `{ok: false, error}` in the host and an `isError` result in the proxy (D-11, D-07) |
-| The saved state file is corrupt | On the local path `load_project_state` deletes the file (`mcp_server.py:214-215`, `storage/memory.py:235-243`), then the tool answers from the bridge it already holds, or from an empty graph (`mcp_server.py:221`) | The proxy reads no file (D-07). No client reads or writes the state file (D-39) |
-| `STREAMRAG_DISABLE_DAEMON` is set | No daemon is started (`daemon_client.py:61-62`). When none is running already, every tool runs locally | Every tool returns the not-running error (D-07) |
-| The agent starts in a subfolder | With no path argument and no `CLAUDE_PROJECT_DIR`, the project is the subfolder (`cli.py:20-22,28`). Its hash differs, so it gets a second daemon and a second index (`mcp_server.py:49,56-58`) | `resolve_project` walks up to the nearest folder that contains `.git` and applies `os.path.realpath` (D-02) |
+| No socket, or the connection is refused | `_query_daemon` returns `None` (`streamrag/mcp_server.py:78-79,108-115`). One start attempt per 10 s (`streamrag/mcp_server.py:135-143`). Then the tool runs in the MCP server on the saved file or on an empty graph, with no notice (`streamrag/mcp_server.py:153,207-208,261-262`) | Outcome `Unreachable`: the request was not delivered. The proxy runs `ipc.ensure_daemon` once inside the call's deadline, then sends the request once. When the daemon is still unreachable the result is ``not_running: StreamRAG daemon is not running; run `streamrag doctor` `` followed by the log path (D-07) |
+| The daemon replies `{"error": ...}` | `reply.get("result")` is `None`, so the tool runs again locally (`streamrag/mcp_server.py:163,261-262`) | Outcome `DaemonError`: the result is the daemon's notices, then its code and message. Nothing is sent again (D-07) |
+| No reply within 60 s | The timeout becomes `None` (`streamrag/mcp_server.py:108-115,162`). The tool runs again locally, after one more ping (5 s) and a snapshot fetch (15 s) (`streamrag/mcp_server.py:186-191`) | Outcome `Timeout`: `timeout: no answer from the StreamRAG daemon within <N> s (daemon busy)`. The call is not sent again. The proxy keeps no daemon state; state and progress appear only in the daemon's own `timeout` reply, which arrives as a `DaemonError` (D-07, D-09) |
+| The daemon does not know the tool | `ToolHost.call` raises `KeyError` (`streamrag/mcp_tools/host.py:41-43`), the daemon replies `{"error"}` (`streamrag/daemon.py:1781-1783`), the tool runs locally | Error code `unknown_tool`, reported like every other `DaemonError`. It has no action of its own: both sides read one table (D-11), and a version difference is refused before dispatch (D-06, D-07) |
+| The daemon runs another version | Not detected: the ping carries no version (`streamrag/daemon.py:711-722`) | Every request carries `version`. The daemon serves an older sender with protocol 1 and adds a `version_skew` notice. It refuses a newer sender or a different `protocol` with `version_mismatch` and runs nothing (D-06). On `version_mismatch` the proxy runs `ipc.ensure_daemon` once inside the deadline; when that replaced the daemon it sends the request once, otherwise the result is the daemon's code and message (D-07) |
+| The daemon is indexing | The call waits up to 20 s, then the answer gets a notice after the result (`streamrag/mcp_server.py:146-152,168-170,263-264`) | No wait. The tool answers from the partial graph with the `indexing` notice first, or with error `not_indexed` when no file is indexed (D-09, D-08, D-20) |
+| The daemon is loading saved state | The saved state is loaded before the socket opens (`streamrag/daemon.py:1838-1842`), so the server finds no socket and takes the first row | The daemon listens before it loads. A `call_tool` that arrives while `state` is `loading` waits for the load inside its deadline and is not answered `not_indexed` (D-09, D-20) |
+| Changed files are still being read after 10 s | The daemon puts a bracketed line before the result (`streamrag/daemon.py:1798-1800`). On the local path this line does not exist | A `catch_up_pending` notice in the reply's `notices`. The catch-up takes at most 10 s and never more than what remains of the deadline (D-08, D-09) |
+| A tool raises | The text "Error in <tool>: ..." is returned as a normal result (`streamrag/mcp_tools/navigation.py:475-478`) | The host maps a typed error to one wire code (`not_found`, `ambiguous`, `bad_request`, `timeout`) and every other exception to `tool_error`. The reply is `{ok: false, error: {code, message}, notices, revision, epoch}` and the proxy shows it as an `isError` result (D-11, D-07) |
+| The reply is over the size limit, is not JSON, or ends before a newline | The reply is read until the first newline with no size limit (`streamrag/mcp_server.py:96-101`). A reply that does not parse becomes `None` (`streamrag/mcp_server.py:108-115`) and the tool runs locally | `ipc` refuses a reply over 16 MiB (design constant). All three cases are `DaemonError("bad_reply", ...)` with no notices and no revision. Nothing is sent again (D-06, D-07) |
+| The daemon has too many connections open | The daemon counts no connections (`streamrag/daemon.py:1787-1819`) | At most `MAX_CONNECTIONS` = 64 (design constant). A connection over the limit gets error `busy`; the proxy reports it as a `DaemonError` and does not retry within the call (D-47) |
+| Two tool calls arrive at once in one server | The server's state is class-level and instance fields with no lock (`streamrag/mcp_server.py:43-51`) | `forward` holds one `threading.Lock`, so one call is forwarded at a time. Waiting for the lock draws from the call's deadline; a call whose deadline passes while it waits returns the `timeout` result and sends nothing (D-44, D-09) |
+| The daemon's graph was built from nothing since the last reply | The snapshot cache is keyed by the ping's `instance` and `revision` (`streamrag/mcp_server.py:187-196`) | The reply carries a new `epoch`. The daemon answers that request from revision 0, and `session_changes` carries `journal_truncated`. The proxy stores the new epoch, sets `base_revision` to 0 and sets `seen_revision` to the reply's `revision` (D-26, D-18) |
+| The saved state file is corrupt | On the local path `load_project_state` deletes the file (`streamrag/mcp_server.py:214-215`, `streamrag/storage/memory.py:235-243`), then the tool answers from the bridge it already holds, or from an empty graph (`streamrag/mcp_server.py:221`) | The proxy reads no file (D-07). No hook, script, proxy or CLI reads or writes the state file (D-39) |
+| `STREAMRAG_DISABLE_DAEMON` is set | No daemon is started (`streamrag/daemon_client.py:61-62`). When none is running already, every tool runs locally | No daemon is started, and a socket that already listens is still used. With nothing listening, every tool returns `not_running` (D-07) |
+| The agent starts in a subfolder | With no path argument and no `CLAUDE_PROJECT_DIR`, the project is the subfolder (`streamrag/cli.py:20-22,28`). Its hash differs, so it gets a second daemon and a second index (`streamrag/mcp_server.py:49,56-58`) | `resolve_project` applies `os.path.realpath` and walks up to the nearest ancestor that contains `.git`. The walk-up applies to every source of the path, `CLAUDE_PROJECT_DIR` included (D-02) |
 | `CLAUDE_PLUGIN_ROOT` is unset | `.mcp.json` resolves `./scripts/launch.py` against the working directory (`.mcp.json:6`) | `.mcp.json` names `${CLAUDE_PLUGIN_ROOT}/bin/streamrag` with no default and is a plugin file only (D-01) |
-| The `mcp` package is missing | `_load_mcp_class` logs and raises `ImportError` (`mcp_server.py:234-240`) | `mcp` is a locked base dependency. `streamrag mcp` waits for the environment build and exits non-zero with "run streamrag doctor" when the build fails (D-03) |
+| The `mcp` package is missing | `_load_mcp_class` logs and raises `ImportError` (`streamrag/mcp_server.py:234-240`) | `mcp>=1.2,<2` is a locked base dependency, and the ready marker is written only after every package in the lock imports. `streamrag mcp` waits for the environment build and exits 1 with the installer's output and one fix line when the build fails (D-03, D-45) |
 
 ## Problems
 
@@ -159,152 +164,261 @@ and `host.py` and `navigation.py` are in `streamrag/mcp_tools/`.
 | A tool's wire name is `fn.__name__` in two places with no check that they agree | `streamrag/mcp_server.py:260`; `streamrag/mcp_tools/host.py:18` | Low | D-11 |
 | A tool failure is a normal text result, so a client reads it as an answer | `streamrag/mcp_tools/navigation.py:475-478` | Medium | D-11 |
 | `_session_changes` is created and never written here. With no daemon, `session_changes` always reports nothing | `streamrag/mcp_server.py:51`; `streamrag/mcp_tools/tracking.py:36` | Medium | D-07, D-18 |
-| State is implicit: `_live_revision` and `_file_stamp` are created on first use, and four values are class-level defaults | `streamrag/mcp_server.py:43-46,189,196,211,218` | Low | D-07 |
+| State is implicit: `_live_revision` and `_file_stamp` are created on first use, and four values are class-level defaults | `streamrag/mcp_server.py:43-46,189,196,211,218` | Low | D-07, D-44 |
+| The state has no lock. `_last_ping`, `_bridge`, `_live_revision` and `_file_stamp` are replaced in the middle of a call, so two calls in one server read each other's values | `streamrag/mcp_server.py:43-51,153,189-218` | Medium | D-44 |
+| The daemon is started only inside a tool call, never when the server starts. An agent that edits before its first question has no daemon from this module | `streamrag/mcp_server.py:135-143,156-163` | Medium | D-44 |
+| `logging.basicConfig` runs when the module is imported and configures the root logger of every importer. `streamrag doctor` imports the module for one helper | `streamrag/mcp_server.py:21-26`; `streamrag/cli.py:126-127` | Low | D-44 |
+| `_load_mcp_class` keeps import branches for two major versions of the `mcp` library, and both dependency lists allow `mcp>=1.2,<3`. Its error text says to run `pip install` | `streamrag/mcp_server.py:224-240`; `pyproject.toml:24`; `scripts/launch.py:24` | Low | D-45 |
 | Two entry points resolve the project differently, and neither looks for the repository root | `streamrag/cli.py:20-22,28`; `streamrag/mcp_server.py:316-320` | Medium | D-01, D-02 |
 | `.mcp.json` falls back to the working directory to find the launcher | `.mcp.json:6` | High | D-01 |
 | The instructions and the `find_symbol` description say to use the tools instead of grep, and the `scope_task` description starts with "RECOMMENDED". The project's benchmark does not support either: in 40 runs the agent never called StreamRAG | `streamrag/mcp_server.py:289-293`; `streamrag/mcp_tools/navigation.py:474`; `streamrag/mcp_tools/overview.py:532`; `README.md:102-113` | Medium | D-13 |
-| Docstrings are stale. The module and class docstrings describe a server that queries the daemon and loads the graph itself, and do not say that tools run in the daemon. `register_all_tools` says tools "will be imported and registered here as they are implemented" | `streamrag/mcp_server.py:1-8,37-41`; `streamrag/mcp_tools/__init__.py:23-25` | Low | D-43 |
+| Docstrings are stale. The module and class docstrings describe a server that queries the daemon and loads the graph itself, and do not say that tools run in the daemon. `register_all_tools` says tools "will be imported and registered here as they are implemented" | `streamrag/mcp_server.py:1-8,37-41`; `streamrag/mcp_tools/__init__.py:23-25` | Low | D-07, D-11, D-43 |
 | No test names `_StatusAwareApp`, `call_in_daemon`, `status_notice` or `_ping_daemon`; the default suite disables the daemon | `tests/test_mcp_tools/test_mcp_server.py:79-381`; `tests/conftest.py:11`; `tests/test_end_to_end.py:41-55` | Medium | D-07, D-42 |
 
 ## Target design
 
 Nothing in this section is built. Terms, as `decisions.md` defines them: the **proxy** is the MCP server process, which
-holds no graph and only forwards calls. A **revision** is one whole number owned by the graph, which grows by 1 for
-each applied change. The **journal** is the daemon's bounded list of applied changes. A **notice** is a short line the
-daemon attaches to an answer.
+holds no graph and only forwards calls. A **revision** is one whole number owned by the bridge, which grows by 1 for
+each applied change. An **epoch** is 12 random hexadecimal characters that name one build of the graph from nothing;
+revisions of two epochs are never compared. The **journal** is the daemon's bounded list of applied changes. A
+**notice** is a short line the daemon attaches to an answer.
 
 **Files.**
 
 | File | Role | Decision |
 |---|---|---|
-| `streamrag/mcp_server.py` | The proxy: app creation, one forwarding stub per tool, rendering of notices and errors | D-07, D-11 |
+| `streamrag/mcp_server.py` | The proxy: `create_mcp_app(project_path)`, the fixed instructions string, the stub builder, one function `forward(tool, arguments)` and one state object | D-07, D-11, D-44 |
 | `streamrag/mcp_tools/table.py` (new) | `TOOLS = [(name, function, description)]`, 15 entries. The proxy and the daemon's `ToolHost` both read it | D-11 |
-| `streamrag/ipc.py` (new) | The only daemon client: framing, timeouts, typed outcomes, `ensure_daemon` with the version rule. Standard library only | D-06 |
+| `streamrag/ipc.py` (new) | The only daemon client: framing, timeouts, typed outcomes, `request` and `ensure_daemon` with the version rule. Standard library only | D-06 |
 | `streamrag/paths.py` (new) | `resolve_project`, the project id, the state directory and every file name in it. Standard library only | D-02 |
 
-**Start.** `bin/streamrag` is the only entry point (D-01). `.mcp.json` becomes
-`"command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag", "args": ["mcp"]` with no `:-.` default (D-01). The project is
-`resolve_project(explicit)`: the explicit path, else `CLAUDE_PROJECT_DIR`, else the nearest ancestor of the working
-directory that contains `.git`, else the working directory, passed through `os.path.realpath` (D-02). The project id is
-`sha256(realpath)[:12]` (D-02). `resolve_project` lives in the new file `streamrag/paths.py`. When no ready environment exists, `streamrag mcp` waits for the build, writes progress
-to standard error, and exits non-zero with "run streamrag doctor" when the build fails (D-03).
+**Start.**
+
+1. `bin/streamrag` is the only entry point (D-01). `.mcp.json` becomes
+   `"command": "${CLAUDE_PLUGIN_ROOT}/bin/streamrag", "args": ["mcp"]` with no `:-.` default and no longer calls
+   `scripts/launch.py` itself (D-01).
+2. When no ready environment exists, the launcher builds it, waits, writes progress to standard error, and then runs
+   the command. When the build fails it prints the installer's output and one fix line and exits 1 (D-03).
+3. `cli.cmd_mcp` calls `logging.basicConfig` with `stream=sys.stderr`. Importing `streamrag/mcp_server.py` has no side
+   effect (D-44).
+4. The project is `paths.resolve_project(explicit)`, with the path argument as `explicit`. The start directory is
+   `explicit` when given, else `CLAUDE_PROJECT_DIR` when set, else the working directory, passed through
+   `os.path.realpath`. The project is the nearest ancestor of the start directory, itself included, that contains
+   `.git`, else the start directory. The walk-up applies to every source (D-02). The project id is
+   `sha256(realpath)[:12]`, computed only by `paths.project_id` (D-02).
+5. `create_mcp_app` imports `FastMCP` from `mcp.server.fastmcp` directly (D-45) and registers one forwarding stub per
+   table entry (D-11).
+6. `create_mcp_app` starts one background thread that runs `ipc.ensure_daemon(project, 15 s)` (existing value of
+   `START_WAIT_SECONDS`). Listing tools does not wait for it. The daemon therefore runs from the start of the agent's
+   session (D-44).
 
 **Public surface.**
 
 - The proxy lists 15 tools: `find_symbol`, `get_callers`, `get_callees`, `get_file_deps`, `get_file_rdeps`,
   `analyze_impact`, `find_path`, `find_dead_code`, `find_cycles`, `get_file_structure`, `get_exports`,
   `get_architecture`, `scope_task`, `session_changes`, `visualize_deps` (D-12). `ask_graph` is removed (D-12).
-- Each table entry is registered with FastMCP as a forwarding stub. The function's signature supplies the schema
-  (D-11). A tool's name is its table key, never `fn.__name__` (D-11).
+- Each table entry is registered with `mcp.tool(name=key, description=description)` as a forwarding stub. The stub is a
+  plain synchronous function. Its signature is the tool function's signature without the first parameter `ctx`, set
+  through `__signature__` (D-11, D-44). A tool's name is its table key, never `fn.__name__` (D-11). The stub calls no
+  tool function (D-11).
 - The server instructions are one fixed string with a single when-to-call sentence. Instructions and descriptions
   contain no counts, timestamps, versions or project paths (D-13). "instead of grep", "Use instead of Grep",
-  "RECOMMENDED" and "answered in milliseconds" are removed (D-13).
-- The proxy sends requests with `protocol: 1`, one newline-ended JSON request and one reply per connection (D-06). A
-  `call_tool` request carries `deadline_ms` (D-09) and `seen_revision` (D-26).
-- A reply is `{ok: true, result, notices, revision}` or `{ok: false, error: {code, message}}` (D-06). The proxy renders
-  the notices first, one line each, above the result, and adds none of its own (D-08).
+  "replace grep", "RECOMMENDED" and "answered in milliseconds" are removed (D-13).
+- A request is one newline-ended JSON line and gets one reply per connection (D-06). A `call_tool` request from the
+  proxy has exactly these fields: `protocol`, `version`, `cmd`, `tool`, `arguments`, `deadline_ms`, `epoch`,
+  `base_revision` and `seen_revision` (D-26). `protocol` is 1 and `version` is the proxy's `streamrag.__version__`
+  (D-06). `deadline_ms` is the whole milliseconds left when the request is sent (D-09).
+- A reply is `{ok: true, result, notices, revision, epoch}` or
+  `{ok: false, error: {code, message}, notices, revision, epoch}` (D-06).
+- The proxy renders the notices first, one line each as `[streamrag <code>] <message>`, above the result or above the
+  error line, and adds none of its own (D-08). The daemon builds the list in `daemon/notices.py`: thirteen codes, at
+  most one notice per code, in a fixed order (D-08).
 
-**What the proxy does per outcome.** `ipc` returns one of four outcomes: `Ok`, `DaemonError(code, message)`,
+**One call.** `forward(tool, arguments)` does this (D-44):
+
+1. It fixes the deadline on its own monotonic clock when the call arrives (D-09).
+2. It takes the lock. Waiting for the lock draws from the deadline. A call whose deadline passes while it waits returns
+   the `timeout` result and sends nothing.
+3. When no reply has been received yet, it runs `ipc.ensure_daemon` inside the deadline.
+4. It sends `call_tool` with `base_revision`, `seen_revision` and `epoch`. No `ping` precedes a `call_tool`.
+5. It stores the reply's `revision`, applies the epoch rule of D-26, and releases the lock.
+
+`ipc.ensure_daemon` runs at start, after `Unreachable` and after `version_mismatch`, and at no other time (D-44).
+
+**What the proxy does per outcome.** `ipc` returns one of four outcomes: `Ok`, `DaemonError(code, message, ...)`,
 `Unreachable`, `Timeout` (D-06).
 
 | Outcome | Proxy action | Decision |
 |---|---|---|
 | `Ok` | Return the notices, then the result. Store the reply's `revision` as the next `seen_revision` | D-08, D-26 |
-| `Unreachable` | Start the daemon once inside the call's deadline, retry once, then an MCP error "StreamRAG daemon is not running; run `streamrag doctor`" with the log path | D-07 |
-| `DaemonError` | An `isError` result with the daemon's code and message | D-07 |
-| `DaemonError` with code `unknown_tool` | Apply the version rule of D-06, then report | D-07 |
-| `Timeout` | An `isError` result that names the deadline and the last known state. The call is not sent again | D-07 |
+| `Unreachable` | The request was not delivered. Run `ipc.ensure_daemon` once inside the call's deadline, then send the request once. When the daemon is still unreachable the result is ``not_running: StreamRAG daemon is not running; run `streamrag doctor` `` followed by the log path | D-07 |
+| `DaemonError` with code `version_mismatch` | The daemon refused the request and ran nothing. Run `ipc.ensure_daemon` once inside the deadline. When it replaced the daemon, send the request once. Otherwise the result is the daemon's code and message | D-07 |
+| Every other `DaemonError`, with `unknown_tool`, `busy` and `bad_reply` included | The result is the daemon's notices, then its code and message. Nothing is sent again | D-07, D-47 |
+| `Timeout` | `timeout: no answer from the StreamRAG daemon within <N> s (daemon busy)`. The call is not sent again | D-07 |
 
-The proxy never runs a tool, loads a file or holds a graph (D-07). `STREAMRAG_DISABLE_DAEMON` makes every tool return
-the not-running error (D-07).
+A request is sent a second time only in the two cases where the first was not run (D-07). The proxy never runs a tool,
+loads a file or holds a graph (D-07). `STREAMRAG_DISABLE_DAEMON` keeps today's meaning: no daemon is started, and a
+socket that already listens is still used. With the variable set and nothing listening, every tool returns
+`not_running` (D-07). The codes `bad_reply` and `not_running` are never sent by the daemon: `ipc` makes the first and
+the proxy makes the second (D-06).
 
-**State the proxy owns.** Two numbers in process memory, outside the agent's context: `base_revision`, the revision
-at the proxy's first successful ping (D-18, D-25), and `seen_revision`, the revision of the last reply it received,
-which starts equal to `base_revision` (D-26). `session_changes` with no argument uses `base_revision`, so "session"
-means the agent's session, and compaction of the agent's context does not change it (D-18, D-25). The daemon keeps no
-state per client (D-26).
+**State the proxy owns.** One state object in process memory, outside the agent's context, with three values and one
+`threading.Lock` (D-44).
+
+| Value | Set | Changes | Decision |
+|---|---|---|---|
+| `base_revision` | The `revision` of the first reply the proxy receives, from the start ping or from a call | Only when a reply carries a new `epoch`: it becomes 0 | D-44, D-25, D-26 |
+| `seen_revision` | Starts equal to `base_revision` | Assigned from every later reply that carries a revision, `ok` or error. It is assigned, never maximised | D-44, D-26 |
+| `epoch` | The `epoch` of the first reply | Replaced when a reply carries a different one | D-18, D-26 |
+
+The start thread sets the values under the same lock (D-44). `session_changes` has one optional argument,
+`since_revision`; with no argument the host uses `ToolContext.base_revision`, which it copies from the request (D-11,
+D-25). "Session" therefore means the life of the agent's proxy, and compaction of the agent's context does not change
+it (D-18, D-25). `base_revision` is never a tool argument (D-11). The daemon keeps no state per client (D-26).
 
 **Limits.**
 
 | Limit | Value | Kind | Decision |
 |---|---|---|---|
-| Deadline of one tool call | 60 s, override `STREAMRAG_TOOL_TIMEOUT` | Existing value of `TOOL_TIMEOUT_SECONDS` | D-09 |
-| Proxy socket timeout | The deadline plus 1 s | Design constant | D-09 |
+| Deadline of one tool call | 60 s, override `STREAMRAG_TOOL_TIMEOUT` in seconds; a value that is not a positive number is ignored | Existing value of `TOOL_TIMEOUT_SECONDS` | D-09 |
+| Proxy socket timeout | The time left plus 1 s | Design constant | D-09 |
+| Deadline of `ipc.ensure_daemon` at proxy start | 15 s | Existing value of `START_WAIT_SECONDS` | D-06, D-44 |
+| Catch-up with disk inside a call | At most 10 s, and never more than what remains | Existing value of `CATCH_UP_SECONDS` | D-09 |
 | Largest reply the client accepts | 16 MiB | Design constant | D-06 |
+| Largest request line the daemon accepts | `MAX_REQUEST_BYTES` = 65,536 bytes | Existing value | D-47 |
+| Connections open at once in the daemon | `MAX_CONNECTIONS` = 64 | Design constant | D-47 |
+| Length of one notice message | One line of at most 200 characters | Design constant | D-08 |
 | Tools listed | 15 | Decided count | D-12 |
 
-Daemon start, the catch-up with disk and tool execution all draw from the one deadline (D-09). The proxy does not wait
-for indexing and contains no sleep (D-09). The 12,000-character limit on a result is enforced in the daemon's host, not
-in the proxy (D-16).
+Waiting for the proxy's lock, `ipc.ensure_daemon` with all of the version rule, the load of saved state, the catch-up
+with disk and tool execution all draw from the one deadline (D-09). The proxy does not wait for indexing and contains
+no sleep (D-09). The 12,000-character limit covers `result` only and is enforced in the daemon's host, not in the
+proxy; the notice lines are outside it (D-08, D-16).
 
 **Deleted from this module.**
 
 | What | Decision |
 |---|---|
 | `mcp_server.main` and its `__main__` block | D-01 |
-| The socket client copy `_query_daemon`, replaced by `ipc.py` | D-06 |
-| `_get_socket_path` and the hash it computes; `paths.py` is the only owner | D-02 |
-| `_ensure_graph_loaded`, `_get_bridge`, `_get_state_path`, the snapshot cache, `_last_ping`, `_session_changes`, the local branch of `_StatusAwareApp` | D-07 |
-| The daemon command `get_graph_snapshot` | D-07, D-22 |
-| `status_notice` | D-08 |
-| The 20 s index wait, the per-stage timeouts and `time.sleep` | D-09 |
-| The six `register()` closures that `register_all_tools` calls, the private names `_ensure_graph_loaded` and `_query_daemon`, every "Error in X" string | D-11 |
-| The `ask_graph` tool | D-12 |
+| The whole class `StreamRAGMCPServer`: `_get_socket_path`, `_get_state_path`, `_query_daemon`, `_get_bridge`, `_ping_daemon`, `call_in_daemon`, `status_notice`, `_ensure_graph_loaded`, and the fields `_last_ping`, `_index_wait_instance`, `_index_wait_deadline`, `_next_start_attempt`, `_bridge`, `_session_changes`, `_live_revision`, `_file_stamp` | D-07, D-11 |
+| The whole class `_StatusAwareApp` | D-07, D-11 |
+| The constants `PING_TIMEOUT_SECONDS`, `START_RETRY_SECONDS` and `INDEX_WAIT_SECONDS`, and `time.sleep` | D-07, D-09 |
+| The socket client copy, replaced by `streamrag/ipc.py`; `streamrag/daemon_client.py` is deleted too | D-06 |
+| The project hash computed here; `streamrag/paths.py` is the only owner | D-02 |
+| The daemon command `get_graph_snapshot` and `handle_get_graph_snapshot`, in phase 4 | D-07, D-22 |
+| `_load_mcp_class` and its `MCPServer` branch; the "MCP library" line of `doctor` | D-45 |
+| The `logging.basicConfig` call at import, moved into `cli.cmd_mcp` | D-44 |
+| `register_all_tools`, `_Collector`, the six `register()` closures, `ToolHost._ensure_graph_loaded`, `ToolHost._query_daemon`, every "Error in X" string | D-11 |
+| The `ask_graph` tool and `streamrag/mcp_tools/smart.py` | D-12 |
 | The "instead of grep" wording in the instructions | D-13 |
 
 ## Questions settled
 
 | Id | Question | Answer | Decision |
 |---|---|---|---|
-| mcp-server-A1 | Is a tool ever run locally in the proxy? | Never: the proxy holds no graph, loads no file and re-runs nothing. | D-07 |
-| mcp-server-A2 | What does the proxy do on each named failure? | `Unreachable` gets one start and one retry and then an MCP error; `DaemonError` and `Timeout` become `isError` results; `unknown_tool` goes through the version rule first. | D-07 |
-| mcp-server-A3 | Who writes notices and where do they appear? | The daemon writes every notice into `notices`, and the proxy renders them first, above the result, and adds none. | D-08 |
+| mcp-server-A1 | Is a tool ever run locally in the proxy? | Never: the proxy holds no graph, loads no file and runs no tool function. | D-07 |
+| mcp-server-A2 | What does the proxy do on each named failure? | Every failure is an `isError` result whose first line is `<code>: <message>`. `Unreachable` and `version_mismatch` get one `ipc.ensure_daemon` and one resend; every other `DaemonError` and `Timeout` are reported and nothing is sent again. | D-07 |
+| mcp-server-A3 | Who writes notices and where do they appear? | The daemon writes every notice into `notices`, on `ok` and error replies alike. The proxy renders them first as `[streamrag <code>] <message>`, above the result or the error line, and adds none. | D-08 |
 | mcp-server-A4 | Which daemon client is real, and who owns paths? | The new `streamrag/ipc.py` is the only client. It is built on the new `streamrag/paths.py`, the only owner of the project id and file names (D-02). | D-06 |
-| mcp-server-A5 | How are versions checked against the daemon? | Ping carries `version` and `protocol`, and `ipc.ensure_daemon` applies one rule in which only a newer client restarts the daemon. | D-06 |
-| mcp-server-A6 | What is the time budget of one call? | One deadline of 60 s, computed once by the proxy and sent as `deadline_ms`; every stage draws from it. | D-09 |
-| mcp-server-A7 | What is the project root and who decides it? | `paths.resolve_project`: explicit path, else `CLAUDE_PROJECT_DIR`, else the nearest ancestor with `.git`, else the working directory, through `realpath`. | D-02 |
+| mcp-server-A5 | How are versions checked against the daemon? | Every request carries `version` and `protocol`, and ping returns both. The daemon refuses a newer sender or a different protocol with `version_mismatch` and serves an older sender with a `version_skew` notice. `ipc.ensure_daemon` applies one rule in which only a newer client restarts the daemon. | D-06 |
+| mcp-server-A6 | What is the time budget of one call? | One deadline of 60 s, override `STREAMRAG_TOOL_TIMEOUT`, fixed by the proxy when the call arrives and sent as the duration `deadline_ms`. Every stage draws from it, the wait for the proxy's lock included. | D-09 |
+| mcp-server-A7 | What is the project root and who decides it? | `paths.resolve_project(explicit=None)`: the start is the explicit path, else `CLAUDE_PROJECT_DIR`, else the working directory, through `realpath`; the project is the nearest ancestor with `.git`, else the start. The walk-up applies to every source. | D-02 |
 | mcp-server-A8 | How does `.mcp.json` find the launcher? | Its command is `${CLAUDE_PLUGIN_ROOT}/bin/streamrag` with no default, and `bin/streamrag` is the only entry point. | D-01 |
-| mcp-server-A9 | Is there one server interface for tools? | One `ToolContext` Protocol with public members only, implemented once in `streamrag/mcp_tools/host.py`. | D-11 |
-| mcp-server-A10 | Where do the tool list, names, errors and the size limit live? | The list and names are the new `streamrag/mcp_tools/table.py`; tools raise typed errors from the new `streamrag/mcp_tools/errors.py` that the host turns into `{ok: false, error}`; the 12,000-character result limit is enforced in the host (D-16). | D-11 |
+| mcp-server-A9 | Is there one server interface for tools? | One `ToolContext` Protocol with public members only (`project_path`, `graph`, `bridge`, `journal`, `base_revision`, `deadline`, `overview()`, `file_status(rel_path)`, `notice(code, message)`), implemented once in `streamrag/mcp_tools/host.py`. | D-11 |
+| mcp-server-A10 | Where do the tool list, names, errors and the size limit live? | The list and names are the new `streamrag/mcp_tools/table.py`; tools raise typed errors from the new `streamrag/mcp_tools/errors.py` that the host maps to wire codes; the 12,000-character result limit is enforced in the host (D-16). | D-11 |
+
+Three more questions from this module's report had no register id. New decisions settle them.
+
+| Question | Answer | Decision |
+|---|---|---|
+| Do two calls ever run at once in one proxy, and what is `seen_revision` when replies arrive out of order? | No. `forward` holds one lock, so replies arrive in order and `seen_revision` is assigned from each. | D-44 |
+| What does importing `streamrag/mcp_server.py` do? | Nothing. `logging.basicConfig` moves into `cli.cmd_mcp`. | D-44 |
+| Does the proxy support two major versions of the `mcp` library? | No. The range is `mcp>=1.2,<2`, the lock pins one 1.x version, and `_load_mcp_class` is deleted. | D-45 |
 
 ## How to check
 
-These checks come from the "Done when" lines of the decisions. They describe the target, and this page does not claim that any of them passes today.
+These checks come from the "Done when" lines of the decisions. They describe the target, and this page does not claim that any of them passes today. The fake-socket tests of the proxy live in the new file `tests/test_mcp_proxy.py` (D-42).
 
 - **D-01.** `grep -n "__main__\|def main" streamrag/mcp_server.py` prints nothing.
 - **D-01.** A test parses `.mcp.json`, asserts it contains no `:-`, and asserts the command exists under the repository
   root and is executable.
 - **D-01.** The end-to-end test starts `bin/streamrag mcp` from a subfolder and lists 15 tools.
-- **D-02.** A test calls `resolve_project` from `repo/`, `repo/sub` and a symlink to `repo`, and from a hook payload,
-  and gets one id.
-- **D-02.** `grep -rn "sha256\|\.claude/streamrag" streamrag hooks scripts` matches only `paths.py`,
-  `models.node_id` and the guarded literal in `launch.py`.
-- **D-06.** `grep -n "socket\." streamrag/mcp_server.py streamrag/tui streamrag/cli.py` prints nothing.
-- **D-06.** Fake-socket tests cover each outcome, each error code and an oversize reply. A fake daemon with an older
-  version receives exactly one shutdown and one start. A fake daemon with a newer protocol produces
-  `version_mismatch` and receives no shutdown.
-- **D-07.** `grep -rn "load_project_state\|deserialize_graph\|DeltaGraphBridge" streamrag/mcp_server.py` prints
-  nothing.
+- **D-02.** A test builds `repo/` with a `.git` folder, `repo/sub` and a symbolic link `link -> repo`, and gets one id
+  from `resolve_project()` in `repo` and in `repo/sub`, from `resolve_project(explicit="link")` and
+  `resolve_project(explicit="repo/sub")`, and from `resolve_project()` with `CLAUDE_PROJECT_DIR=link` and with
+  `CLAUDE_PROJECT_DIR=repo/sub`.
+- **D-02.** `grep -rn "hexdigest()\[:12\]" streamrag hooks scripts --include="*.py"` matches only `streamrag/paths.py`.
+- **D-02.** `grep -rn "\.claude/streamrag" streamrag hooks scripts --include="*.py"` matches only `streamrag/paths.py`
+  and the one guarded literal in `scripts/launch.py`.
+- **D-06.** `grep -rn "socket\." streamrag/mcp_server.py streamrag/tui streamrag/cli.py` prints nothing.
+- **D-06.** `grep -rn "daemon_client" streamrag hooks scripts benchmarks tests` prints nothing.
+- **D-06.** Fake-socket tests of `ipc.request` cover the four outcomes, each daemon error code, and `bad_reply` for an
+  oversize reply, a reply that is not JSON, and a connection closed before a newline.
+- **D-06.** `ipc.ensure_daemon` tests with a stub starter: a fake daemon with an older version receives exactly one
+  `shutdown` and the starter runs once; a fake daemon with a newer version and `protocol: 2` gives `version_mismatch`
+  and receives no `shutdown`.
+- **D-07.** `grep -n "load_project_state\|deserialize_graph\|DeltaGraphBridge\|StreamRAGMCPServer\|_StatusAwareApp" streamrag/mcp_server.py`
+  prints nothing.
 - **D-07.** `grep -rn "get_graph_snapshot" streamrag` prints nothing.
-- **D-07.** Fake-socket tests for socket missing, refused, `{ok:false}`, no reply before the deadline and unknown tool
-  assert `isError`, the documented text, that no second request was sent, and that no tool function ran in the proxy.
+- **D-07.** A subprocess test imports `streamrag.mcp_server`, builds the app, and finds no name in `sys.modules` that
+  starts with `streamrag.bridge`, `streamrag.storage`, `streamrag.daemon`, `streamrag.extractor` or
+  `streamrag.languages`.
+- **D-07.** Fake-socket tests with a counting fake daemon and a stub starter assert `isError`, the first line, and
+  exact counts. Socket missing and the start fails: 0 requests delivered, 1 start, `not_running`. Socket missing and
+  the start succeeds: 1 start, 1 `call_tool` delivered, a normal result. `{ok: false, error: {code: "tool_error"}}`:
+  1 request, 0 starts. No reply before the deadline: 1 request, `timeout` with "daemon busy". `version_mismatch` from
+  a fake daemon with an older version: 1 `shutdown`, 1 start, then 1 `call_tool` delivered to the new daemon.
+  `unknown_tool`: 1 request, 0 starts. In every case a spy on each function of the tool table records no call inside
+  the proxy.
+- **D-07.** With `STREAMRAG_DISABLE_DAEMON=1` and no socket the result is `not_running` with 0 starts; with the
+  variable set and a fake socket the tool answers.
 - **D-08.** `grep -rn "status_notice\|_last_ping" streamrag` prints nothing.
-- **D-08.** A proxy test finds the notices on the first lines of the answer.
+- **D-08.** A proxy test finds the notices on the first lines, as `[streamrag <code>] <message>`, for an `ok` reply and
+  for an error reply.
 - **D-09.** `grep -n "time.sleep" streamrag/mcp_server.py` prints nothing.
-- **D-09.** With the deadline set to 2 s and a fake daemon that sleeps 5 s, the proxy returns a timeout error in under
-  3.5 s and sends no second request.
+- **D-09.** With `STREAMRAG_TOOL_TIMEOUT=2` and a fake daemon that sleeps 5 s, the proxy returns the `timeout` result
+  in under 3.5 s and the fake daemon counts one request.
+- **D-09.** With `STREAMRAG_TOOL_TIMEOUT=2` and a fake daemon with an older version that ignores `shutdown`, the proxy
+  returns a `timeout` result in under 3.5 s.
+- **D-09.** With `STREAMRAG_TOOL_TIMEOUT=abc` the proxy sends `deadline_ms` of 60,000 or less.
 - **D-11.** A test asserts the proxy's tool names equal `ToolHost`'s and equal `[t[0] for t in TOOLS]`, and
   `len(TOOLS) == 15`.
-- **D-11.** `grep -rn "_ensure_graph_loaded\|_query_daemon\|Error in \|graph\._\|bridge\._" streamrag/mcp_tools` prints
-  nothing.
+- **D-11.** A test lists the proxy's tools and asserts no input schema has a property `ctx`.
+- **D-11.** A proxy test replaces every table function with one that raises and asserts a forwarded call still returns
+  the fake daemon's result.
+- **D-11.** `grep -rn "register_all_tools\|_Collector\|StreamRAGMCPServer\|_StatusAwareApp\|call_in_daemon\|_ping_daemon" streamrag`
+  prints nothing.
 - **D-11.** An unknown tool through a fake daemon returns `isError`.
-- **D-12.** `grep -rn "ask_graph\|query_graph\|execute_query" streamrag hooks commands skills agents` prints nothing.
-- **D-13.** `grep -rniE "instead of grep|RECOMMENDED|in milliseconds" streamrag skills commands agents .claude-plugin`
+- **D-12.** `grep -rn "ask_graph\|query_graph\|execute_query\|tool_search\|native_code_search" streamrag hooks scripts commands skills agents`
+  prints nothing.
+- **D-13.** `grep -rniE "instead of grep|replace grep|RECOMMENDED|answered in milliseconds" streamrag skills commands agents .claude-plugin`
   prints nothing.
 - **D-13.** A test asserts the instructions and every description contain no run of three or more digits and no
   project path.
-- **D-25.** A proxy test asserts `session_changes` is sent with the `base_revision` captured at the first ping.
-- **D-26.** A daemon test deletes a called function through the watcher path; the next `call_tool` for an unrelated
-  tool carries `broken_callers` once and a second call does not.
-- **D-42.** `python -m pytest tests/test_contracts.py -q` passes (`tests/test_contracts.py` is a new file), including the tests named for the version rule and
-  for the proxy never answering locally.
+- **D-25.** A proxy test starts the proxy against a fake daemon whose ping reply has revision 7. The fake receives one
+  `ping` before any tool is called. After the fake's revision moves to 12, a `session_changes` call with no argument
+  arrives as a `call_tool` with `base_revision` equal to 7, and no `ping` precedes that `call_tool`.
+- **D-26.** A proxy test asserts the keys of a `call_tool` request equal `protocol`, `version`, `cmd`, `tool`,
+  `arguments`, `deadline_ms`, `epoch`, `base_revision`, `seen_revision`, and that `seen_revision` in the second request
+  equals `revision` of the first reply.
+- **D-26.** A proxy test changes the fake daemon's `epoch`: the next request carries the new `epoch` and
+  `base_revision` 0.
+- **D-42.** `python -m pytest tests/test_contracts.py -q` passes (`tests/test_contracts.py` is a new file). It holds
+  the tests named for the version rule and for the proxy never answering locally.
+- **D-44.** `grep -n "basicConfig" streamrag/mcp_server.py` prints nothing, and a subprocess test imports
+  `streamrag.mcp_server` and finds `logging.getLogger().handlers == []`.
+- **D-44.** A test builds the app against a fake daemon and finds one `ping` delivered before any tool call, and the
+  tool list returned while the fake daemon delays that ping by 2 s.
+- **D-44.** A test with replies carrying revisions 7, 9 and 8 finds requests carrying `seen_revision` 7, then 9, then
+  8, and `base_revision` 7 in all of them.
+- **D-44.** Two calls started from two threads reach a fake daemon that sleeps 0.5 s per request one after the other:
+  the second connection opens after the first reply.
+- **D-44.** With `STREAMRAG_TOOL_TIMEOUT=1` and a first call that holds the lock for 2 s, the second call returns
+  `timeout` and the fake daemon counts one `call_tool`.
+- **D-44.** A fake daemon counts zero `ping` requests during ten calls after the first reply.
+- **D-45.** `grep -rn "_load_mcp_class\|mcp\.server\.mcpserver" streamrag` prints nothing.
+- **D-45.** `grep -n '"mcp' pyproject.toml` shows `mcp>=1.2,<2`, and a test reads `requirements.lock` and asserts the
+  pinned `mcp` version starts with `1.`.
+- **D-45.** `grep -n "mcp_server" streamrag/cli.py` shows one line, the import inside `cmd_mcp`.
+- **D-47.** With 64 idle connections held open, the 65th gets `busy`, and after one is closed the next request is
+  served.

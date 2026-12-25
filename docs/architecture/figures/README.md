@@ -6,7 +6,7 @@ Sculta draws the objects. Labels are added afterwards in the Inter font, at posi
 ```bash
 pip install pillow && npm i -g sculta-3d       # plus the Inter font; set INTER_FONTS to its folder if it is elsewhere
 python docs/architecture/figures/build.py      # every figure
-python docs/architecture/figures/build.py daemon system    # only these
+python docs/architecture/figures/build.py m-daemon system  # only these
 ```
 
 Each file in `scenes/` is one figure and produces `<name>-dark.webp` and `<name>-light.webp`, 1600 pixels wide.

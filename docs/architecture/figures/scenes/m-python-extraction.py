@@ -12,10 +12,10 @@ def scene() -> Scene:
     s.label((-11.0, -1.3, 0), "Python file", ".py or .pyi", "below")
     s.rod((-10.0, 0, 0.18), (-8.0, 0, 0.18), tip=True)
     s.gate((-6.9, 0, 0))
-    s.label((-6.9, -1.3, 0), "Guard", "1 MB, 5 s,\nevery exception", "below")
+    s.label((-6.9, -1.3, 0), "Guard", "1,000,000 bytes,\n5 s, every exception", "below")
     s.rod((-5.8, 0, 0.18), (-3.4, 0, 0.18), tip=True)
     s.gear((-2.2, 0, 0), "GLOW")
-    s.label((-2.2, -1.3, 0), "extract(source, ctx)", "pure function,\nstandard ast", "below", True)
+    s.label((-2.2, -1.3, 0), "extract_python", "pure function of\nsource, file_path", "below", True)
     s.rod((-1.0, 0, 0.18), (1.4, 0, 0.18), tip=True)
     s.block((2.6, 0, 0), 1.7, 1.3, 0.7, "STEEL")
     s.label((2.6, -1.3, 0), "ExtractionResult", "status, entities,\nreason, tier", "below")
@@ -27,6 +27,10 @@ def scene() -> Scene:
     s.rod((3.7, -0.5, 0.3), (6.4, -3.0, 0.3), tip=True)
     s.stack((7.8, -3.6, 0), 3)
     s.label((8.9, -3.6, 0.5), "failed", "last good nodes kept,\nfile is listed", "right")
+
+    s.rod((3.7, 0, 0.3), (6.6, 0, 0.3), tip=True)
+    s.cross((7.8, 0, 0))
+    s.label((8.9, 0, 0.5), "unsupported", "nodes removed,\nfile is not listed", "right")
 
     # What is removed
     s.ghost((-10.6, 4.4, 0))

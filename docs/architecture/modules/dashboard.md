@@ -31,7 +31,7 @@ The figure shows the target design, which is not built. Today's code is describe
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../figures/m-dashboard-dark.webp">
-  <img alt="The target design. The daemon owns the graph and feeds two things on its own side: overview.py, which builds the summary with schema 1 and at most 160 files, and a feed of numbered events. On the client side a poll thread only fetches them with a cursor, a painter thread does layout and the one renderer, and the dashboard screen shows the result. A crossed-out box marks what is removed: the Sculta path and png.py." src="../figures/m-dashboard-light.webp">
+  <img alt="The target design. The daemon owns the graph and feeds two things on its own side: overview.py, which builds the summary with at most 160 files and 260 links, and a feed of numbered events. On the client side a poll thread only fetches them with a cursor, a painter thread does layout and the one renderer, and the dashboard screen shows the result. A crossed-out box marks what is removed: the Sculta path and png.py." src="../figures/m-dashboard-light.webp">
 </picture>
 
 ## Today
@@ -174,21 +174,27 @@ Invariants:
 
 | Situation | Today | Target |
 |---|---|---|
-| No daemon is reachable | `send_request` returns `None`; the header shows `connecting`; the poll thread calls `ensure_daemon` every second (`streamrag/daemon_client.py:118-119,148-149`; `streamrag/tui/app.py:93-95`; `streamrag/tui/views.py:30-31`) | `streamrag/ipc.py` returns the typed outcome `Unreachable`, and `ipc.ensure_daemon` starts the daemon under the one version rule (D-06) |
-| The daemon answers with an error | `dispatch` returns `{"error": ...}`; the reply has no `status`, so the screen stays on `connecting` with no message and `ensure_daemon` runs again each second (`streamrag/daemon.py:1776-1783`; `streamrag/tui/app.py:93-95`) | The dashboard prints the error reply as it is (D-06); an `{ok: false}` reply is drawn as text (D-40) |
-| The daemon is busy and does not answer in time | After 20 s `send_request` returns `None`, which the screen shows as `connecting` (`streamrag/daemon_client.py:135,148-149`; `streamrag/tui/app.py:91-95`; `streamrag/tui/views.py:30-31`) | The client reports `timeout` with "daemon busy", never "not running" (D-10) |
-| The first index is running | The summary is withheld; the header shows `indexing n/total` and the Map, Hotspots and Risks tabs show "Reading the project…" (`streamrag/daemon.py:753`; `streamrag/tui/views.py:32-33`; `streamrag/tui/app.py:160-161`) | The summary stays withheld while indexing; clients read `state` from ping (D-05) |
-| `status` or `doctor` during an index longer than 120 s | `status` prints "The StreamRAG daemon did not start"; `doctor` prints "daemon did not answer" (`streamrag/cli.py:17,54-60,67-68,131-132`) | They print `indexing n of m`, polling once per second with no failure deadline; `status --json` returns at once with a null summary. "Not running" appears only when starting the daemon fails (D-05) |
-| Sculta writes a PNG that `png.decode` cannot read | A short header raises `struct.error`, bad or missing compressed data raises `zlib.error`, and too few pixel bytes raise `IndexError` (each tested by calling `png.decode`). None of the three is an `OSError`, `ValueError` or `SubprocessError`, which are all that `render` catches. `MapPainter.run` has no handler, so the map thread ends (`streamrag/tui/png.py:47,53,57`; `streamrag/tui/scene.py:135`; `streamrag/tui/app.py:47-65`) | The Sculta path and `png.py` are deleted (D-40) |
+| No daemon is reachable | `send_request` returns `None`; the header shows `connecting`; the poll thread calls `ensure_daemon` every second (`streamrag/daemon_client.py:118-119,148-149`; `streamrag/tui/app.py:93-95`; `streamrag/tui/views.py:30-31`) | `ipc.request` returns the typed outcome `Unreachable`. `ipc.ensure_daemon` starts the daemon within a deadline of 15 s (existing value, `streamrag/daemon_client.py:30`) and applies the one version rule (D-06) |
+| The daemon answers with an error | `dispatch` returns `{"error": ...}`; the reply has no `status`, so the screen stays on `connecting` with no message and `ensure_daemon` runs again each second (`streamrag/daemon.py:1776-1783`; `streamrag/tui/app.py:93-95`) | The reply is `{ok: false, error: {code, message}, notices, revision, epoch}`. The dashboard prints it as it is (D-06); an `{ok: false}` reply is drawn as text (D-40) |
+| The daemon is busy and does not answer in time | After 20 s `send_request` returns `None`, which the screen shows as `connecting` (`streamrag/daemon_client.py:135,148-149`; `streamrag/tui/app.py:91-95`; `streamrag/tui/views.py:30-31`) | `ipc.request` returns the outcome `Timeout` (D-06). The client reports `timeout` with "daemon busy", never "not running" (D-10) |
+| The first index is running | The summary is withheld; the header shows `indexing n/total` and the Map, Hotspots and Risks tabs show "Reading the project…" (`streamrag/daemon.py:753`; `streamrag/tui/views.py:32-33`; `streamrag/tui/app.py:160-161`) | The summary stays withheld while the state is `loading` or `indexing`; clients read `state` from ping (D-05). In `loading` the daemon answers `dashboard` at once with no summary (D-20) |
+| `status` or `doctor` during an index longer than 120 s | `status` prints "The StreamRAG daemon did not start"; `doctor` prints "daemon did not answer" (`streamrag/cli.py:17,54-60,67-68,131-132`) | `status` prints `loading saved index` or `indexing n of m`, polling once per second with no failure deadline. `status --json` returns at once with `{schema: 1, state, reasons, indexed, total, summary}` and a null summary. "Not running" appears only when starting the daemon fails (D-05) |
+| Sculta writes a PNG that `png.decode` cannot read | A short header raises `struct.error`, bad or missing compressed data raises `zlib.error`, and too few pixel bytes raise `IndexError` (each tested by calling `png.decode`). None of the three is an `OSError`, `ValueError` or `SubprocessError`, which are all that `render` catches. `MapPainter.run` has no handler, so the map thread ends (`streamrag/tui/png.py:47,53,57`; `streamrag/tui/scene.py:135`; `streamrag/tui/app.py:47-65`) | The Sculta path and `streamrag/tui/png.py` are deleted (D-40) |
 | Sculta fails or hangs | Each frame tries Sculta again, waits up to 10 s, then falls back silently (`streamrag/tui/scene.py:22,84,131-137`) | The built-in renderer is the only renderer (D-40) |
 | Any other exception while drawing a frame | The map thread ends; the screen keeps the last frame or "Drawing the map…" (`streamrag/tui/app.py:47-65,176`) | The painter loop catches every exception, publishes one error line in the header and keeps running (D-40) |
 | An exception in the poll loop | The poll thread has no handler and ends; status and feed stop changing (`streamrag/tui/app.py:87-101`) | The poll loop catches every exception and publishes one error line in the header (D-40) |
 | A feed event of an unknown kind | `activity_line` reads `event["added"]` for any kind that is not `query` and raises `KeyError` (tested with a `delete` event). It is called when the Live tab draws that row; the exception then leaves the screen loop and the dashboard exits (`streamrag/tui/views.py:133-134,146-147`; `streamrag/tui/app.py:158-160,205-210`) | An unknown kind is drawn generically (D-40) |
 | A search while the daemon is slow | The UI thread blocks for up to 20 s; no key is read and nothing is redrawn (`streamrag/tui/app.py:107-109,142,203`) | Search runs on a worker thread with an "asking" state (D-40) |
 | The project is the home folder, or the file cap was hit | The daemon sends `too_broad` and `skipped_by_cap`; the header ignores both. For the home folder no file is indexed, so the body says "No linked source files here yet."; after the cap the map is drawn from the files that were indexed, with no sign that others were left out (`streamrag/daemon.py:444-451,479-482,720-721`; `streamrag/tui/views.py:25-39`; `streamrag/tui/app.py:162-163`) | Both are shown as header warnings (D-06) |
-| The daemon is an older or newer version than the dashboard | Ping carries no version, so nothing is checked (`streamrag/daemon.py:711-722`) | `ipc.ensure_daemon` applies the version rule; a mismatch is reported as `version_mismatch` (D-06) |
+| The daemon is an older or newer version than the dashboard | Ping carries no version, so nothing is checked (`streamrag/daemon.py:711-722`) | Every request carries `protocol` and `version`, and ping returns both. `ipc.ensure_daemon` applies the version rule: a newer client stops the daemon and starts its own once, and an older client with a different protocol gets `version_mismatch` with "update StreamRAG" (D-06) |
 | SIGTERM or SIGHUP reaches the dashboard | No handler is installed; only an exception or Ctrl-C reaches the `finally` block that restores the terminal (`streamrag/tui/app.py:206-210`) | SIGTERM and SIGHUP restore the terminal (D-40) |
-| The dashboard stays open for hours | Each poll resets the idle timer, so the daemon never exits (`streamrag/daemon.py:676,1794`) | The same, and the guide says so (D-40) |
+| The dashboard stays open for hours | Each poll resets the idle timer, so the daemon never exits (`streamrag/daemon.py:676,1794`) | The same, and the guide says so (D-40). The idle interval is measured with `time.monotonic()` (D-47) |
+| The daemon restarts while the dashboard is open | The whole feed is sent on every poll and the summary is sent when the client's revision differs. Ping's `instance` is the process id, and no file in `streamrag/tui` reads it (`streamrag/daemon.py:716,752-753`; `streamrag/tui/app.py:91,97-99`) | The result's `instance` differs from the one the client holds. The client drops its events, sets `since` to 0 and `summary_revision` to null, and asks again (D-40) |
+| The summary rebuild is held back | The summary is rebuilt in the request whenever the cached revision differs, so none is served late (`streamrag/daemon.py:754-757`) | The cached summary is served with its `summary_revision`, which trails the reply's `revision`. The client stores `summary_revision` and keeps asking until the rebuild (D-10, D-40) |
+| The daemon is `degraded` | Ping has no state and no reasons (`streamrag/daemon.py:711-722`) | The summary is served; `status` prints one header line per reason from `index_failed`, `listing_failed` and `save_failing` (D-05, D-20) |
+| The TypeScript parser is off | Ping has no parser field (`streamrag/daemon.py:711-722`) | The header shows `parsers.typescript` as `fallback(<reason>)`. The state stays `ready` (D-37) |
+| PageUp or Delete is pressed in the search box | `split_keys` keeps only 3-character sequences whole, so the trailing `~` is typed into the box (`streamrag/tui/app.py:147-148,217`) | `split_keys` keeps the whole escape sequence together, and a sequence no binding names is dropped (D-40) |
+| Started without a terminal | `run` prints one line that names `streamrag status` and returns 2 (`streamrag/tui/app.py:226-229`; `streamrag/cli.py:161-162`) | The same line and exit code 2 (D-40) |
 
 ## Problems
 
@@ -206,6 +212,13 @@ low is a wrong detail.
 | An unknown feed kind raises `KeyError` and closes the dashboard when the Live tab draws it | `streamrag/tui/views.py:133-134,146-147`; `streamrag/tui/app.py:158-160,205` | Medium | D-40 |
 | No test covers `handle_dashboard`, the feed, the poll loop or the painter loop; the test file replaces `MapPainter.start` with a no-op and its docstring claims the daemon feed | `tests/test_tui.py:1,41`; `tests/test_cli.py:19,27` | Medium | D-40 |
 | The Sculta test runs only when Sculta is installed: its second parameter is `find_sculta()`, which is `None` otherwise | `tests/test_tui.py:56-58` | Medium | D-40 |
+| The whole screen is redrawn every 0.12 s even when nothing changed | `streamrag/tui/app.py:26,202-205` | Low | D-40 |
+| `counts.links` is every link in the graph, and the header prints it as "links" beside the file count, while the map's links are file pairs | `streamrag/tui/data.py:49-50`; `streamrag/tui/views.py:37-38` | Low | D-40 |
+| `split_keys` keeps only 3-character escape sequences whole, so PageUp or Delete leaves a `~` that is typed into the search box | `streamrag/tui/app.py:147-148,217` | Low | D-40 |
+| The Risks tab prints each file of a cycle by its base name only, so two files named `__init__.py` read as one | `streamrag/tui/views.py:105` | Low | D-35, D-40 |
+| The Risks tab scrolls both panels with one offset, clamped to the longer list, so the shorter panel scrolls to empty | `streamrag/tui/views.py:104,108`; `streamrag/tui/app.py:166-168` | Low | D-40 |
+| `picture.to_text` uses `image.width` for both bounds, so it assumes a square image although `Image` has a separate `height` | `streamrag/tui/picture.py:57-61`; `streamrag/tui/png.py:10-15` | Low | D-40 |
+| The root `README.md` and the guide say the map is drawn with Sculta, and `SETUP.md` lists `STREAMRAG_SCULTA` | `README.md:79-80`; `SETUP.md:23`; `docs/architecture/README.md:161,167-168` | Low | D-40 |
 | An error reply leaves the screen on `connecting` with no message | `streamrag/daemon.py:1776-1783`; `streamrag/tui/app.py:93-95` | Low | D-06 |
 | `too_broad` and `skipped_by_cap` are sent and never shown | `streamrag/daemon.py:720-721`; `streamrag/tui/views.py:25-39` | Low | D-06 |
 | The links that get drawn are the first 260 in index order, both directions of a pair included, so a pair uses two tubes and low-ranked files get none | `streamrag/tui/data.py:44`; `streamrag/tui/scene.py:52,107` | Low | D-40 |
@@ -217,9 +230,9 @@ low is a wrong detail.
 | SIGTERM and SIGHUP leave the terminal in cbreak mode on the alternate screen | `streamrag/tui/app.py:196-210` | Low | D-40 |
 | `_without_background` depends on Sculta's backdrop and label geometry, and the built-in camera is two hand-copied constants | `streamrag/tui/scene.py:21,64-72,97-102` | Low | D-40 |
 | The daemon imports from the UI package, and that code also feeds `status`, `status --json` and `doctor` | `streamrag/tui/data.py:1`; `streamrag/daemon.py:755`; `streamrag/cli.py:50-60` | Low | D-40 |
-| Nothing says that an open dashboard keeps the daemon alive; the guide says "an hour after the last request" | `streamrag/daemon.py:676,1794`; `docs/architecture/README.md:24` | Low | D-40 |
+| Nothing says that an open dashboard keeps the daemon alive; the guide says "an hour after the last request" | `streamrag/daemon.py:676,1794`; `docs/architecture/README.md:24` | Low | D-40, D-47 |
 | The Sculta setting is documented as a path only, and the code names a GitHub repository where the README names an npm package | `SETUP.md:23`; `streamrag/tui/scene.py:3,26-28`; `README.md:79-80` | Low | D-40 |
-| `cycles` and `unused` are computed again from nothing for each summary | `streamrag/tui/data.py:46-48` | Low | D-35 |
+| `cycles` and `unused` are computed again from nothing for each summary | `streamrag/tui/data.py:46-48` | Low | D-10, D-35 |
 
 ## Target design
 
@@ -229,76 +242,154 @@ Nothing in this section is built. Every file marked "new" does not exist today.
 
 | File | Target | Decision |
 |---|---|---|
-| `streamrag/overview.py` | New, on the daemon side. Holds the summary code moved from `tui/data.py` and owns the one file limit | D-40 |
+| `streamrag/overview.py` | New, on the daemon side. Holds the summary code moved from `streamrag/tui/data.py` and the three limits `MAX_FILES`, `MAX_LINKS` and `MAX_ROWS` | D-40 |
 | `streamrag/tui/data.py` | Gone: its code moves to `streamrag/overview.py` | D-40 |
-| `streamrag/tui/png.py` | Deleted | D-40 |
-| `streamrag/tui/scene.py` | Keeps the built-in renderer, which is the only renderer. The Sculta subprocess path and `_without_background` are deleted | D-40 |
-| `streamrag/tui/` as a whole | Client code only | D-40 |
+| `streamrag/tui/png.py` | Deleted. The types `Pixel` and `Image` move to `streamrag/tui/picture.py` | D-40 |
+| `streamrag/tui/picture.py` | Holds `Pixel` and `Image`. `Image` becomes `Image(size, rows)`, square by construction, and `to_text` reads `size` | D-40 |
+| `streamrag/tui/scene.py` | Keeps the built-in renderer, which is the only renderer. Callers use `render_builtin`. It holds no limit | D-40 |
+| `streamrag/tui/` as a whole | Client code only, with no `MAX_` constant | D-40 |
 | `streamrag/daemon/journal.py` | New, in the new package `streamrag/daemon/` that replaces `streamrag/daemon.py`. Holds the dashboard feed, next to the journal | D-21 |
+| `streamrag/daemon/server.py` | New. Holds the table of commands, the `dashboard` command among them, and the idle exit | D-21, D-47 |
+| `streamrag/analysis.py` | New. Holds `find_cycles` and `find_dead_code`, whose results the summary reuses | D-35 |
 | `streamrag/ipc.py` | New. The only client code for the socket; replaces `streamrag/daemon_client.py` | D-06 |
 | `streamrag/paths.py` | New. The dashboard imports it to resolve the project and the socket name | D-02 |
 
-### Public surface
+### The `dashboard` command
 
-- **The `dashboard` command stays.** It is one of exactly five daemon commands: `ping`, `shutdown`, `call_tool`,
-  `dashboard`, `notify_change` (D-22).
-- **Wire protocol 1.** The request carries `protocol: 1`. The reply is `{ok: true, result, notices, revision}` or
-  `{ok: false, error: {code, message}}` (D-06).
-- **The summary is a public, versioned format** with `schema: 1`. It is documented field by field in the
-  architecture guide and printed by `status --json` (D-40).
-- **`status --json`** returns `{schema: 1, state, indexed, total, summary}`, where `summary` is null until the state
-  is `ready` (D-05).
-- **Deleted fields:** `files[].symbols`, `files[].imports` and `files[].test` (D-40).
-- **Totals:** the summary carries totals, so the panel prints "showing N of M files" (D-40).
-- **Links** are unique undirected pairs, ranked by the dependents of their endpoints (D-40).
-- **Legend:** counts drawn files only (D-40).
-- **Cycles** in the summary are the strongly connected components of the file graph, each with its member files and
-  one shortest example cycle, in a fixed order (D-35).
-- **Feed contract** (D-40):
-  - Events carry a sequence number, and the client polls with `since`.
-  - Kinds are `query`, `edit` and `delete`.
-  - `ms` covers the whole request, including the catch-up with disk.
-  - `about` is capped at 200 characters by the daemon.
-  - An unknown kind is drawn generically.
-  - `source: "dashboard"` is a named protocol field that keeps the viewer's own searches out of the feed.
-- **Feed sources:** the feed is fed by tool calls and by each journal append (D-18).
-- **Header:** the dashboard prints an error reply as it is, and shows `too_broad` and `skipped_by_cap` as header
-  warnings (D-06). It shows the parser state from ping, `parsers: {typescript: running | fallback(reason)}` (D-37).
-- **Other reader of the summary:** the `get_architecture` tool is built from the daemon's cached summary (D-14).
+- **The command stays.** The daemon's command table is exactly `ping`, `shutdown`, `call_tool`, `dashboard`,
+  `notify_change`. When the ship gate of D-23 fails, `notify_change` is deleted and the table has four names (D-22).
+- **Request.** `{cmd: "dashboard", protocol: 1, version, since, summary_revision}`. `version` is the sender's
+  `streamrag.__version__` (D-06, D-40).
+- **Reply.** `{ok: true, result, notices, revision, epoch}` or
+  `{ok: false, error: {code, message}, notices, revision, epoch}`. `revision` and `epoch` are `null` while the state
+  is `loading` (D-06).
+- **Result.** `{instance, status, events, next, summary_revision, summary}` (D-40).
+  - `instance` is 8 random hexadecimal characters (design constant) that the daemon makes at process start. It is in
+    this result only and is not a ping field.
+  - `status` holds the fifteen ping fields of D-06: `version`, `protocol`, `code_root`, `state`, `reasons`, `nodes`,
+    `edges`, `indexed`, `total`, `skipped_by_cap`, `too_broad`, `parsers`, `failed_files`, `last_save_error`,
+    `dropped_links`. Today's `alive`, `indexing`, `instance` and `revision` are not among them.
+  - `events` holds the feed events with a sequence number above `since`. `next` is the value to send as the next
+    `since`.
+  - `summary_revision` is the revision the served summary was built at. It trails the reply's `revision` while D-10
+    holds a rebuild back.
+  - `summary` is present when the state is `ready` or `degraded` and the request's `summary_revision` differs from
+    the result's.
+- **What the client stores.** The client stores the result's `summary_revision`, never the reply's `revision`, and
+  sends it back, so a client that holds an old summary keeps asking until the rebuild (D-10, D-40).
+- **A new `instance`.** When the result's `instance` differs from the one the client holds, the client drops its
+  events, sets `since` to 0 and `summary_revision` to null, and asks again (D-40).
+- **While `loading`.** The daemon answers `dashboard` at once, and the reply has no summary (D-20).
+- **The dashboard's own search.** It sends `call_tool` with `source: "dashboard"`, a named protocol field that keeps
+  the viewer's own searches out of the feed (D-06, D-40).
+- **Starting.** The dashboard calls `ipc.ensure_daemon` with a deadline of 15 s, the existing value of
+  `START_WAIT_SECONDS` (`streamrag/daemon_client.py:30`). That call applies the one version rule (D-06).
+- **Project.** The dashboard passes its path argument to `resolve_project` as `explicit`. The start directory is that
+  argument, else `CLAUDE_PROJECT_DIR`, else the working directory, and the project is its nearest ancestor that
+  contains `.git` (D-02).
+
+### The summary
+
+- **A public format.** The summary is documented field by field in the architecture guide. `status --json` prints
+  it inside the envelope `{schema: 1, state, reasons, indexed, total, summary}`. `schema: 1` sits on that envelope
+  and nowhere else. The summary object has no `schema` field, and the `dashboard` reply has none, because the wire
+  is versioned by `protocol` (D-05, D-40).
+- **Fields** (D-40):
+
+  | Field | Holds |
+  |---|---|
+  | `project` | As today (`streamrag/tui/data.py:40`) |
+  | `files[]` | `{path, dependents, group}` |
+  | `links[]` | Index pairs into `files` |
+  | `hubs[]` | `{name, file, line, callers, files}` |
+  | `cycles[]` | `{files, example}`, one entry per component of D-35. `files` is the sorted member list and `example` is the one shortest cycle, both as project-relative paths |
+  | `unused[]` | `{name, file, line, reason}` |
+  | `counts` | `{files, symbols, symbol_links}` for the whole project. `symbol_links` is every link in the graph |
+  | `totals` | `{files, links, hubs, cycles, unused}`: the size of each list before its limit. `links` counts unique undirected file pairs |
+  | `languages` | As today (`streamrag/tui/data.py:51`) |
+
+- **Deleted fields.** `files[].symbols`, `files[].imports` and `files[].test` (D-40).
+- **Renamed field.** `counts.links` becomes `counts.symbol_links`. The header and `status` print `totals.links` as
+  "file links"; `status` also prints `symbol_links` as "links between symbols" (D-40).
+- **Links.** Links are unique undirected pairs between shown files. They are ordered by the sum of the dependents of
+  the two endpoints, largest first, then by the two paths. The first 260 are sent (D-40).
+- **Legend and table.** The legend and the "Most depended on" table read the shown files only, so they match the
+  map. The panel prints "showing N of M files" from `totals` (D-40).
+- **Cycles.** The Risks tab prints a cycle as the full relative paths of `example`, followed by the number of files
+  in the component (D-35, D-40).
+- **Other reader.** The `get_architecture` tool prints fields of the same summary, reached through `ctx.overview()`
+  (D-11, D-14).
+
+### The feed
+
+- Events carry a sequence number that starts at 1 in each daemon process. The client polls with `since` and compares
+  `instance` (D-18, D-40).
+- Kinds are `query`, `edit` and `delete`. An unknown kind is drawn generically (D-40).
+- `ms` covers the whole request, including the catch-up with disk (D-40).
+- `about` is capped at 200 characters by the daemon (D-40).
+- The feed is fed by tool calls and by each journal append. It is not saved (D-18).
+- While the graph is built from nothing (first index, discarded state, `reindex`), nothing is added to the feed
+  (D-18).
+
+### Screen and keys
+
+- **Header.** The header reads `state` from ping: `loading`, `indexing`, `ready` or `degraded` (D-05, D-20). It
+  prints an error reply as it is, and shows `too_broad` and `skipped_by_cap` as warnings (D-06). It shows the parser
+  state from ping, `parsers.typescript`: `not_started`, `running`, `restarting` or `fallback(<reason>)` (D-37).
+- **Redraw.** The screen is redrawn only after a key, new poll data, a new map frame, a resize, or a tick of 1 s on
+  the Live tab. With the spin paused and nothing arriving, nothing is drawn (D-40).
+- **Keys.** `split_keys` keeps a whole escape sequence together: `ESC [` followed by bytes `0x30` to `0x3F`, then
+  `0x20` to `0x2F`, then one final byte `0x40` to `0x7E`, and `ESC O` plus one byte. A sequence no binding names is
+  dropped (D-40).
+- **Risks tab.** Each panel clamps the shared offset to its own length, so the shorter list stops at its last page
+  while the longer one scrolls (D-40).
+- **No terminal.** Started without a terminal, `streamrag tui`, and `streamrag` with no command, print the one
+  existing line that names `streamrag status` and exit 2 (D-40).
 
 ### State and who owns it
 
 | State | Owner | Decision |
 |---|---|---|
-| The cached summary, keyed by revision | Daemon | D-10 |
-| The feed: a ring of 100 events in memory (existing value) | Daemon, `streamrag/daemon/journal.py` (new) | D-18, D-21 |
-| The revision | The bridge; `daemon._graph_revision` is deleted | D-18 |
+| The cached summary, with the revision it was built from | Daemon | D-10 |
+| The feed: a ring of 100 events in memory (existing value), and its sequence counter | Daemon, `streamrag/daemon/journal.py` (new) | D-18, D-21 |
+| `instance` | Daemon, made at process start | D-40 |
+| The revision and the epoch | The bridge; `daemon._graph_revision` is deleted | D-18 |
+| The last results of `find_cycles` and `find_dead_code`, kept per graph generation | `streamrag/analysis.py` (new) | D-35 |
 | Layout and rendered frames | The painter thread of the dashboard | D-40 |
-| Status, feed and summary as last fetched | The poll thread of the dashboard, which only fetches | D-40 |
+| Status, events, `since`, `summary_revision`, `instance` and the summary as last fetched | The poll thread of the dashboard, which only fetches | D-40 |
 | One error line shown in the header | Published by the painter loop and the poll loop | D-40 |
 
 ### Limits
 
+The daemon owns the limits; the client has none (D-40).
+
 | Limit | Value | Kind | Decision |
 |---|---|---|---|
-| Files in the summary, `MAX_FILES` in `streamrag/overview.py` (new) | 160 | The number drawn today (`streamrag/tui/scene.py:18`) | D-40 |
+| Files in the summary, `MAX_FILES` in `streamrag/overview.py` (new) | 160 | Existing value: the balls drawn today (`streamrag/tui/scene.py:18`) | D-40 |
+| Links in the summary, `MAX_LINKS` in `streamrag/overview.py` (new) | 260 | Existing value: the tubes drawn today (`streamrag/tui/scene.py:19`) | D-40 |
+| Rows of `hubs`, `cycles` and `unused`, `MAX_ROWS` in `streamrag/overview.py` (new) | 60 | Existing value (`streamrag/tui/data.py:11`) | D-40 |
 | Shortest time between two summary builds | 5 s | Design constant | D-10 |
 | Feed length | 100 events | Existing value (`streamrag/daemon.py:260`) | D-18 |
 | Length of `about` | 200 characters | Set by D-40 | D-40 |
-| Summary build time on the 1,002-file project | under 100 ms | Target, recorded as `summary_ms` in `benchmarks/results/scale.json` (new file) | D-10 |
+| Length of `instance` | 8 hexadecimal characters | Design constant | D-40 |
+| Deadline of `ipc.ensure_daemon` for the dashboard | 15 s | Existing value (`streamrag/daemon_client.py:30`) | D-06 |
+| Largest reply the client accepts | 16 MiB | Design constant | D-06 |
+| Idle exit of the daemon | 3,600 s | Existing value (`streamrag/daemon.py:75`) | D-47 |
+| Summary build time for the pinned SciPy case of D-41 | under 100 ms | Target, recorded as `summary_ms` in `benchmarks/results/scale.json` (new file) | D-10 |
 
 ### Where things run
 
 - The summary is built on the daemon's event loop, which stays the single reader and writer of the graph. It is
-  cached by revision and rebuilt at most once per 5 s; the previous summary with its revision is served meanwhile
-  (D-10).
-- The summary reuses the cycle and unused-code results, which are memoised by revision in `streamrag/analysis.py` (new)
+  cached with the revision it was built from. The first one is built on the first request after `ready`. A rebuild
+  starts at most once per 5 s (design constant); the cached one is served meanwhile (D-10).
+- The summary reuses the cycle and unused-code results that `streamrag/analysis.py` (new) keeps per graph generation
   (D-10, D-35).
-- The summary stays withheld while indexing (D-05).
-- The painter thread owns layout and render; the poll thread only fetches (D-40).
+- The summary stays withheld while the state is `loading` or `indexing`. It is served while `degraded` (D-05, D-40).
+- The painter thread owns layout and render; the poll thread only fetches. Both loops catch every exception and
+  publish one error line shown in the header (D-40).
 - Search runs on a worker thread with an "asking" state (D-40).
 - Every client request, polls included, counts as activity, so an open dashboard keeps its daemon alive, and the
-  guide says so (D-40).
+  guide says so (D-40). The daemon measures the idle interval with `time.monotonic()` (D-47).
 - SIGTERM and SIGHUP restore the terminal (D-40).
 - Supported platforms are macOS, Linux and WSL (D-05).
 
@@ -306,14 +397,19 @@ Nothing in this section is built. Every file marked "new" does not exist today.
 
 | Deleted | Decision |
 |---|---|
-| The Sculta subprocess path in `scene.py` | D-40 |
+| `find_sculta`, `to_sculta`, `render_with_sculta`, `_without_background` and `render` in `streamrag/tui/scene.py` | D-40 |
 | `streamrag/tui/png.py` | D-40 |
-| `_without_background` | D-40 |
-| The setting `STREAMRAG_SCULTA` | D-40 |
+| The setting `STREAMRAG_SCULTA` and its row in `SETUP.md` | D-02, D-40 |
 | The Sculta check in `doctor` | D-40 |
+| The Sculta tip printed after a session | D-40 |
+| The sentence in the root `README.md`, and the sentence and figure text in the guide, that say the map uses Sculta | D-40 |
+| `MAX_BALLS`, `MAX_TUBES` and the 400 of `streamrag/tui/data.py:10` | D-40 |
 | `files[].symbols`, `files[].imports`, `files[].test` | D-40 |
-| `tui/data.py` as a file of the UI package | D-40 |
+| The name `counts.links` | D-40 |
+| `streamrag/tui/data.py` as a file of the UI package | D-40 |
 | `streamrag/daemon_client.py`, which the dashboard imports today | D-06 |
+| The ping fields `alive`, `indexing` and `instance`; ping's `revision` moves to the reply envelope | D-06 |
+| The request field `revision` of the `dashboard` command, replaced by `summary_revision` | D-10 |
 | The 120 s wait in `status` and `doctor` that ends in a "did not start" message | D-05 |
 
 The figures of this guide stay modelled in Sculta. That is a documentation tool, not a run-time dependency (D-40).
@@ -322,57 +418,90 @@ The figures of this guide stay modelled in Sculta. That is a documentation tool,
 
 | Id | Question | Answer | Decision |
 |---|---|---|---|
-| dashboard-A1 | Who owns the summary code? | The daemon side: it moves from `tui/data.py` to `streamrag/overview.py`, and `streamrag/tui/` holds client code only. | D-40 |
-| dashboard-A2 | Is the summary a public format? | Yes: it is versioned with `schema: 1`, documented field by field, and printed by `status --json`. | D-40 |
-| dashboard-A3 | What do clients do while the index is being built? | They read `state` from ping and print `indexing n of m` with no failure deadline; the summary stays withheld. | D-05 |
-| dashboard-A4 | Where is the summary computed? | On the daemon's event loop, cached by revision and rebuilt at most once per 5 s (design constant). | D-10 |
+| dashboard-A1 | Who owns the summary code? | The daemon side: it moves from `streamrag/tui/data.py` to `streamrag/overview.py`, and `streamrag/tui/` holds client code only. | D-40 |
+| dashboard-A2 | Is the summary a public format? | Yes: it is documented field by field and printed by `status --json` inside an envelope whose `schema: 1` versions the envelope and the summary together. The summary object has no `schema` field. | D-40 |
+| dashboard-A3 | What do clients do while the index is being built? | They read `state` from ping and print `loading saved index` or `indexing n of m` with no failure deadline; the summary stays withheld while `loading` or `indexing`. | D-05 |
+| dashboard-A4 | Where is the summary computed? | On the daemon's event loop, cached with the revision it was built from and rebuilt at most once per 5 s (design constant). The client sends back `summary_revision`. | D-10 |
 | dashboard-A5 | Does an open dashboard keep the daemon alive? | Yes: every client request, polls included, counts as activity, and the guide says so. | D-40 |
 | dashboard-A6 | Is Sculta used at run time? | No: the built-in renderer is the only renderer, and Sculta remains only as the tool that draws this guide's figures. | D-40 |
-| dashboard-A7 | How many files are sent, against how many are drawn? | One limit, `MAX_FILES = 160` in `overview.py`, with totals so the panel prints "showing N of M files". | D-40 |
+| dashboard-A7 | How many files are sent, against how many are drawn? | The daemon owns three limits in `streamrag/overview.py`: `MAX_FILES = 160`, `MAX_LINKS = 260` and `MAX_ROWS = 60`. The client has none, and the panel prints "showing N of M files" from `totals`. | D-40 |
 | dashboard-A8 | Which thread owns what, and what happens when one fails? | The painter thread owns layout and render, the poll thread only fetches, and both catch every exception and publish one error line in the header. | D-40 |
-| dashboard-A9 | What is the feed contract? | Events carry a sequence number and are fetched with `since`; kinds are `query`, `edit` and `delete`; `about` is capped at 200 characters; an unknown kind is drawn generically. | D-40 |
+| dashboard-A9 | What is the feed contract? | Events carry a sequence number that starts at 1 in each daemon process and are fetched with `since`; the client compares `instance`; kinds are `query`, `edit` and `delete`; `about` is capped at 200 characters; an unknown kind is drawn generically. | D-40 |
 | dashboard-A10 | What does the dashboard do on a version mismatch, and where do warnings go? | `ipc.ensure_daemon` applies the one version rule, an error reply is printed as it is, and `too_broad` and `skipped_by_cap` are header warnings. | D-06 |
 
 ## How to check
 
 From D-40:
 
-- `grep -rn "streamrag.tui" streamrag/daemon streamrag/overview.py` prints nothing (both paths are new).
+- `grep -rn "streamrag.tui" streamrag/daemon streamrag/overview.py` is empty (both paths are new).
 - `ls streamrag/tui/png.py` fails.
-- `grep -rni sculta streamrag` prints nothing.
-- A test asserts the dashboard reply has `schema == 1`, at most 160 files, and totals.
-- A test sends a request with `since=n` and gets only later events.
-- A test removes a file and finds a `delete` event in the feed.
-- A test draws an event of an unknown kind and an `{ok: false}` reply, and both appear as text.
-- A test makes the painter's render raise; the loop publishes an error line and keeps running.
+- `grep -rni sculta streamrag README.md SETUP.md` is empty.
+- `grep -n "MAX_" streamrag/tui/*.py` is empty.
+- `status --json` has `schema == 1`, and its summary has no `schema` key, at most 160 files, at most 260 links, and
+  `totals`.
+- A fixture with one cycle of three files gives one `cycles` entry with three `files` and an `example`, and the
+  Risks tab prints full relative paths.
+- A request with `since=n` returns only later events, and a file removal produces a `delete` event.
+- A fake daemon serves revision 5 with `summary_revision` 4, then 5: the client sends 4, then receives the new
+  summary.
+- A fake daemon whose `instance` changes: the client's next request has `since == 0` and a null `summary_revision`.
+- An event of an unknown kind and an `{ok: false}` reply are drawn as text.
+- A painter loop whose render raises publishes an error line and keeps running.
+- `split_keys(b"\x1b[5~a")` returns `["\x1b[5~", "a"]`, and typing PageUp into the search box leaves it unchanged.
+- With the spin paused and no new data, the screen is drawn 0 times in 1 s.
+- With 3 cycles and 60 unused rows at offset 40, the cycles panel still shows its 3 rows.
+- `streamrag tui` with stdin not a terminal exits 2.
 
 From D-10:
 
-- Two dashboard requests 1 s apart after two revision bumps call the summary builder once.
-- `benchmarks/results/scale.json` (new file) contains `summary_ms` for the 1,002-file project (target: under 100 ms).
+- Two dashboard requests 1 s apart after two revision bumps call the summary builder once. The second result carries
+  a `summary_revision` below the envelope `revision`. A request that sends that `summary_revision` back receives no
+  `summary`.
+- A fake daemon that accepts and never answers gives outcome `Timeout`.
+- `benchmarks/results/scale.json` (new file) contains `summary_ms` for the pinned SciPy case of D-41 (target: under
+  100 ms).
 
 From D-05:
 
-- With a fake daemon in state `indexing` (3 of 10), `status` prints `indexing 3 of 10`.
-- With the same fake daemon, `status --json` returns within 1 s with `state == "indexing"` and a null summary.
+- With a fake daemon in state `indexing` (3 of 10), `status` prints `indexing 3 of 10`, and `status --json` returns
+  within 1 s with `schema == 1`, `state == "indexing"` and a null summary.
+- With a fake daemon in state `loading`, `status` prints `loading saved index` and `status --json` has a null
+  summary.
+- With a fake daemon in state `degraded` and reason `index_failed`, `status` prints a header line that contains
+  `index_failed` and then the summary. `status --json` has `state == "degraded"`, `reasons == ["index_failed"]` and
+  a summary object with no `schema` key.
 - The not-running message appears only when the start fails.
 
 From D-06:
 
-- `grep -n "socket\." streamrag/mcp_server.py streamrag/tui streamrag/cli.py` prints nothing.
-- A fake daemon with a newer protocol produces `version_mismatch` and receives no shutdown.
+- `grep -rn "socket\." streamrag/mcp_server.py streamrag/tui streamrag/cli.py` is empty.
+- `grep -rn "daemon_client" streamrag hooks scripts benchmarks tests` is empty.
+- A fake daemon with a newer version and `protocol: 2` gives `version_mismatch` and receives no `shutdown`.
+- `ping` returns exactly the fifteen field names listed under [The `dashboard` command](#the-dashboard-command).
 
 From D-35:
 
-- Three files linked pairwise both ways return one component of three files.
-- Two calls at one revision run the cycle algorithm once.
+- Three files linked pairwise both ways return one `Cycle` whose `files` has three entries and whose `example` has
+  three entries, first equal to last.
+- Two calls of `find_cycles` with no graph change between them run the algorithm once, and a call after one
+  `add_edge` runs it again.
 
 From D-18:
 
-- A file removal bumps the revision.
-- `grep -rn "_graph_revision" streamrag` prints nothing.
+- A file removal raises the revision by 1 and writes one journal entry.
+- The first index of a six-file fixture leaves the journal and the feed empty.
+- `grep -rnE "_apply_content|_process_file_change|_graph_revision|\._session_changes|get_session_changes|DebounceTier|_debounce_" streamrag`
+  is empty.
 
 From D-02:
 
-- `resolve_project` called from `repo/`, `repo/sub` and a symlink to `repo` gives one id, so the dashboard and the
-  agents reach one daemon.
+- A test builds `repo/` with a `.git` folder, `repo/sub` and a symbolic link `link -> repo`. `resolve_project()` from
+  `repo` and from `repo/sub`, `resolve_project(explicit="link")` and `resolve_project(explicit="repo/sub")` give one
+  id, so the dashboard and the agents reach one daemon.
+- A test collects `STREAMRAG_[A-Z_]+` from `streamrag`, `hooks`, `scripts`, `bin` and `install.sh` and asserts the
+  set equals the names in SETUP.md's settings table, so `STREAMRAG_SCULTA` is in neither.
+
+From D-47:
+
+- A test patches `time.time` to jump forward 2 hours and the daemon keeps running; with `STREAMRAG_IDLE_SECONDS=1`
+  and no request it exits within 3 s.

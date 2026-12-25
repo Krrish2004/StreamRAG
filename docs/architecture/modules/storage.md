@@ -14,6 +14,8 @@ Terms used on this page:
 - **State file**: the JSON file `~/.claude/streamrag/graph_<id>.json` that holds a saved graph.
 - **Project id**: the 12 hexadecimal characters in the state file's name, a hash of the project path.
 - **Stamp**: the fields at the top of a state file that say which code wrote it and for which project.
+- **Record**: the one JSON object a state file holds in the target design.
+- **Epoch**: 12 random hexadecimal characters the bridge takes each time it is created empty (target, D-18).
 
 | File | What it holds |
 |---|---|
@@ -27,6 +29,8 @@ Terms used on this page:
 
 The figure shows the target. Today the daemon saves on its event loop with no sync, the MCP server, hooks and scripts
 also read the file, a hook and a script also write it, and source text is saved, as the next section describes.
+The figure leaves out one exception: the CLI deletes the file in `reindex` and `stop --all` while it holds the
+instance lock, and never reads it (D-04).
 
 ## Today
 
@@ -136,21 +140,24 @@ Invariants a caller gets:
 
 | Situation | Today | Target |
 |---|---|---|
-| State file missing | `load_project_state` returns `None`; the daemon indexes from nothing (`streamrag/storage/memory.py:228-229`; `streamrag/daemon.py:311-312`) | Loading returns `(None, missing)`; the daemon indexes from nothing (D-39) |
-| State file holds valid JSON that is not an object, for example `[]` | `deserialize_graph` raises `AttributeError` at `data.get` (`streamrag/storage/memory.py:73`). The error is not in the caught list (`streamrag/storage/memory.py:235`), so `load_project_state` raises and the file stays. The daemon's call has no handler (`streamrag/daemon.py:309-310`). Checked by running `load_project_state` on such a file in a temporary home | Loading returns `(None, corrupt)` and leaves the file; the daemon logs it and overwrites it at its next save (D-39) |
-| State file is not valid JSON or lacks a required key | Any reader logs a warning and deletes it (`streamrag/storage/memory.py:235-243`) | Loading returns `(None, corrupt)` and leaves the file; the daemon logs it and overwrites it at its next save (D-39) |
-| State file written by newer code | `ValueError`, then the reader deletes it (`streamrag/storage/memory.py:74-78`, `:235-243`); a test asserts the deletion (`tests/test_storage_memory.py:561-570`) | Loading returns `(None, other_version)` and leaves the file on disk; the daemon indexes from nothing and overwrites it at its next save (D-39) |
+| State file missing | `load_project_state` returns `None`; the daemon indexes from nothing (`streamrag/storage/memory.py:228-229`; `streamrag/daemon.py:311-312`) | `read_record` returns `(None, missing)`; the daemon logs the reason and indexes from nothing (D-39) |
+| State file holds valid JSON that is not an object, for example `[]` | `deserialize_graph` raises `AttributeError` at `data.get` (`streamrag/storage/memory.py:73`). The error is not in the caught list (`streamrag/storage/memory.py:235`), so `load_project_state` raises and the file stays. The daemon's call has no handler (`streamrag/daemon.py:309-310`). Checked by running `load_project_state` on such a file in a temporary home | `read_record` returns `(None, corrupt)` and leaves the file; the daemon logs the reason, indexes from nothing and overwrites the file at its next save (D-39) |
+| State file is not valid JSON or lacks a required key | Any reader logs a warning and deletes it (`streamrag/storage/memory.py:235-243`) | `read_record` returns `(None, corrupt)` and leaves the file; the daemon logs the reason, indexes from nothing and overwrites the file at its next save (D-39) |
+| State file written by newer code | `ValueError`, then the reader deletes it (`streamrag/storage/memory.py:74-78`, `:235-243`); a test asserts the deletion (`tests/test_storage_memory.py:561-570`) | `read_record` returns `(None, other_version)` and leaves the file on disk; the daemon logs the reason, indexes from nothing and overwrites the file at its next save (D-39) |
 | State file written by older code | Loaded; the layout is guessed from which keys exist (`streamrag/storage/memory.py:102-110`) | Same as newer code: reason `other_version`, index from nothing, no migration (D-39) |
-| State file cannot be read (`IOError`) | The reader tries to delete it and ignores a failed delete (`streamrag/storage/memory.py:235-243`) | Loading never deletes or renames a file (D-39) |
-| State file belongs to another project path | Not detected: `project_path` is written and never read (`streamrag/storage/memory.py:209`) | Loading returns `(None, wrong_project)` (D-39, D-02) |
-| State file older than 24 hours | Ignored by the daemon and the hook fallback; the project is indexed from nothing (`streamrag/daemon.py:309-312`). The MCP server, `pre_compact.py` and the scripts load it at any age (`streamrag/mcp_server.py:215`) | No age rule. A file with a matching stamp is used, and content hashes decide which files are parsed again (D-39) |
-| A save raises | Warning in the log; the dirty flag stays set and the save is tried again on the next pass (`streamrag/daemon.py:664-668`) | Ping carries `last_save_error`; three failed saves in a row set state `degraded` with reason `save_failing` (D-39, D-20) |
-| The process is killed during a save | The `*.tmp` file stays; only a Python exception removes it (`streamrag/storage/memory.py:212-219`) | Leftover `*.tmp` files are removed at daemon start (D-39) |
-| The machine loses power after a save | No sync before `os.replace` (`streamrag/storage/memory.py:214-216`) | The temporary file is synced to disk before `os.replace` (D-39) |
-| The daemon crashes between saves | Changes since the last save are lost; at restart the hash check parses the changed files again (`streamrag/daemon.py:517`) | The same promise, stated: a cache at most 60 s behind; a crash costs parsing again the files whose hashes differ (D-39) |
-| The daemon does not answer the hook in 8 s | The hook builds its own graph and overwrites the state file (`hooks/scripts/on_file_change.py:193`, `:206`, `:119`) | The hook exits 0 with empty output; it never loads or saves a graph (D-23) |
-| The daemon is unreachable for the MCP server | The server loads the state file, or a daemon snapshot, and runs the tool locally (`streamrag/mcp_server.py:179-221`, `:260-262`) | The proxy holds no graph and returns an MCP error; no client reads the state file (D-07) |
-| A saved link names a node that is not in the file | `add_edge` stores it (`streamrag/graph.py:164-170`) | The loader drops and counts such links, and `status` reports the count (D-34) |
+| State file cannot be read (`IOError`) | The reader tries to delete it and ignores a failed delete (`streamrag/storage/memory.py:235-243`) | `read_record` returns `(None, unreadable)`; it never deletes, renames or writes a file (D-39) |
+| State file of any size | The file is read whole with no size check (`streamrag/storage/memory.py:232-233`) | `read_record` checks the size with `os.path.getsize` before reading; over `MAX_STATE_BYTES` = 1 GiB (design constant) it returns `(None, too_large)` (D-39) |
+| State file belongs to another project path | Not detected: `project_path` is written and never read (`streamrag/storage/memory.py:209`) | `read_record` returns `(None, wrong_project)` (D-39, D-02) |
+| State file older than 24 hours | Ignored by the daemon and the hook fallback; the project is indexed from nothing (`streamrag/daemon.py:309-312`). The MCP server, `pre_compact.py` and the scripts load it at any age (`streamrag/mcp_server.py:215`) | No age rule. A record with a matching stamp is used; content hashes per file and the tier rule of D-37 decide which files are parsed again (D-39) |
+| A save raises | Warning in the log; the dirty flag stays set and the save is tried again on the next pass (`streamrag/daemon.py:664-668`) | Ping carries `last_save_error`; three failed saves in a row (design constant) set state `degraded` with reason `save_failing`; one successful save clears both (D-39, D-20) |
+| The process is killed during a save | The `*.tmp` file stays; only a Python exception removes it (`streamrag/storage/memory.py:212-219`) | The temporary file has the fixed name `graph_<id>.json.tmp`; the next save overwrites a leftover, and nothing sweeps temporary files (D-39, D-21) |
+| The machine loses power after a save | No sync before `os.replace` (`streamrag/storage/memory.py:214-216`) | `write_record` calls `os.fsync` on the temporary file before `os.replace` (D-39) |
+| The daemon crashes between saves | Changes since the last save are lost; at restart the hash check parses the changed files again (`streamrag/daemon.py:517`) | A save starts at most 60 s (existing value) after a change. A crash costs parsing again the files whose hashes differ, and the journal of the crashed run: the record on disk has `final: false`, so the next start takes a new epoch and an empty journal (D-39, D-18) |
+| The daemon stops on `shutdown` or on exit | `_save_if_dirty` runs once on the event loop (`streamrag/daemon.py:802`, `:1891`, `:1914`) | Shutdown waits for the write in flight, then writes once more with `final: true` and waits at most 10 s (design constant) before it releases the instance lock; after 10 s it logs `save_abandoned` and exits. With nodes on the relink queue it writes nothing, so the next start loads a record that is not final (D-39, D-21) |
+| The daemon does not answer the hook in 8 s | The hook builds its own graph and overwrites the state file (`hooks/scripts/on_file_change.py:193`, `:206`, `:119`) | The hook sends one `notify_change` with a 2 s budget (design constant), exits 0 with empty output on every failure, and never loads or saves a graph (D-23) |
+| The daemon is unreachable for the MCP server | The server loads the state file, or a daemon snapshot, and runs the tool locally (`streamrag/mcp_server.py:179-221`, `:260-262`) | The proxy holds no graph. It runs `ipc.ensure_daemon` once inside the call's deadline and sends the request once; when the daemon is still unreachable the tool result has `isError: true` and starts with `not_running:`. The proxy, the CLI and the dashboard never read the state file (D-07) |
+| A saved link names a node that is not in the file | `add_edge` stores it (`streamrag/graph.py:164-170`) | `from_state` adds each link with `add_edge`; a link that `add_edge` refuses is dropped and counted in the ping field `dropped_links`, which `status` prints when it is not 0 (D-39, D-34, D-05) |
+| The state directory is created | `os.makedirs` with no mode argument (`streamrag/storage/memory.py:204`; `streamrag/daemon.py:169-170`) | `streamrag/paths.py` (new) creates the state directory with mode 0700 and sets 0700 on an existing one. The daemon calls `os.umask(0o077)` before it creates anything, so the state file and its temporary file have mode 0600 (D-47) |
 
 ## Problems
 
@@ -158,111 +165,185 @@ Invariants a caller gets:
 |---|---|---|---|
 | A reader deletes a state file written by newer code | `streamrag/storage/memory.py:74-78`, `:235-243`; `tests/test_storage_memory.py:561-570` | High | D-39 |
 | A state file whose JSON is not an object raises `AttributeError` out of the loader, and the daemon's call has no handler | `streamrag/storage/memory.py:73`, `:235`; `streamrag/daemon.py:309-310` | Medium | D-39 |
-| Every reader deletes a file it cannot use, and most readers do not own the file | `streamrag/storage/memory.py:177-185`, `:235-243`; `streamrag/mcp_server.py:215`; `hooks/scripts/pre_compact.py:29`; `scripts/query_graph.py:45` | High | D-39 |
+| Every reader deletes a file it cannot use, and most readers do not own the file | `streamrag/storage/memory.py:177-185`, `:235-243`; `streamrag/mcp_server.py:215`; `hooks/scripts/pre_compact.py:29`; `scripts/query_graph.py:45` | High | D-39, D-07, D-23 |
 | Three writers replace the same file with no lock; the hook fallback writes a graph of at most 200 files over the daemon's | `streamrag/daemon.py:665`; `hooks/scripts/on_file_change.py:73`, `:119`; `scripts/init_graph.py:54` | High | D-39, D-23, D-12 |
 | The 24-hour rule discards a valid file although per-file hashes already say which files are current | `streamrag/storage/memory.py:247-259`; `streamrag/daemon.py:309-312`, `:517` | Medium | D-39 |
 | The file records no StreamRAG version and no parser tier, so unchanged files are never parsed again after an upgrade or after a better parser becomes available | `streamrag/storage/memory.py:44-58` | Medium | D-39, D-37 |
-| The age rule is applied by two callers and skipped by the rest | `streamrag/daemon.py:309`; `hooks/scripts/on_file_change.py:43`; `streamrag/mcp_server.py:215`; `hooks/scripts/pre_compact.py:29`; `scripts/dump_graph.py:22` | Medium | D-39, D-07 |
-| Save and load run on the daemon's event loop | `streamrag/daemon.py:310`, `:670-675`; `streamrag/storage/memory.py:208-216` | Medium | D-10, D-39 |
+| The age rule is applied by two callers and skipped by the rest | `streamrag/daemon.py:309`; `hooks/scripts/on_file_change.py:43`; `streamrag/mcp_server.py:215`; `hooks/scripts/pre_compact.py:29`; `scripts/dump_graph.py:22` | Medium | D-39, D-07, D-23, D-12 |
+| Save and load run on the daemon's event loop. The load is a plain call made before the socket opens, and the save is a plain call from five places | `streamrag/daemon.py:310`, `:368-372`, `:1838-1842`, `:661-668`, `:563`, `:675`, `:802`, `:1891`, `:1914`; `streamrag/storage/memory.py:208-216` | Medium | D-10, D-20, D-39 |
 | Full source text is copied into the home folder, although the bridge already works without it | `streamrag/storage/memory.py:49-52`; `streamrag/bridge/_original.py:32`, `:474-479`, `:487-491` | Medium | D-28, D-39 |
 | Three sets say which files are indexed | `streamrag/storage/memory.py:48-53`, `:102-112`; `streamrag/daemon.py:604`; `hooks/scripts/on_file_change.py:70` | Medium | D-39, D-27 |
-| The project id is computed in four places from `abspath` or the raw path, so a symlinked project gets a second state file | `streamrag/storage/memory.py:193`; `streamrag/daemon.py:191`, `:392`; `streamrag/mcp_server.py:56-66` | Medium | D-02 |
+| The project id is computed in six places in four files from `abspath` or the raw path, so a project named through a symbolic link gets a second state file | `streamrag/storage/memory.py:193`; `streamrag/daemon.py:191`, `:392`; `streamrag/mcp_server.py:58`, `:66`; `hooks/scripts/pre_user_prompt.py:131` | Medium | D-02 |
 | `project_path` and `saved_at` are written and never read | `streamrag/storage/memory.py:209-210` | Low | D-02, D-39 |
 | Per-session files have one writer, a script, and nothing deletes a readable one; the session id enters the file name unchecked | `streamrag/storage/memory.py:148-185`; `scripts/init_graph.py:52` | Low | D-39, D-22 |
 | Temporary files leak when the process is killed, and nothing syncs before the move | `streamrag/storage/memory.py:212-219` | Low | D-39 |
-| A save that always fails is retried each pass and reported only in the log | `streamrag/daemon.py:664-668` | Low | D-39 |
+| Temporary files get random names in a directory every project shares, so no rule tells one project's leftover from another daemon's write in flight | `streamrag/storage/memory.py:198`, `:212` | Low | D-39, D-21 |
+| The state file is read whole with no size limit | `streamrag/storage/memory.py:232-233` | Medium | D-39 |
+| The state directory is created with no mode | `streamrag/storage/memory.py:204`; `streamrag/daemon.py:169-170` | Low | D-47 |
+| A save that always fails is retried each pass and reported only in the log | `streamrag/daemon.py:664-668` | Low | D-39, D-20 |
 | The format number is never used to choose a layout; no code says what versions 1, 2 and 3 mean | `streamrag/storage/memory.py:17`, `:73`, `:102-110` | Low | D-39 |
-| The module reads and writes private attributes of the bridge, the graph and the versioned graph, and returns live references | `streamrag/storage/memory.py:23`, `:35`, `:48-63`, `:103-143` | Low | D-27, D-34 |
-| A loaded bridge carries no registry; the daemon adds its own and every other caller gets a default one built on first use | `streamrag/storage/memory.py:100`; `streamrag/daemon.py:313-314`; `streamrag/bridge/_original.py:172-182` | Low | D-37, D-39 |
-| Loading scans for a duplicate on every link | `streamrag/storage/memory.py:92-98`; `streamrag/graph.py:164-168` | Low | D-39, D-34 |
-| The disk format is also the wire format of `get_graph_snapshot` | `streamrag/daemon.py:780-784`; `streamrag/mcp_server.py:191-195` | Low | D-07 |
-| The module docstring says "hook state persistence" | `streamrag/storage/memory.py:1` | Low | D-43 |
+| The module imports the bridge and the graph, and reads and writes private attributes of the bridge, the graph and the versioned graph | `streamrag/storage/memory.py:11-13`, `:23`, `:35`, `:48-63`, `:103-143` | Low | D-27, D-34, D-39 |
+| The record is built from live objects: node and link `properties`, `_module_file_index` and `_resolution_stats` are passed by reference, so the record is not safe to hand to a worker thread | `streamrag/storage/memory.py:31`, `:41`, `:55`, `:57` | Medium | D-39, D-34 |
+| A loaded bridge carries no registry; the daemon adds its own and every other caller gets a default one built on first use | `streamrag/storage/memory.py:100`; `streamrag/daemon.py:313-314`; `streamrag/bridge/_original.py:172-182` | Low | D-37, D-27, D-39 |
+| Loading scans for a duplicate on every link | `streamrag/storage/memory.py:92-98`; `streamrag/graph.py:164-168` | Low | D-34, D-39 |
+| The disk format is also the wire format of `get_graph_snapshot` | `streamrag/daemon.py:780-784`; `streamrag/mcp_server.py:191-195` | Low | D-07, D-22 |
+| The module docstring says "hook state persistence" | `streamrag/storage/memory.py:1` | Low | D-39 |
 
 ## Target design
 
-None of this section is built.
+None of this section is built. D-39 is phase 11 of "Order of work" in [decisions.md](../decisions.md).
 
-**Role.** The state file becomes the daemon's cache (D-39). The daemon is the only writer and holds its instance lock for
-as long as it owns the file (D-39). No hook, script or client reads or writes it (D-39, D-07, D-23).
+**Role.** The state file is the daemon's cache (D-39). The daemon is the only writer and holds its instance lock for
+as long as it owns the file (D-39). No hook, script, proxy or CLI reads or writes it (D-39, D-07, D-23). One exception
+is deletion: the CLI deletes the file in `reindex` and `stop --all`, only while it holds the instance lock, and never
+reads it (D-04).
 
 **Files.**
 
 | File | Role | Decision |
 |---|---|---|
-| `streamrag/storage/memory.py` | Kept. File IO only, for one record | D-39 |
-| `streamrag/paths.py` (new) | Owns the state directory (`~/.claude/streamrag`, override `STREAMRAG_STATE_DIR`), the project id `sha256(realpath)[:12]` and the name of the state file | D-02 |
-| `streamrag/daemon/save.py` (new; `streamrag/daemon.py` becomes a package) | The dirty flag and the write in a worker thread | D-21 |
-| `streamrag/bridge/` | New methods: `export_state()` produces the record; `DeltaGraphBridge.from_state()` reads it | D-27, D-39 |
+| `streamrag/storage/memory.py` | Kept. File IO for one record and nothing else: `read_record` and `write_record`. It imports neither the bridge nor the graph | D-39 |
+| `streamrag/paths.py` (new) | Owns the state directory (`~/.claude/streamrag`, override `STREAMRAG_STATE_DIR`), the project id `sha256(realpath)[:12]`, the state file name `graph_<id>.json` and its temporary name `graph_<id>.json.tmp` | D-02 |
+| `streamrag/daemon/save.py` (new; `streamrag/daemon.py` becomes a package) | The only caller of `read_record` and `write_record`. It reads the saved state at start, builds the record, turns a loaded record into a bridge and a journal, and owns the dirty flag, every save trigger, the write in a worker thread, `last_save_error` and the `save_failing` count | D-21, D-39 |
+| `streamrag/daemon/journal.py` (new) | `journal.export_state()` produces the journal part; `Journal.from_state()` reads it | D-18, D-21, D-39 |
+| `streamrag/bridge/` | `bridge.export_state()` produces the graph part; `DeltaGraphBridge.from_state(state, registry)` reads it | D-27, D-39 |
 
-**Public surface.**
+**Public surface.** The module has two functions (D-39).
 
-- Saving takes the record from `bridge.export_state()` (D-39). The record is built on the event loop and written in a
-  worker thread: a temporary file, a sync to disk, then `os.replace` (D-39, D-10).
-- Loading has no side effects and returns `(bridge or None, reason)`. The reason is `missing`, `corrupt`,
-  `other_version` or `wrong_project`. Loading never deletes or renames a file (D-39).
-- Storage uses the bridge's public surface and no underscore attribute (D-27).
-- `save_project_state` and `load_project_state` are called only from the daemon package (D-39).
+- `read_record(path) -> (record or None, reason)`. It has no side effects: it never deletes, renames or writes a
+  file.
+- `write_record(path, data: bytes)`. It writes the bytes to `graph_<id>.json.tmp`, a fixed name beside the state
+  file, calls `os.fsync` on it, then moves it into place with `os.replace`. On failure it removes the temporary file
+  and raises.
+- The path comes from `streamrag/paths.py` (new) (D-02).
+- `streamrag/daemon/save.py` (new) is the only caller of both functions (D-39).
+- The bridge's part of the record goes through `export_state()` and `from_state()`; no code outside the bridge
+  package reads an underscore attribute of the bridge (D-27).
 
-**The record.**
+| Reason from `read_record` | When | Decision |
+|---|---|---|
+| `ok` | The record is returned | D-39 |
+| `missing` | No file at the path | D-39 |
+| `unreadable` | `OSError` on open or read | D-39 |
+| `too_large` | The file is over `MAX_STATE_BYTES` = 1 GiB (design constant), checked with `os.path.getsize` before reading | D-39 |
+| `corrupt` | Not JSON, JSON that is not an object, or a stamp key missing | D-39 |
+| `other_version` | `format` or `streamrag_version` differs from the running code, older or newer | D-39 |
+| `wrong_project` | `project_path` differs from the resolved project | D-39, D-02 |
 
-| In the file | Decision |
-|---|---|
-| Stamp `{format: 4, streamrag_version, project_path}` | D-39, D-02 |
-| `saved_at` | D-39 |
-| Nodes | D-39 |
-| Links, each with `via` (the rule that created the link) | D-39, D-33 |
-| Per file `{hash, tier}`, where tier is the parser that produced the file's nodes | D-39, D-37 |
-| Revision (one whole number that grows by 1 per applied change) | D-39, D-18 |
-| Journal (a ring of 500 applied changes, a design constant) | D-39, D-18 |
+**The record.** One JSON object with a stamp, two flags and two parts with separate owners (D-39).
+
+| In the file | Owner | Decision |
+|---|---|---|
+| Stamp `{format: 4, streamrag_version, project_path}` | `streamrag/daemon/save.py` (new) | D-39, D-02 |
+| `saved_at` | `streamrag/daemon/save.py` (new) | D-39 |
+| `final`: true only for the save made by the shutdown path | `streamrag/daemon/save.py` (new) | D-39 |
+| Graph part: nodes | `bridge.export_state()` | D-39, D-34 |
+| Graph part: links, each with `via` (the rule that created the link) | `bridge.export_state()` | D-39, D-33 |
+| Graph part: per file `{hash, tier}`, where tier is `ast`, `native` or `tree-sitter` | `bridge.export_state()` | D-39, D-37 |
+| Graph part: the revision | `bridge.export_state()` | D-39, D-18 |
+| Graph part: the epoch | `bridge.export_state()` | D-39, D-18 |
+| Journal part: the entries, a ring of 500 (design constant) | `journal.export_state()` | D-39, D-18 |
+| Journal part: `dropped_through`, the revision of the newest entry the ring has dropped | `journal.export_state()` | D-39, D-18 |
+
+The bridge never holds the journal (D-39).
 
 | Not in the file | Decision |
 |---|---|
-| Source text | D-39, D-28 |
+| Source text; the graph's own nodes are the previous version of a file | D-39, D-28 |
 | The module index; it is rebuilt from tracked files on load | D-39, D-32 |
 | The dependency index | D-39 |
-| Resolution statistics; they are counted from links per `via` on demand | D-39, D-33 |
+| Resolution statistics | D-39 |
 | A version vector | D-39, D-18 |
+| Link confidence; it is a property derived from `via` | D-34 |
 
 One file set replaces the three used today (D-39).
 
-**Validity.** The file is used when its stamp matches the running code and the resolved project. Every other stamp,
-older or newer, means index from nothing, and the daemon overwrites the file at its next save (D-39). A corrupt file
-is logged and overwritten the same way (D-39). There is no age rule, no migration code and no guessing of the format
-from its shape (D-39). After a load, content hashes per file decide what is parsed again (D-39). A file whose stored
-tier is `tree-sitter` while the Node parser is running is parsed again at start (D-37). Because node names change, the
-format number is raised and projects index once more (D-36).
+**Validity.** The record is used when `read_record` returns `ok`: the stamp matches the running code and the resolved
+project. Every other reason means index from nothing: the daemon logs the reason and overwrites the file at its next
+save (D-39). There is no age rule, no migration code and no guessing of the format from its shape (D-39). After a
+load, content hashes per file decide what is parsed again, together with the tier rule (D-39). The tier rule: each
+time the Node parser enters `running`, the daemon puts every file whose stored tier is `tree-sitter` and whose
+extension is one of the eight JavaScript and TypeScript extensions on the indexer's work queue (D-37). Rust, C, C++
+and Java files always have tier `tree-sitter` and are not parsed again by this rule (D-37). An answer that touches a
+TypeScript or JavaScript file stored with tier `tree-sitter` carries a `fallback_parser` notice (D-08). Hashes are
+compared only within one tier (D-28). Node names change in D-36, so the format number is raised and projects index
+once more (D-36, D-39).
 
-**Loading.** Links are added through a trusted bulk path with no duplicate scan (D-39). A link whose endpoint is
-missing is dropped and counted, and `status` reports the count (D-34). A restart reconciles only the files whose hash
-differs (D-31).
+**Loading.** The daemon takes the instance lock, opens the socket, and only then reads the saved state (D-20). The
+read, the decode and `from_state` run in the loop's thread pool and build a bridge that no other code holds; the loop
+swaps it in with one assignment (D-10, D-20). `state` is `loading` until the swap, and ping is answered during the
+load (D-10). For `ok`, `streamrag/daemon/save.py` (new) calls `DeltaGraphBridge.from_state(graph part, registry)` and
+`Journal.from_state(journal part)` (D-39, D-27). Each raises `ValueError` on a malformed part, and the reason is then
+`corrupt` (D-39). `from_state` adds nodes with `add_node` and links with `add_edge`. The duplicate check is a set
+lookup. There is no separate bulk path (D-39, D-34). A link that `add_edge` refuses is dropped and counted; the count
+is the ping field `dropped_links`, and `status` prints it when it is not 0 (D-34, D-05). The index pass that follows
+compares hashes and parses only the files that differ (D-20). A restart with one changed file relinks only the nodes
+that the rules of D-31 select (D-31).
 
-**State this module owns.** The state file `graph_<id>.json` and its temporary files. Leftover `*.tmp` files are
-removed at daemon start (D-39). Files named with the old hash are orphaned once and removed by `streamrag stop --all`
-(D-02).
+**Epoch.** `from_state` restores the epoch its argument holds and takes a new one when the argument holds none
+(D-39). `streamrag/daemon/save.py` (new) passes the epoch on only from a record with `final: true`. For a record with
+`final: false` it removes the epoch from the graph part before the call: the graph, hashes, tiers and revision are
+loaded, the bridge takes a new epoch, and the journal starts empty (D-39). After a load it writes the record once
+with `final: false` before the index pass starts, so a record marked final is on disk only while no daemon runs
+(D-39). Clients that hold revision numbers compare the epoch (D-26).
+
+**Saving.** Three triggers, all in `streamrag/daemon/save.py` (new), and no other code saves (D-39, D-21):
+
+1. A timer every 60 s (existing value, `streamrag/daemon.py:84`) when the dirty flag is set.
+2. The end of an index run, first or retried.
+3. Shutdown. The `shutdown` command, idle exit, SIGTERM and SIGINT run one shutdown path.
+
+The record is encoded with `json.dumps` on the event loop. The worker thread receives bytes only, so the saved record
+shares no object with the live graph or the live journal (D-39, D-10). One write is in flight at a time. A trigger
+that arrives during a write starts no second write; a change after the encode sets the dirty flag again and the next
+timer tick saves it (D-39). The dirty flag is cleared when the record is encoded and set again when the write fails
+(D-39). Shutdown waits for the write in flight, then encodes and writes once more with `final: true`, whether or not
+the flag is set. It waits at most 10 s (design constant) for that write before it releases the instance lock; after
+10 s it logs `save_abandoned` and exits (D-39). No record is encoded while `bridge.pending_relinks` is above 0,
+because `export_state()` raises `RuntimeError` then (D-27). A timer tick in that state is skipped. A shutdown in that
+state writes nothing, so the next start loads a record that is not final (D-39). A record over `MAX_STATE_BYTES` is
+not written and counts as a failed save with `last_save_error: state_too_large` (D-39). Ping carries
+`last_save_error`. Three failed saves in a row set state `degraded` with `save_failing`; one successful save clears
+both (D-39, D-20).
+
+**State this module owns.** The state file `graph_<id>.json` and its temporary file `graph_<id>.json.tmp`, both named
+by `streamrag/paths.py` (new) (D-02). One fixed temporary name is safe because the instance lock allows one writer
+per project. A leftover temporary file is overwritten by the next save, and nothing sweeps temporary files (D-39,
+D-21). The daemon calls `os.umask(0o077)` before it creates anything, so both files have mode 0600; the state
+directory has mode 0700 (D-47). `reindex` sends `shutdown` to the project's daemon, takes its instance lock, deletes
+its state file, releases the lock and starts the daemon (D-04). `stop --all` removes every `daemon_*` and `graph_*`
+file in the state directory once it holds every daemon's instance lock; files named with the 3.0.0 hash go the same
+way (D-04, D-02).
 
 **Limits and promises.**
 
 | Item | Value | Kind | Decision |
 |---|---|---|---|
-| How far the file lags the graph | At most 60 s | Existing value (`streamrag/daemon.py:84`) | D-39 |
-| Cost of a crash | Parsing again the files whose hashes differ | Promise | D-39 |
+| Time from a change to the start of its save | At most 60 s | Existing value (`streamrag/daemon.py:84`) | D-39 |
+| Cost of a crash | Parsing again the files whose hashes differ, and the journal of the crashed run | Promise | D-39 |
 | Failed saves before state `degraded` with `save_failing` | 3 in a row | Design constant | D-39, D-20 |
+| `MAX_STATE_BYTES`, for reading and for writing | 1 GiB | Design constant | D-39 |
+| Wait for the final write at shutdown | 10 s | Design constant | D-39 |
 | Journal entries saved | 500 | Design constant | D-18 |
-| Ping answer while a state write takes 3 s | Under 200 ms | Target | D-10 |
+| Epoch | 12 random hexadecimal characters | Design constant | D-18 |
+| Ping answer while a state write or a state read takes 3 s | Under 200 ms | Target | D-10 |
 | Format number | 4 | Design constant | D-39 |
+| Mode of the state file and its temporary file; mode of the state directory | 0600; 0700 | Design constant | D-47 |
 
 **Deleted.**
 
 | What | Decision |
 |---|---|
-| `save_state`, `load_state` and every read of `~/.claude/streamrag_graph_<session>.json` | D-39, D-22 |
+| `save_project_state`, `load_project_state`, `serialize_graph`, `deserialize_graph`, `_get_project_id`, `_get_project_state_path` | D-39 |
+| `save_state`, `load_state` and every read of `~/.claude/streamrag_graph_<session>.json` (phase 11) | D-39, D-22 |
 | `is_state_stale` | D-39 |
 | Deleting a file from a loader | D-39 |
-| `_get_state_path`, `_ensure_graph_loaded`, `_get_bridge` in the MCP server, and the daemon command `get_graph_snapshot` | D-07, D-22 |
+| `_get_state_path`, `_ensure_graph_loaded`, `_get_bridge` in the MCP server, and the daemon command `get_graph_snapshot` with `handle_get_graph_snapshot` (phase 4) | D-07, D-22 |
 | The hook's fallback that loads and saves a graph | D-23 |
-| `hooks/scripts/pre_compact.py`, `hooks/scripts/pre_read_context.py`, `hooks/scripts/pre_explore_redirect.py`, `hooks/scripts/pre_user_prompt.py` | D-22, D-25 |
+| `hooks/scripts/pre_read_context.py`, `hooks/scripts/pre_explore_redirect.py`, `hooks/scripts/pre_user_prompt.py` | D-22 |
+| `hooks/scripts/pre_compact.py` | D-22, D-25 |
 | `scripts/init_graph.py`, `scripts/query_graph.py`, `scripts/dump_graph.py` | D-12 |
-| The path formula in `streamrag/storage/memory.py`; only `streamrag/paths.py` (new) computes a hash or a path | D-02 |
+| The path formula in `streamrag/storage/memory.py`; only `streamrag/paths.py` (new) computes the project id or builds a path under the state directory | D-02 |
 | `_file_contents` and saved source text | D-28, D-39 |
 | `VersionedGraph`, and with it `graph_version` and `version_vector` | D-18, D-22 |
 
@@ -270,42 +351,73 @@ removed at daemon start (D-39). Files named with the old hash are orphaned once 
 
 | Id | Question | Answer | Decision |
 |---|---|---|---|
-| storage-A1 | Who writes the state file? | The daemon is the only writer and holds its instance lock for as long as it owns the file. | D-39 |
-| storage-A2 | What happens to a file a reader cannot use? | Loading returns a reason and never deletes or renames the file; the daemon overwrites it at its next save. | D-39 |
-| storage-A3 | When is saved state too old? | Never by age: the stamp must match, and content hashes per file decide what is parsed again. | D-39 |
-| storage-A4 | Is source text in the file? | No. The previous version of a file is the set of nodes the graph holds for it (D-28), so nothing needs the text. | D-39 |
+| storage-A1 | Who writes the state file? | The daemon is the only writer and holds its instance lock for as long as it owns the file. The CLI deletes the file in `reindex` and `stop --all` while it holds that lock, and never reads it. | D-39 |
+| storage-A2 | What happens to a file a reader cannot use? | `read_record` returns a reason and never deletes, renames or writes a file; the daemon indexes from nothing and overwrites the file at its next save. | D-39 |
+| storage-A3 | When is saved state too old? | Never by age: the stamp must match, and content hashes per file with the tier rule of D-37 decide what is parsed again. | D-39 |
+| storage-A4 | Is source text in the file? | No. The previous version of a file is the set of nodes the graph holds for it, so nothing reads saved text. | D-28, D-39 |
 | storage-A5 | What happens to session-level files? | `save_state`, `load_state` and every read of the per-session file are deleted. | D-39 |
-| storage-A6 | What does a client do with no daemon? | It starts the daemon once, retries once, then returns an error; no client reads the state file. | D-07 |
+| storage-A6 | What does a client do with no daemon? | The proxy runs `ipc.ensure_daemon` once inside the call's deadline, sends the request once, then returns `not_running`; no client reads the state file. | D-07 |
 | storage-A7 | Is the disk format also a wire format? | No; `get_graph_snapshot` is deleted and the whole graph never crosses the socket. | D-07 |
-| storage-A8 | How is the format versioned and migrated? | One stamp `{format: 4, streamrag_version, project_path}`; any other stamp means index from nothing, with no migration code. | D-39 |
-| storage-A9 | What identifies a project for storage? | `sha256(realpath)[:12]`, computed only in `streamrag/paths.py` (new); the file stores `project_path` and loading rejects a mismatch. | D-02 |
-| storage-A10 | Does saving run on the loop, and how durable is it? | The record is built on the loop and written in a worker thread with a sync before `os.replace`; the file is a cache at most 60 s behind. | D-39 |
+| storage-A8 | How is the format versioned and migrated? | One stamp `{format: 4, streamrag_version, project_path}`; any other stamp gives reason `other_version` or `wrong_project` and means index from nothing, with no migration code. | D-39 |
+| storage-A9 | What identifies a project for storage? | `sha256(realpath)[:12]`, computed only by `paths.project_id` in `streamrag/paths.py` (new); the file stores `project_path` and loading rejects a mismatch. | D-02 |
+| storage-A10 | Does saving run on the loop, and how durable is it? | The record is encoded on the loop and written as bytes in a worker thread, with `os.fsync` before `os.replace`. The file is a cache: a save starts at most 60 s after a change, and a crash costs parsing again the files whose hashes differ and the journal of the crashed run. | D-39 |
 
 ## How to check
 
 From D-39:
 
-- `grep -rn "save_project_state\|load_project_state" streamrag hooks scripts` shows callers only in the daemon package.
-- `grep -rn "os.remove\|is_state_stale\|def save_state\|def load_state" streamrag/storage` is empty.
-- A file with format 99 is left on disk by loading, with reason `other_version`.
+- `grep -rn "save_project_state\|load_project_state\|serialize_graph\|deserialize_graph\|is_state_stale\|def save_state\|def load_state" streamrag hooks scripts benchmarks tests`
+  is empty.
+- `grep -rl "read_record\|write_record" streamrag hooks scripts` prints exactly `streamrag/daemon/save.py` and
+  `streamrag/storage/memory.py`.
+- `grep -n "import streamrag\|from streamrag" streamrag/storage/memory.py` is empty.
+- One test calls `read_record` on seven paths (no file, a directory at the path, a file over a patched
+  `MAX_STATE_BYTES`, a file holding `[]`, a file with format 99, a file with another `project_path`, a good file) and
+  gets `missing`, `unreadable`, `too_large`, `corrupt`, `other_version`, `wrong_project` and `ok`. The directory
+  listing and every file's bytes are equal before and after.
 - A state file with a modification time 3 days old and unchanged sources loads with no file parsed again.
-- A round-trip test asserts `from_state(export_state(b))` has equal nodes, links, hashes, revision and journal, and
-  fails when a field is added on one side only.
+- A round-trip test asserts `from_state(export_state(b))` has equal nodes, links, hashes, tiers, revision and epoch,
+  and `Journal.from_state(j.export_state())` has equal entries and `dropped_through`. A second assertion compares the
+  key set of each exported part with a literal set in the test, so a field added on one side only fails.
 - The saved JSON of the fixture contains no source line from it.
+- A test asserts the argument `write_record` receives is `bytes`.
+- With `write_record` stubbed to take 1 s, two triggers 10 ms apart call it once, and the next timer tick calls it
+  again. A shutdown requested during that stubbed write leaves a file on disk that holds the last revision and
+  `final: true`.
+- With `write_record` stubbed to raise, the third failure gives ping state `degraded` with `save_failing` and a
+  `last_save_error`; one success clears both.
+- A `graph_<other>.json.tmp` created before start is still there after a save.
+- `export_state()` is not called while one node is on the relink queue.
+- A daemon that loads a record with `final: true` leaves a record with `final: false` on disk before its first
+  `apply`.
+- A daemon killed with SIGKILL after an edit starts again with a different epoch and an empty journal; a daemon
+  stopped with `shutdown` starts again with the same epoch and its journal.
 
 From the other decisions that touch this module:
 
-- D-02: a test calls `resolve_project` from `repo/`, `repo/sub` and a symlink to `repo` and gets one id.
-  `grep -rn "sha256\|\.claude/streamrag" streamrag hooks scripts` matches only `streamrag/paths.py` (new),
-  `models.node_id` (the one id function that D-28 names; target) and the guarded literal in `scripts/launch.py`.
-- D-07: `grep -rn "load_project_state\|deserialize_graph\|DeltaGraphBridge" streamrag/mcp_server.py` and
-  `grep -rn "get_graph_snapshot" streamrag` are empty.
-- D-10: a test with a state write stubbed to sleep 3 s gets a ping answer in under 200 ms (target).
-- D-18: revision and journal survive a daemon restart.
+- D-02: `grep -rn "hexdigest()\[:12\]" streamrag hooks scripts --include="*.py"` matches only `streamrag/paths.py`
+  (new). `grep -rn "\.claude/streamrag" streamrag hooks scripts --include="*.py"` matches only `streamrag/paths.py`
+  (new) and the one guarded literal in `scripts/launch.py`. A test asserts that the socket, lock, log and state-file
+  names used by the daemon, the CLI, the proxy and the hook equal those of `streamrag/paths.py` (new).
+- D-04: a test in a temporary home with a dead `daemon_aaaaaaaaaaaa.sock`, a `graph_aaaaaaaaaaaa.json`, one fake
+  daemon and two environment directories runs `stop --all`: no `daemon_*` or `graph_*` file is left. With a fake
+  daemon that keeps its lock the exit code is 1 and every file is still there.
+- D-07: `grep -n "load_project_state\|deserialize_graph\|DeltaGraphBridge\|StreamRAGMCPServer\|_StatusAwareApp" streamrag/mcp_server.py`
+  and `grep -rn "get_graph_snapshot" streamrag` are empty.
+- D-10: a test gets a ping answer in under 200 ms (target) with a state write stubbed to sleep 3 s, and another with
+  the state-file read stubbed to sleep 3 s, where the ping reports `loading`.
+- D-21: a test sends `shutdown` while a write is stubbed to sleep 1 s and finds a complete state file and no held
+  lock afterwards.
 - D-23: the state directory is unchanged byte for byte after a hook run with no daemon.
-- D-27: a lint test fails on `bridge\._[a-z]` outside `streamrag/bridge/`.
+- D-27: a lint test fails on `bridge\._[a-z]` outside `streamrag/bridge/`. `export_state()` raises `RuntimeError`
+  inside a test that leaves one node on the queue.
 - D-28: a restart followed by an edit that removes a function leaves no stale node.
-  `grep -rn "old_content\|_file_contents" streamrag` is empty.
+  `grep -rn "old_content\|file_contents\|_refresh_line_numbers\|_generate_node_id" streamrag` is empty.
+- D-31: a restart with one changed file calls `link_node` only for the nodes that rules (a) to (d) of D-31 select.
 - D-32: the saved state has no module index key.
-- D-34: a lint test fails on `graph\._[a-z]` outside `streamrag/graph.py`. `add_edge` to a missing id returns `False`.
-- D-31: a restart with one changed file calls `link_node` only for that file's nodes and their referrers.
+- D-34: a lint test fails on `graph\._[a-z]` outside `streamrag/graph.py`. `add_edge` to a missing id returns
+  `False`, and a state file with one dangling link loads with ping `dropped_links == 1`.
+- D-37: killing the Node child once and waiting brings `running` back and parses again every file stored with tier
+  `tree-sitter`.
+- D-47: a test starts a daemon in a temporary home with umask 022 and finds mode 0600 on the socket, lock, log and
+  state file and 0700 on the state directory.

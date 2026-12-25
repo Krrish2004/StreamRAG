@@ -11,7 +11,7 @@ def scene() -> Scene:
     s.cross((-3.2, 6.0, 1.0), 0.9)
     s.label((-3.2, 7.2, 1.2), "Removed", "pip script, python -m,\nthe :-. default", "above")
     s.sheets((4.0, 4.6, 0), 2)
-    s.label((4.1, 5.9, 0.5), "requirements.lock", "hash + Python version\nname the environment", "above")
+    s.label((4.1, 5.9, 0.5), "requirements.lock", "lock hash, Python version,\ninterpreter location", "above")
     s.rod((3.3, 3.7, 0.3), (1.75, 0.75, 1.15), tip=True)
 
     s.terminal((-8.0, 2.6, 0))
