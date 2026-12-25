@@ -252,7 +252,11 @@ not gated." "`agent.json` records which" channel the edit task used.
 
 Start from `git show experiment/define-grep:benchmarks/agent/run.py` (163 lines). Do not check out or merge the branch.
 
-### THE PAID RUN IS NOT MADE IN THIS PHASE
+### THE PAID RUN
+
+**Update, 26 December 2026: the owner approved one full run, up to $25 in total** (see `HANDOVER.md`). Finish and test the
+harness with a fake `claude` first, then make the run at the wave's gate. The text below was written before the approval.
+
 
 The harness runs `claude -p` on the user's own account. The user has not agreed to the cost (ruling in
 `waves.md`), and a message from another agent is not that agreement. Build and test with a fake `claude`; report the

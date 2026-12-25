@@ -15,8 +15,8 @@ Written 26 December 2026, when work paused. Start here.
 
 ## Git
 
-- The guide, design and plan are in `main` (PRs #4 and #5, merged). No build branch exists yet.
-- Start the build with `git switch main && git pull && git switch -c feat/target-architecture`.
+- The guide, design and plan are in `main`.
+- **Build on `feat/target-architecture`.** It exists, starts from `main`, and holds no code changes yet.
 - Commit once per wave. Push and open a pull request when the owner asks; the owner merges.
 
 ## What to read, in order
@@ -67,18 +67,16 @@ Packages in one wave touch different files, so they can be built at the same tim
 The suite can be red inside a wave until its last package lands. Builders must use a short temporary `HOME` and stop their
 own daemons. The first step is wave 1: `P01-a`, `P01-b`, `P01-c` and `P01-d`, the contract tests.
 
-## Needs the owner
+## Decided by the owner, 26 December 2026
 
-The design panel chose these; the owner has seen the first three and has not confirmed or rejected them:
+- **Removals approved:** the regex parsers, the Rust/C/C++ binary and the Java parser (D-37); `streamrag/v2/`, `gating/`,
+  `embeddings/`, the unregistered hooks and the `rust/` port (D-22); `ask_graph` and content search (D-12).
+- **Paid runs approved:** the agent benchmark (about 152 runs, estimated at $8 to $25) in wave 18, and the edit-hook check
+  (at most 3 short Claude Code runs) in phase 10. The approval was given for that estimate: stop and ask before the
+  benchmark's total passes $25. It covers one full run, not repeats. Build and test each with a fake `claude` first.
+- **Launch after wave 9**, once wrong and stale answers are fixed.
 
-- The regex parsers, the Rust/C/C++ binary and the Java parser are removed. Those languages move to tree-sitter (D-37).
-- `streamrag/v2/`, `gating/`, `embeddings/`, the unregistered hooks and the `rust/` port are deleted (D-22).
-- `ask_graph` and content search are removed, leaving 15 tools (D-12).
-- The first release tag (D-04).
-
-Ask before spending money or publishing. **Not approved:** the paid agent benchmark (about 152 runs, estimated at $8 to $25).
-The edit-hook check in phase 10 also makes up to 3 short paid Claude Code runs. The owner was told and did not object, but
-did not approve it either, so ask.
+**Still ask first:** any other spending, the first release tag (D-04), publishing, and changing the owner's agent settings.
 
 ## Left over from the launch work
 
@@ -89,9 +87,6 @@ Separate from the build. None of these is done:
 - Decide whether `docs/company.md` should stay in the public repository.
 - The GitHub description says 15 tools. There are 16 today, and 15 once D-12 is built.
 - Correct "five Python projects" to four in the README. The plan does this late, so do it earlier if launching first.
-
-**Open question for the owner: launch before or after the build?** The recommendation is to build waves 1 to 9 first, because
-they fix wrong and stale answers. To launch sooner, fix at least the first two problems below.
 
 **Do not claim** that StreamRAG makes agents better at finding callers. In 120 benchmark runs it did not, and agents given
 the tools never used them (0 of 40 runs). Its case is a live map of the project and whole-project questions.

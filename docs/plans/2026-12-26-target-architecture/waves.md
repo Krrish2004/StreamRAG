@@ -6,6 +6,12 @@ Where a phase plan and a ruling here differ, the ruling wins. decisions.md wins 
 Why not fewer: P01-b, P02-c, P03-c, P04-b, P05-a, P06-a, P07-c, P08-b, P08-d, P09-d, P10-a, P10-c, P11-b, P12-d, P13-c, P14-b, P15-a, P16-d, P17-b
 is a chain of 19 packages in which each one shares a file with, or needs, the one before it.
 
+## Owner's approval of paid runs
+
+Given on 26 December 2026, after the plans were written. It replaces every statement in this file, the phase plans and
+`packages.json` that the paid agent run is not made or that the owner has not agreed. The limits are in
+[HANDOVER.md](HANDOVER.md), "Decided by the owner". Release tags and publishing still need a separate yes.
+
 ## Every gate
 
 1. `$PY -m pytest tests/ -q --require-native` is green (`$PY` = `.venv` in the repository; Node on PATH). Expected failures only for later phases. From wave 7 on the tree-sitter tests must run, not skip.
