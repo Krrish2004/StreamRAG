@@ -12,6 +12,8 @@
 | `streamrag/tui/` | Dashboard: `data` → `layout` → `scene` (3D) → `picture` → `views`, driven by `app` |
 | `streamrag/cli.py`, `scripts/launch.py`, `bin/streamrag` | Commands, and the launcher that installs dependencies |
 
+How the parts work together: `docs/architecture/README.md`. Its figures come from `figures/build.py` there.
+
 The plugin runs straight from this repository (`source: "./"` in the marketplace file): there is no second copy.
 
 ## Testing

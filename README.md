@@ -144,12 +144,12 @@ One background process per project keeps the graph in memory. A question from an
 which first compares files with what it has indexed, updates only the functions that changed, and then answers.
 Claude Code, Codex, Antigravity and the dashboard share the same process. It exits after sitting idle.
 
-```
-Claude Code ─┐                ┌─ parsers: Python ast · TypeScript compiler · syn · JavaParser
-Codex ───────┼─ MCP ─ daemon ─┤
-Antigravity ─┤                └─ graph: functions, classes, imports, calls (saved in ~/.claude/streamrag)
-Dashboard ───┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/figures/system-dark.webp">
+  <img alt="Each agent talks to its own MCP server. The servers and the dashboard share one daemon per project, which holds the live graph." src="docs/architecture/figures/system-light.webp">
+</picture>
+
+[Architecture](docs/architecture/README.md) explains each part, with figures.
 
 ## Commands
 
