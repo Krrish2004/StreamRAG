@@ -210,6 +210,7 @@ class StreamRAGDaemon:
         self.bridge: Optional[DeltaGraphBridge] = None
         self.registry = create_default_registry()
         self._dirty = False
+        self._graph_revision = 0
         self._initialized = False
         self._save_task: Optional[asyncio.Task] = None
         self._server: Optional[asyncio.AbstractServer] = None
@@ -389,6 +390,7 @@ class StreamRAGDaemon:
         new_count = self._process_new_files(tracked, max_files, timeout_s, bridge)
         if new_count > 0:
             self._dirty = True
+            self._graph_revision += 1
 
         self._initialized = True
 
@@ -486,6 +488,7 @@ class StreamRAGDaemon:
                 self._remove_file_from_embedding_index(file_path, bridge)
                 bridge.remove_file(file_path)
                 self._dirty = True
+                self._graph_revision += 1
 
     def _classify_change_tier(self, old_content: str, new_content: str) -> int:
         """Classify a file change into a debounce tier based on diff size.
@@ -572,6 +575,14 @@ class StreamRAGDaemon:
             "alive": True,
             "nodes": bridge.graph.node_count,
             "edges": bridge.graph.edge_count,
+            "revision": self._graph_revision,
+        }
+
+    def handle_get_graph_snapshot(self, _req: dict) -> dict:
+        """Return a consistent live graph for MCP queries after edits."""
+        return {
+            "revision": self._graph_revision,
+            "graph": serialize_graph(self._ensure_bridge()),
         }
 
     def handle_shutdown(self, _req: dict) -> dict:
@@ -713,6 +724,7 @@ class StreamRAGDaemon:
         )
         ops = bridge.process_change(change)
         self._dirty = True
+        self._graph_revision += 1
         return ops
 
     def _build_change_summary(self, ops: List, file_path: str, bridge: DeltaGraphBridge) -> str:
@@ -1327,6 +1339,7 @@ class StreamRAGDaemon:
                             max_items=5, update_fn=self.bridge._re_parse_file
                         )
                         self._dirty = True
+                        self._graph_revision += 1
             except Exception as e:
                 logger.warning("Propagation queue error: %s", e)
 
@@ -1352,10 +1365,11 @@ class StreamRAGDaemon:
         current_files = self._collect_current_files()
 
         if not self._file_watch_initialized:
-            # First scan: just populate the mtime cache, don't process
-            self._file_mtimes = current_files
+            # On restart, persisted graphs may predate offline edits. Treat
+            # current files as pending work rather than marking them current.
+            # The bounded watcher drains this queue over subsequent cycles.
             self._file_watch_initialized = True
-            return 0
+            self._file_mtimes = {}
 
         # Detect changes
         changed_files = self._detect_changed_files(current_files)
@@ -1441,6 +1455,7 @@ class StreamRAGDaemon:
             bridge.process_change(change)
             changes_processed += 1
             self._dirty = True
+            self._graph_revision += 1
         return changes_processed
 
     def _process_file_deletions(self, deleted_files: List[str], bridge: DeltaGraphBridge) -> int:
@@ -1455,6 +1470,7 @@ class StreamRAGDaemon:
             self._remove_file_from_embedding_index(rel_path, bridge)
             bridge.remove_file(rel_path)
             self._dirty = True
+            self._graph_revision += 1
         return len(deleted_files)
 
     def _update_mtime_cache(self, changed_files: List[str], deleted_files: List[str],
@@ -1516,6 +1532,7 @@ class StreamRAGDaemon:
                         )
                         bridge.process_change(change)
                         self._dirty = True
+                        self._graph_revision += 1
                     except Exception as e:
                         logger.warning("Debounce flush error for %s: %s", fp, e)
 
@@ -1523,6 +1540,7 @@ class StreamRAGDaemon:
 
     HANDLERS = {
         "ping": "handle_ping",
+        "get_graph_snapshot": "handle_get_graph_snapshot",
         "shutdown": "handle_shutdown",
         "process_change": "handle_process_change",
         "get_read_context": "handle_get_read_context",
