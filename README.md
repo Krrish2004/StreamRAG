@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="StreamRAG" width="700"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/banner-dark.webp">
+  <img alt="StreamRAG: A live code graph that gives AI coding tools the structure of your codebase." src=".github/images/banner-light.webp" width="100%">
+</picture>
 
 <br/><br/>
 
