@@ -1,5 +1,8 @@
 # StreamRAG Benchmark Report
 
+> Made in February 2026 with an older version. Ten tasks, one run each: treat it as an anecdote. The current,
+> reproducible measurements are in the [README](../README.md#benchmarks).
+
 **Date:** 2026-02-22 22:41:24
 **Project:** `/Users/krrish/Incredible/Incredible-Voice`
 **Tests:** 10
