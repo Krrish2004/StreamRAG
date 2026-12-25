@@ -1,0 +1,38 @@
+name: StreamRAG correctness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,ast,parsers]"
+      - name: Check syntax and plugin config
+        run: |
+          python -m compileall -q streamrag hooks/scripts plugins/streamrag/streamrag plugins/streamrag/hooks/scripts
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for path in (".mcp.json", "plugins/streamrag/.mcp.json", "hooks/hooks.json", "plugins/streamrag/hooks/hooks.json"):
+              json.loads(Path(path).read_text())
+          PY
+      - name: Test live MCP integration
+        run: python -m pytest tests/test_live_mcp_integration.py -q
+      - name: Full Python regression suite
+        run: python -m pytest tests/ -q -m "not benchmark"
