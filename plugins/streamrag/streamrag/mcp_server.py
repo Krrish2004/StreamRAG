@@ -134,7 +134,7 @@ class StreamRAGMCPServer:
 
         ping = self._query_daemon({"cmd": "ping"}, timeout=3.0)
         if ping and ping.get("alive") and "revision" in ping:
-            revision = ping["revision"]
+            revision = (ping.get("instance"), ping["revision"])
             if self._bridge is not None and getattr(self, "_live_revision", None) == revision:
                 return self._bridge
             snapshot = self._query_daemon({"cmd": "get_graph_snapshot"}, timeout=15.0)
@@ -142,7 +142,7 @@ class StreamRAGMCPServer:
                 try:
                     from streamrag.storage.memory import deserialize_graph
                     self._bridge = deserialize_graph(snapshot["graph"])
-                    self._live_revision = snapshot["revision"]
+                    self._live_revision = (ping.get("instance"), snapshot["revision"])
                     return self._bridge
                 except (ValueError, KeyError, TypeError) as exc:
                     logger.warning("Invalid daemon graph snapshot: %s", exc)
