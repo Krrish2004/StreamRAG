@@ -1,8 +1,18 @@
 {
   "name": "streamrag",
-  "version": "0.1.0",
-  "description": "StreamRAG: Real-time incremental code graph for Claude Code. Computes minimal AST diffs and surgically patches the graph in-place for 26x faster code intelligence.",
+  "version": "3.0.0",
+  "description": "Live code graph for AI coding agents: who calls this, what breaks if I change it, answered in milliseconds. Works with Claude Code and Codex, with a terminal dashboard.",
   "author": {
-    "name": "Krrish"
-  }
+    "name": "Krrish Choudhary"
+  },
+  "homepage": "https://github.com/Krrish2004/StreamRAG",
+  "repository": "https://github.com/Krrish2004/StreamRAG",
+  "license": "MIT",
+  "keywords": [
+    "code-graph",
+    "mcp",
+    "dependency-analysis",
+    "refactoring",
+    "tui"
+  ]
 }

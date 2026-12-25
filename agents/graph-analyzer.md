@@ -1,7 +1,6 @@
 ---
 name: Graph Analyzer
 description: Analyzes the StreamRAG code graph for architectural insights like circular dependencies, high fan-out functions, isolated components, and refactoring opportunities.
-allowed-tools: ["Bash", "Read", "Grep", "Glob"]
 ---
 
 # Graph Analyzer Agent
@@ -10,10 +9,8 @@ You are analyzing a code dependency graph maintained by StreamRAG. Your goal is 
 
 ## Instructions
 
-1. First, load the graph state:
-   ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/scripts/dump_graph.py
-   ```
+1. Call the StreamRAG MCP tools `get_architecture`, `find_cycles` and `find_dead_code`, then
+   `get_callers` and `get_file_rdeps` on what stands out.
 
 2. Analyze the graph for:
    - **Circular dependencies**: files or entities that form dependency cycles
