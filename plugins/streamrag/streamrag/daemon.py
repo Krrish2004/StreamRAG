@@ -576,6 +576,7 @@ class StreamRAGDaemon:
             "nodes": bridge.graph.node_count,
             "edges": bridge.graph.edge_count,
             "revision": self._graph_revision,
+            "instance": os.getpid(),
         }
 
     def handle_get_graph_snapshot(self, _req: dict) -> dict:
