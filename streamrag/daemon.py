@@ -758,6 +758,35 @@ class StreamRAGDaemon:
             reply["summary"] = self._summary[1]
         return reply
 
+    def handle_place_matches(self, req: dict) -> dict:
+        """Which definition does each text match of a name use? See streamrag/grep.py."""
+        graph = self._ensure_bridge().graph
+        wanted = {n.id: n for n in graph.get_all_nodes()
+                  if n.type in ("function", "class") and n.name.split(".")[-1] in req["names"]}
+        if self._indexing:
+            return {"indexing": True}
+        if not wanted:
+            return {"places": []}
+        return {"places": [self._place(graph, wanted, file, line) for file, line in req["matches"]]}
+
+    @staticmethod
+    def _place(graph, wanted: dict, file: str, line: int) -> dict:
+        around = sorted((n for n in graph.get_nodes_by_file(file) if n.line_start <= line <= n.line_end),
+                        key=lambda n: (n.type == "module_code", n.line_end - n.line_start))
+        if any(n.id in wanted and n.line_start == line for n in around):
+            return {"kind": "definition", "uses": [], "inside": ""}
+        if around and around[0].type == "import":
+            return {"kind": "import", "uses": [], "inside": ""}
+        for node in around:
+            uses = sorted({f"{wanted[e.target_id].name} ({wanted[e.target_id].file_path}:"
+                           f"{wanted[e.target_id].line_start})"
+                           for e in graph.get_outgoing_edges(node.id) if e.target_id in wanted})
+            if uses:
+                return {"kind": "other", "uses": uses, "inside": node.name}
+            if node.type == "function":
+                break  # An outer scope's use is not this line's
+        return {"kind": "other", "uses": [], "inside": around[0].name if around else ""}
+
     async def _catch_up_with_disk(self) -> int:
         """Apply edits the watcher has not seen yet, so answers are never stale.
 
@@ -1738,6 +1767,7 @@ class StreamRAGDaemon:
         "shutdown": "handle_shutdown",
         "call_tool": "handle_call_tool",
         "dashboard": "handle_dashboard",
+        "place_matches": "handle_place_matches",
         "process_change": "handle_process_change",
         "get_read_context": "handle_get_read_context",
         "classify_query": "handle_classify_query",
@@ -1793,7 +1823,7 @@ class StreamRAGDaemon:
 
             self._last_request = time.time()
             request = json.loads(data.decode())
-            pending = await self._catch_up_with_disk() if request.get("cmd") == "call_tool" else 0
+            pending = await self._catch_up_with_disk() if request.get("cmd") in ("call_tool", "place_matches") else 0
             response = self.dispatch(request)
             if pending and "result" in response:
                 response["result"] = (f"[StreamRAG is still reading {pending} changed files; "
