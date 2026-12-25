@@ -1,8 +1,0 @@
-{
-  "name": "streamrag",
-  "version": "0.1.0",
-  "description": "StreamRAG: Real-time incremental code graph for Claude Code. Computes minimal AST diffs and surgically patches the graph in-place for 26x faster code intelligence.",
-  "author": {
-    "name": "Krrish"
-  }
-}

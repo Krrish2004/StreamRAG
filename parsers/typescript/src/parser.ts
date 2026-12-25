@@ -7,6 +7,7 @@
  */
 
 import * as ts from 'typescript';
+import { baseName, enclosingClass, findLocal, receiverType } from './receivers';
 import * as crypto from 'crypto';
 
 // ── Entity interface ────────────────────────────────────────────────────
@@ -144,15 +145,15 @@ function isBuiltinCall(name: string): boolean {
 // ── Call extraction ─────────────────────────────────────────────────────
 
 function extractCalls(node: ts.Node, sourceFile: ts.SourceFile): string[] {
-    const calls: string[] = [];
-    const seen = new Set<string>();
+    const calls = new Set<string>();
 
     function walkCalls(n: ts.Node): void {
-        if (ts.isCallExpression(n)) {
+        if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
             const name = getCalleeName(n.expression, sourceFile);
-            if (name && !isBuiltinCall(name) && !seen.has(name)) {
-                seen.add(name);
-                calls.push(name);
+            // Only an unknown receiver makes a common method name such as `get` ambiguous
+            const plain = ts.isIdentifier(n.expression) || isTypedCall(n.expression);
+            if (name && (plain ? !TS_BUILTINS.has(name.split('.')[0]) : !isBuiltinCall(name))) {
+                calls.add(name);
             }
         }
 
@@ -160,10 +161,8 @@ function extractCalls(node: ts.Node, sourceFile: ts.SourceFile): string[] {
         if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
             const tagName = n.tagName.getText(sourceFile);
             if (tagName && tagName[0] >= 'A' && tagName[0] <= 'Z' &&
-                !TS_BUILTINS.has(tagName) && !TS_TYPE_BUILTINS.has(tagName) &&
-                !seen.has(tagName)) {
-                seen.add(tagName);
-                calls.push(tagName);
+                !TS_BUILTINS.has(tagName) && !TS_TYPE_BUILTINS.has(tagName)) {
+                calls.add(tagName);
             }
         }
 
@@ -171,24 +170,48 @@ function extractCalls(node: ts.Node, sourceFile: ts.SourceFile): string[] {
     }
 
     walkCalls(node);
-    return calls;
+    return [...calls];
+}
+
+function isTypedCall(expr: ts.Expression): boolean {
+    return ts.isPropertyAccessExpression(expr) &&
+        (expr.expression.kind === ts.SyntaxKind.SuperKeyword || receiverType(expr.expression) !== null);
+}
+
+/** Name of a function called by its bare name, or null if it is a value passed in at run time. */
+function calledFunction(id: ts.Identifier): string | null {
+    const found = findLocal(id, id.text);
+    if (!found || !found.local) return id.text;
+    if (ts.isParameter(found.decl) || ts.isBindingElement(found.decl)) return null;
+    // Functions nested directly in a named function are entities called outer.inner
+    const outer: string[] = [];
+    for (let p: ts.Node | undefined = found.decl.parent; p; p = p.parent) {
+        if (ts.isFunctionDeclaration(p) && p.name) outer.unshift(p.name.text);
+        else if (ts.isFunctionLike(p) || ts.isClassLike(p)) return null;
+    }
+    return [...outer, id.text].join('.');
 }
 
 function getCalleeName(expr: ts.Expression, sourceFile: ts.SourceFile): string | null {
-    if (ts.isIdentifier(expr)) {
-        const name = expr.text;
-        if (name === 'this' || name === 'super') return null;
-        return name;
+    if (ts.isIdentifier(expr)) return calledFunction(expr);
+
+    if (expr.kind === ts.SyntaxKind.SuperKeyword) {
+        const cls = enclosingClass(expr);
+        return cls && baseName(cls);
     }
 
     if (ts.isPropertyAccessExpression(expr)) {
         const prop = expr.name.text;
         const obj = expr.expression;
 
-        // this.method() -> skip
+        if (obj.kind === ts.SyntaxKind.SuperKeyword) {
+            const cls = enclosingClass(expr);
+            const base = cls && baseName(cls);
+            return base ? `${base}.${prop}` : null;
+        }
+        const type = receiverType(obj);
+        if (type) return `${type}.${prop}`;
         if (obj.kind === ts.SyntaxKind.ThisKeyword) return null;
-        // super.method() -> skip
-        if (obj.kind === ts.SyntaxKind.SuperKeyword) return null;
 
         if (ts.isIdentifier(obj)) {
             return `${obj.text}.${prop}`;
@@ -554,8 +577,7 @@ function extractFunctionDeclaration(
     entities: Entity[],
     scope: string[],
 ): void {
-    const name = node.name ? node.name.text : '';
-    if (!name) return;
+    const name = node.name ? node.name.text : 'default';  // export default function () {}
 
     const scoped = scopedName(name, scope);
     const lineStart = getLineNumber(sourceFile, node.getStart(sourceFile));
@@ -622,6 +644,64 @@ function extractVariableDeclarator(
         // Check if it wraps a function (e.g., memo(() => ...), forwardRef(...))
         extractCallWrapper(statement, value, name, sourceFile, entities, scope);
     }
+    // Other file-level values: `export const handlers = { save() {...} }`, `const app = createApp()`
+    const added = entities[entities.length - 1]?.name === scopedName(name, scope);
+    if (added || !ts.isSourceFile(statement.parent)) return;
+    const calls = extractCalls(decl.initializer, sourceFile);
+    if (calls.length === 0 || calls.includes('require')) return;
+    entities.push(blockEntity('variable', scopedName(name, scope), statement, calls, sourceFile));
+}
+
+function blockEntity(
+    type: Entity['entity_type'], name: string, node: ts.Node, calls: string[], sourceFile: ts.SourceFile,
+): Entity {
+    const text = getNodeText(node, sourceFile);
+    return {
+        entity_type: type,
+        name,
+        line_start: getLineNumber(sourceFile, node.getStart(sourceFile)),
+        line_end: getLineNumber(sourceFile, node.getEnd()),
+        signature_hash: sha256Short(text),
+        structure_hash: sha256Short(text.replace(name, '___')),
+        calls,
+        inherits: [],
+        type_refs: [],
+        decorators: [],
+        imports: [],
+        params: [],
+    };
+}
+
+/** Names a module passes on: `export { a } from './b'`, `export * from './b'`, `export default a`. */
+function extractReExports(sourceFile: ts.SourceFile): Entity[] {
+    const found: Entity[] = [];
+    const add = (node: ts.Node, name: string, module: string, original: string, params: string[] = []) => {
+        found.push({ ...blockEntity('import', name, node, [], sourceFile), imports: [[module, original]], params });
+    };
+    for (const s of sourceFile.statements) {
+        if (ts.isExportAssignment(s) && ts.isIdentifier(s.expression)) add(s, 'default', '', s.expression.text);
+        if (!ts.isExportDeclaration(s)) continue;
+        const module = s.moduleSpecifier && ts.isStringLiteral(s.moduleSpecifier) ? s.moduleSpecifier.text : '';
+        if (!s.exportClause) {
+            add(s, `* from ${module}`, module, '*', ['export *']);
+        } else if (ts.isNamespaceExport(s.exportClause)) {
+            add(s, s.exportClause.name.text, module, '*');
+        } else {
+            for (const e of s.exportClause.elements) {
+                const original = (e.propertyName ?? e.name).text;
+                if (module || original !== e.name.text) add(s, e.name.text, module, original);
+            }
+        }
+    }
+    return found;
+}
+
+/** Calls made by loose statements such as `main()` at the bottom of a script. */
+function extractModuleCode(sourceFile: ts.SourceFile): Entity[] {
+    const loose = sourceFile.statements.filter((s) => ts.isExpressionStatement(s) || ts.isExportAssignment(s) ||
+        ts.isIfStatement(s) || ts.isTryStatement(s) || ts.isBlock(s) || ts.isIterationStatement(s, false));
+    const calls = [...new Set(loose.flatMap((s) => extractCalls(s, sourceFile)))];
+    return calls.length ? [blockEntity('module_code', '__module__', loose[0], calls, sourceFile)] : [];
 }
 
 function extractArrowOrFunctionExpression(
@@ -733,7 +813,10 @@ function extractClassDeclaration(
     const text = getNodeText(node, sourceFile);
 
     const inherits = extractInherits(node, sourceFile);
-    const calls = extractCalls(node, sourceFile);
+    // Methods and the constructor are entities of their own and carry their own calls
+    const calls = [...new Set(node.members
+        .filter((m) => ts.isPropertyDeclaration(m) || ts.isClassStaticBlockDeclaration(m))
+        .flatMap((m) => extractCalls(m, sourceFile)))];
     const typeRefs = extractTypeRefs(node, sourceFile);
     const decorators = extractDecorators(node);
 
@@ -966,6 +1049,7 @@ export function parseTypeScript(source: string, filePath: string): Entity[] {
 
         // Pass 2: Extract declarations
         walkDeclarations(sourceFile, sourceFile, entities, []);
+        entities.push(...extractReExports(sourceFile), ...extractModuleCode(sourceFile));
 
         return entities;
     } catch (err) {
