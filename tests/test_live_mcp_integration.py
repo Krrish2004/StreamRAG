@@ -6,7 +6,7 @@ from streamrag.bridge import DeltaGraphBridge
 from streamrag.daemon import StreamRAGDaemon
 from streamrag.mcp_server import StreamRAGMCPServer
 from streamrag.models import CodeChange
-from streamrag.storage.memory import serialize_graph
+from streamrag.storage.memory import serialize_graph, deserialize_graph
 
 
 def _snapshot(source: str) -> dict:
@@ -86,3 +86,21 @@ def test_watcher_reconciles_existing_sources_on_first_scan(tmp_path):
     count = daemon._scan_for_file_changes()
     assert count >= 1
     assert daemon._ensure_bridge().graph.node_count > 0
+
+
+def test_persisted_source_cache_supports_incremental_rename():
+    before = "def old_name():\\n    return 1\\n".replace("\\n", "\n")
+    after = "def new_name():\\n    return 1\\n".replace("\\n", "\n")
+    bridge = DeltaGraphBridge()
+    bridge.process_change(CodeChange(
+        file_path="example.py", old_content="", new_content=before,
+    ))
+    restored = deserialize_graph(serialize_graph(bridge))
+    assert restored._file_contents["example.py"] == before
+    restored.process_change(CodeChange(
+        file_path="example.py",
+        old_content=restored._file_contents["example.py"],
+        new_content=after,
+    ))
+    assert restored.graph.get_nodes_by_name("new_name")
+    assert not restored.graph.get_nodes_by_name("old_name")
