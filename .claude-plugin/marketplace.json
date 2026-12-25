@@ -1,17 +1,16 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "streamrag",
-  "version": "0.1.0",
-  "description": "StreamRAG: Real-time incremental code graph for Claude Code",
+  "description": "StreamRAG: live code graph for AI coding agents",
   "owner": {
-    "name": "Krrish"
+    "name": "Krrish Choudhary"
   },
   "plugins": [
     {
       "name": "streamrag",
-      "description": "StreamRAG: Real-time incremental code graph for Claude Code. Computes minimal AST diffs and surgically patches the graph in-place for 26x faster code intelligence.",
-      "version": "0.1.0",
-      "source": "./plugins/streamrag"
+      "description": "Live code graph for AI coding agents: who calls this, what breaks if I change it, answered in milliseconds. Works with Claude Code and Codex, with a terminal dashboard.",
+      "version": "3.0.0",
+      "source": "./"
     }
   ]
 }

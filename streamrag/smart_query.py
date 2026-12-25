@@ -477,8 +477,14 @@ def _sanitize_query_for_prompt(query: str) -> str:
 
 
 def _llm_query_fallback(bridge, query: str) -> str:
-    """Use LLM to interpret a natural language query and map it to graph operations."""
+    """Use LLM to interpret a natural language query and map it to graph operations.
+
+    Off unless STREAMRAG_LLM_MODEL is set: nothing leaves the machine by default.
+    """
+    model = os.environ.get("STREAMRAG_LLM_MODEL")
     try:
+        if not model:
+            raise ImportError("no model chosen")
         import anthropic
     except ImportError:
         return (
@@ -514,7 +520,6 @@ Response format:
 
     try:
         client = anthropic.Anthropic(timeout=10.0)
-        model = os.environ.get("STREAMRAG_LLM_MODEL", "claude-sonnet-4-5-20250929")
         response = client.messages.create(
             model=model,
             max_tokens=500,

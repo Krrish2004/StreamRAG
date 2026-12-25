@@ -50,6 +50,7 @@ def serialize_graph(bridge: DeltaGraphBridge) -> dict:
         # restart. Without these, the daemon treats old files as new and can
         # leave removed symbols and reverse dependencies in the graph.
         "file_contents": dict(bridge._file_contents),
+        "content_hashes": dict(bridge._content_hashes),
         "dependency_index": {k: list(v) for k, v in bridge._dependency_index.items()},
         "module_file_index": bridge._module_file_index,
         "module_file_collisions": list(bridge._module_file_collisions),
@@ -101,15 +102,23 @@ def deserialize_graph(data: dict) -> DeltaGraphBridge:
     if "file_contents_keys" in data:
         bridge._file_contents = dict(data.get("file_contents", {}))
         bridge._tracked_files = set(data["file_contents_keys"])
-        bridge._file_contents = data["file_contents"]
-        bridge._tracked_files = set(bridge._file_contents.keys())
+    elif "file_contents" in data:
+        bridge._file_contents = dict(data["file_contents"])
+        bridge._tracked_files = set(bridge._file_contents)
     else:
         bridge._file_contents = {}
         bridge._tracked_files = set()
 
+    bridge._content_hashes = dict(data.get("content_hashes", {}))
+    for tracked in bridge._tracked_files:
+        bridge.note_local_package(tracked)
+        bridge._file_dep_names[tracked] = set()
+
     dep_idx = data.get("dependency_index", {})
     for k, v in dep_idx.items():
         bridge._dependency_index[k] = set(v)
+        for tracked in v:
+            bridge._file_dep_names.setdefault(tracked, set()).add(k)
 
     bridge._module_file_index = data.get("module_file_index", {})
     bridge._module_file_collisions = set(data.get("module_file_collisions", []))

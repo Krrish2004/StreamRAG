@@ -4,10 +4,10 @@ import gc
 import hashlib
 import logging
 import os
-import psutil
 from collections import defaultdict, deque
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Iterator, Dict, List, Optional, Set, Tuple
 
+from streamrag.bridge.js_modules import JsModules, is_js
 from streamrag.extractor import extract
 from streamrag.graph import LiquidGraph
 from streamrag.models import (
@@ -21,6 +21,11 @@ from streamrag.languages.builtins import (
     TS_BUILTINS, RUST_BUILTINS, CPP_BUILTINS, C_BUILTINS, JAVA_BUILTINS,
     REACT_HOOKS, REACT_BUILTINS,
 )
+
+try:  # Optional: hooks run under the bare system interpreter.
+    import psutil
+except ImportError:
+    psutil = None
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +64,13 @@ def _generate_node_id(file_path: str, entity_type: str, name: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+RESOLVE_BATCH_NODES = 200
+
+
+def content_hash(content: str) -> str:
+    return hashlib.sha256(content.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
 class DeltaGraphBridge:
     """Orchestrates incremental graph updates from code changes.
 
@@ -86,6 +98,7 @@ class DeltaGraphBridge:
         self._dependency_index: Dict[str, Set[str]] = defaultdict(set)
         self._module_file_index: Dict[str, str] = {}  # "api.auth.service" → "api/auth/service.py"
         self._module_file_collisions: Set[str] = set()  # short names with ambiguous mappings
+        self._latest_entities: List[ASTEntity] = []
         self._last_confidence: str = "none"
         self._resolution_stats: Dict[str, int] = {
             "total_attempted": 0,
@@ -95,10 +108,20 @@ class DeltaGraphBridge:
             "external_skipped": 0,
         }
         self._registry = extractor_registry
+        # file -> called names it contributes to _dependency_index
+        self._file_dep_names: Dict[str, Set[str]] = {}
+        # Absolute project root, used to re-read files given relative paths
+        self.project_root: str = ""
+        # While True, process_change only adds nodes; resolve_all_edges links them
+        self._bulk_loading: bool = False
+        # file -> hash of the indexed content, so unchanged files are skipped
+        self._content_hashes: Dict[str, str] = {}
+        # Top-level names importable from this project; these are never treated
+        # as external even if a well-known package or stdlib module shares them
+        self._local_packages: Set[str] = set()
 
         # Memory monitoring
         self._memory_limit_mb = memory_limit_mb
-        self._process = psutil.Process()
 
         # Batching
         self._batch_size = batch_size
@@ -120,6 +143,7 @@ class DeltaGraphBridge:
         self._propagating: bool = False  # recursion guard for propagation
         # SemanticPath cache: file_path -> List[SemanticPath]
         self._semantic_paths: Dict[str, list] = {}
+        self._imported_files_cache: Optional[Dict[str, Set[str]]] = None
 
         # Similarity scorer for cross-file candidate ranking (lazy init)
         self._similarity_scorer = None
@@ -130,6 +154,7 @@ class DeltaGraphBridge:
         # LLM-guided edge resolution
         self._ambiguous_edges: List[Dict] = []
         self._resolution_cache: Dict[str, str] = {}  # "file:name" -> resolved_node_id
+        self._js = JsModules(self)
         # Transient context set by callers before _find_target_node calls
         self._resolve_context: Optional[Dict] = None  # {"source_id", "source_name", "edge_type"}
 
@@ -173,7 +198,9 @@ class DeltaGraphBridge:
         Returns:
             Current memory usage in megabytes
         """
-        return self._process.memory_info().rss / 1024 / 1024
+        if psutil is None:
+            return 0.0
+        return psutil.Process().memory_info().rss / 1024 / 1024
 
     def _is_near_memory_limit(self, threshold: float = 0.9) -> bool:
         """Check if memory usage is near the configured limit.
@@ -296,6 +323,9 @@ class DeltaGraphBridge:
         if file_path:
             ext = self._extractor_registry.get_extractor(file_path)
             if ext is not None:
+                python_extractor = getattr(ext, "_extractor", None)
+                if python_extractor is not None:
+                    python_extractor.local_packages = self._local_packages
                 result = ext.extract(source, file_path)
                 if not result and shadow_fallback and source.strip() and file_path.endswith((".py", ".pyi")):
                     return self._shadow_extract(source)
@@ -304,7 +334,8 @@ class DeltaGraphBridge:
                     try:
                         from streamrag.v2.semantic_path import ScopeAwareExtractor
                         sem_ext = ScopeAwareExtractor(file_path)
-                        self._semantic_paths[file_path] = sem_ext.extract(source, file_path)
+                        self._semantic_paths[file_path] = sem_ext.extract(
+                            source, file_path, python_extractor.take_tree() if python_extractor else None)
                     except (ImportError, Exception):
                         pass
                 return result
@@ -344,6 +375,7 @@ class DeltaGraphBridge:
 
         # Cache for reuse in compute_delta (avoids double extraction)
         self._last_extraction = (old_content, new_content, file_path, old_entities, new_entities)
+        self._latest_entities = new_entities
 
         # If new content fails to parse (SyntaxError), treat as non-semantic
         if new_content.strip() and not new_entities and old_entities:
@@ -370,6 +402,8 @@ class DeltaGraphBridge:
         else:
             old_entities = self._extract(old_content, file_path, shadow_fallback=True)
             new_entities = self._extract(new_content, file_path, shadow_fallback=True)
+
+        self._latest_entities = new_entities
 
         # Key by (name, entity_type) to handle duplicate names across types
         old_map: Dict[Tuple[str, str], ASTEntity] = {
@@ -435,11 +469,18 @@ class DeltaGraphBridge:
         7. Update caches
         """
         file_path = change.file_path
+        self.note_local_package(file_path)
         old_content = change.old_content
         new_content = change.new_content
 
+        # The previous version may be unknown (evicted from the content cache)
+        # even though the file is already in the graph. Diffing against "" would
+        # leave deleted symbols behind, so diff against the graph instead.
+        forgotten = [] if old_content else self._forgotten_entities(file_path, new_content)
+
         # 1. SEMANTIC GATE
-        if not self.is_semantic_change(old_content, new_content, file_path):
+        if not forgotten and not self.is_semantic_change(old_content, new_content, file_path):
+            self._refresh_line_numbers(file_path)
             self._file_contents[file_path] = new_content
             self._tracked_files.add(file_path)
             # Evict content cache to prevent unbounded growth (keep tracked status)
@@ -452,6 +493,7 @@ class DeltaGraphBridge:
 
         # 2. COMPUTE DELTA
         added, removed, modified = self.compute_delta(file_path, old_content, new_content)
+        removed = removed + forgotten
 
         operations: List[GraphOperation] = []
 
@@ -481,12 +523,16 @@ class DeltaGraphBridge:
                 properties=props,
             ))
 
+        if self._bulk_loading:
+            return self._bulk_add(file_path, new_content, added, modified, operations)
+
         # 4. PROCESS ADDITIONS
         # Phase 1: Add all nodes first so same-file forward references resolve
         added.sort(key=lambda e: (0 if e.entity_type == "import" else 1, e.name))
         added_node_ids: List[str] = []
         for entity in added:
             node_id = _generate_node_id(file_path, entity.entity_type, entity.name)
+            self._clear_outgoing_edges(node_id)
             node = GraphNode(
                 id=node_id,
                 type=entity.entity_type,
@@ -521,9 +567,8 @@ class DeltaGraphBridge:
 
             # Reverse import sweep: link existing import nodes to this new definition
             if entity.entity_type in ("function", "class", "variable"):
-                for existing_node in list(self.graph._nodes.values()):
+                for existing_node in self.graph.get_nodes_by_name(entity.name):
                     if (existing_node.type == "import"
-                            and existing_node.name == entity.name
                             and existing_node.file_path != file_path):
                         if not self._edge_exists(existing_node.id, node_id, "imports"):
                             self.graph.add_edge(GraphEdge(
@@ -572,9 +617,8 @@ class DeltaGraphBridge:
                 self._create_first_pass_edges(entity, new_node_id, file_path)
                 # Reverse import sweep: link existing import nodes to renamed definition
                 if entity.entity_type in ("function", "class", "variable"):
-                    for existing_node in list(self.graph._nodes.values()):
+                    for existing_node in self.graph.get_nodes_by_name(entity.name):
                         if (existing_node.type == "import"
-                                and existing_node.name == entity.name
                                 and existing_node.file_path != file_path):
                             self.graph.add_edge(GraphEdge(
                                 source_id=existing_node.id,
@@ -610,6 +654,7 @@ class DeltaGraphBridge:
                     existing.properties["type_refs"] = entity.type_refs
                     existing.properties["params"] = entity.params
                     existing.properties["decorators"] = entity.decorators
+                    self.graph.index_references(existing)
                     # V2: Record UpdateNode op
                     try:
                         from streamrag.v2.operations import UpdateNode as UpdateNodeOp
@@ -663,7 +708,7 @@ class DeltaGraphBridge:
             if self._similarity_scorer is None:
                 from streamrag.similarity import EntitySimilarityScorer
                 self._similarity_scorer = EntitySimilarityScorer(self.graph)
-            self._similarity_scorer.build_indexes()
+            self._similarity_scorer.invalidate()
 
         # 6. TWO-PASS EDGE RESOLUTION
         all_changed = added + modified
@@ -682,6 +727,12 @@ class DeltaGraphBridge:
                 del self._file_contents[k]
         self._update_dependency_index(file_path)
         self._update_module_file_index(file_path)
+
+        # 7b. RE-LINK DEPENDENTS and refresh positions of unmodified entities
+        self._refresh_line_numbers(file_path)
+        touched = {e.name for e in added + removed + modified}
+        touched.update(e.old_name for e in modified if e.old_name)
+        self._relink_dependents(file_path, touched)
 
         # Wrap V2 ops in OperationBatch for atomic record
         try:
@@ -730,16 +781,167 @@ class DeltaGraphBridge:
 
         return operations
 
+    def note_local_package(self, file_path: str) -> None:
+        """Record the top-level import name a Python file provides."""
+        if not file_path.endswith((".py", ".pyi")) or os.path.isabs(file_path):
+            return
+        parts = file_path.replace("\\", "/").split("/")
+        if parts[0] in ("src", "lib", "python") and len(parts) > 1:
+            parts = parts[1:]
+        name = parts[0] if len(parts) > 1 else os.path.splitext(parts[0])[0]
+        if name not in ("test", "__init__"):
+            self._local_packages.add(name)
+
+    def _is_external_module(self, top: str, current_file: str) -> bool:
+        """Whether a top-level module name is outside the project."""
+        if current_file.endswith((".py", ".pyi")) and top in self._local_packages:
+            return False
+        return top in STDLIB_MODULES or top in KNOWN_EXTERNAL_PACKAGES
+
+    def _forgotten_entities(self, file_path: str, new_content: str) -> List[ASTEntity]:
+        """Graph entities of a file that its new content no longer defines."""
+        known = self.graph.get_nodes_by_file(file_path)
+        if not known:
+            return []
+        current = {(e.name, e.entity_type) for e in self._extract(new_content, file_path)}
+        if not current and new_content.strip():
+            return []  # Unparseable right now: keep the last good state
+        return [
+            ASTEntity(entity_type=n.type, name=n.name, line_start=n.line_start,
+                      line_end=n.line_end, signature_hash="", structure_hash="")
+            for n in known if (n.name, n.type) not in current
+        ]
+
+    def _refresh_line_numbers(self, file_path: str) -> None:
+        """Move nodes to their current lines.
+
+        An edit shifts every entity below it, including ones whose own code
+        did not change and which the delta therefore never visits.
+        """
+        for entity in self._latest_entities:
+            node = self.graph.get_node(
+                _generate_node_id(file_path, entity.entity_type, entity.name))
+            if node:
+                node.line_start = entity.line_start
+                node.line_end = entity.line_end
+
+    def _clear_outgoing_edges(self, node_id: str) -> None:
+        for edge in self.graph.get_outgoing_edges(node_id):
+            self.graph.remove_edge(edge.source_id, edge.target_id, edge.edge_type)
+
+    def _bulk_add(self, file_path: str, new_content: str, added: List[ASTEntity],
+                  modified: List[ASTEntity],
+                  operations: List[GraphOperation]) -> List[GraphOperation]:
+        """Add nodes without linking them; the caller runs resolve_all_edges()."""
+        for entity in added + modified:
+            if entity.old_name is not None:
+                self.graph.remove_node(
+                    _generate_node_id(file_path, entity.entity_type, entity.old_name))
+            node_id = _generate_node_id(file_path, entity.entity_type, entity.name)
+            self.graph.add_node(GraphNode(
+                id=node_id, type=entity.entity_type, name=entity.name, file_path=file_path,
+                line_start=entity.line_start, line_end=entity.line_end,
+                properties={
+                    "signature_hash": entity.signature_hash,
+                    "structure_hash": entity.structure_hash,
+                    "calls": entity.calls, "uses": entity.uses,
+                    "inherits": entity.inherits, "imports": entity.imports,
+                    "type_refs": entity.type_refs, "params": entity.params,
+                    "decorators": entity.decorators,
+                },
+            ))
+            operations.append(GraphOperation(
+                op_type="add_node", node_id=node_id, node_type=entity.entity_type,
+                properties={"name": entity.name}))
+        self._refresh_line_numbers(file_path)
+        self._file_contents[file_path] = new_content
+        self._tracked_files.add(file_path)
+        while len(self._file_contents) > MAX_FILE_CONTENTS:
+            del self._file_contents[next(iter(self._file_contents))]
+        self._update_dependency_index(file_path)
+        self._update_module_file_index(file_path)
+        return operations
+
+    def _relink_dependents(self, file_path: str, names: Set[str]) -> None:
+        """Re-resolve other files' references to names defined in this file.
+
+        A caller may have been indexed before its target existed, or its target
+        may have been deleted and restored; both leave the call unlinked.
+        """
+        dependents: Set[str] = set()
+        for name in names:
+            dependents |= self.graph.get_referrers(name)
+        importers = []
+        others = []
+        for node_id in dependents:
+            node = self.graph.get_node(node_id)
+            if node and node.file_path != file_path:
+                (importers if node.type == "import" else others).append(node)
+        for node in sorted(importers, key=lambda n: n.id):
+            self._link_import(node)
+        for node in sorted(others, key=lambda n: n.id):
+            self._clear_outgoing_edges(node.id)
+            self._link_references(node, ("inherits",))
+            self._link_references(node, ("calls", "type_refs", "decorators"))
+
+    def _link_import(self, node: GraphNode) -> int:
+        """Create import edges for an import node. Returns edges created."""
+        created = 0
+        for imp in node.properties.get("imports", []):
+            if not isinstance(imp, (list, tuple)) or len(imp) < 2 or imp[1] == "*":
+                continue
+            module, imported_name = imp[0], imp[1]
+            target = self._find_import_target(imported_name, node.file_path, module=module)
+            if target and target.id != node.id and not self._edge_exists(node.id, target.id, "imports"):
+                self.graph.add_edge(GraphEdge(
+                    source_id=node.id, target_id=target.id, edge_type="imports",
+                    properties={"module": module, "name": imported_name, "confidence": "high"},
+                ))
+                created += 1
+        return created
+
+    # property holding referenced names -> (edge type, node types to try in order)
+    _REFERENCE_KINDS = {
+        "calls": ("calls", ("function", "class")),
+        "inherits": ("inherits", ("class",)),
+        "type_refs": ("uses_type", ("class",)),
+        "decorators": ("decorated_by", ("function", "class")),
+    }
+
+    def _link_references(self, node: GraphNode, kinds: Tuple[str, ...]) -> int:
+        """Resolve a node's stored references to edges. Returns edges created."""
+        created = 0
+        for kind in kinds:
+            edge_type, target_types = self._REFERENCE_KINDS[kind]
+            for name in node.properties.get(kind, []):
+                self._resolve_context = {
+                    "source_id": node.id, "source_name": node.name, "edge_type": edge_type}
+                target = None
+                for target_type in target_types:
+                    target = self._find_target_node(
+                        name, node.file_path, target_type, count_attempt=False)
+                    if target:
+                        break
+                self._resolve_context = None
+                if target and target.id != node.id \
+                        and not self._edge_exists(node.id, target.id, edge_type):
+                    self.graph.add_edge(GraphEdge(
+                        source_id=node.id, target_id=target.id, edge_type=edge_type,
+                        properties={"confidence": self._last_confidence},
+                    ))
+                    created += 1
+        return created
+
     def _re_parse_file(self, file_path: str) -> List[GraphOperation]:
         """Re-parse a file and update the graph (for propagation)."""
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
+            with open(os.path.join(self.project_root, file_path), "r", encoding="utf-8") as f:
                 content = f.read()
         except (IOError, OSError):
             return []
         old_content = self._file_contents.get(file_path, "")
-        if old_content == content:
-            return []
+        if old_content == content or self._content_hashes.get(file_path) == content_hash(content):
+            return []  # Its links were already refreshed by _relink_dependents
         change = CodeChange(file_path=file_path, old_content=old_content, new_content=content)
         return self.process_change(change)
 
@@ -898,9 +1100,8 @@ class DeltaGraphBridge:
 
         # Reverse import resolution: if this is a definition, link import nodes to it
         if entity.entity_type in ("function", "class", "variable"):
-            for node in list(self.graph._nodes.values()):
+            for node in self.graph.get_nodes_by_name(entity.name):
                 if (node.type == "import"
-                        and node.name == entity.name
                         and node.file_path != file_path):
                     if not self._edge_exists(node.id, source_id, "imports"):
                         self.graph.add_edge(GraphEdge(
@@ -944,7 +1145,14 @@ class DeltaGraphBridge:
                     ))
 
     def resolve_all_edges(self) -> int:
+        """Rebuild every edge from scratch. Returns the number created."""
+        return sum(self.resolve_steps())
+
+    def resolve_steps(self) -> Iterator[int]:
         """Final global resolution pass — rebuild edges deterministically.
+
+        Yields edge counts in small batches so a server can answer requests
+        in between. Edits applied meanwhile link themselves.
 
         Three-phase approach ensures identical output regardless of file
         processing order:
@@ -956,7 +1164,6 @@ class DeltaGraphBridge:
           Phase 2: Rebuild all call/inherit/type_ref/decorator edges from
                    scratch using complete graph knowledge.
 
-        Returns the total number of edges created in phases 1+2.
         """
         new_edges = 0
         all_nodes = sorted(self.graph._nodes.values(), key=lambda n: (n.file_path, n.name))
@@ -974,24 +1181,7 @@ class DeltaGraphBridge:
         # Phase 1a: module-based import resolution
         import_nodes = [n for n in all_nodes if n.type == "import"]
         for node in import_nodes:
-            source_id = node.id
-            file_path = node.file_path
-            for imp in node.properties.get("imports", []):
-                if isinstance(imp, (list, tuple)) and len(imp) >= 2:
-                    _module, imported_name = imp[0], imp[1]
-                else:
-                    continue
-                if imported_name == "*":
-                    continue
-                target = self._find_import_target(imported_name, file_path, module=_module)
-                if target and target.id != source_id:
-                    if not self._edge_exists(source_id, target.id, "imports"):
-                        self.graph.add_edge(GraphEdge(
-                            source_id=source_id, target_id=target.id,
-                            edge_type="imports",
-                            properties={"module": _module, "name": imported_name, "confidence": "high"},
-                        ))
-                        new_edges += 1
+            new_edges += self._link_import(node)
 
         # Phase 1b: reverse import sweep — link import nodes to closest
         # definition by name match (replicates per-file reverse sweep).
@@ -1025,68 +1215,29 @@ class DeltaGraphBridge:
             ))
             new_edges += 1
 
-        # Phase 2: rebuild calls, inherits, type_refs, decorators
-        for node in all_nodes:
-            source_id = node.id
-            file_path = node.file_path
+        # Imports are final now, so similarity scores are stable from here on.
+        if self._similarity_scorer is None:
+            from streamrag.similarity import EntitySimilarityScorer
+            self._similarity_scorer = EntitySimilarityScorer(self.graph)
+        self._similarity_scorer.invalidate()
 
-            for called_name in node.properties.get("calls", []):
-                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "calls"}
-                target = self._find_target_node(called_name, file_path, "function", count_attempt=False)
-                if target is None:
-                    target = self._find_target_node(called_name, file_path, "class", count_attempt=False)
-                self._resolve_context = None
-                if target and target.id != source_id:
-                    if not self._edge_exists(source_id, target.id, "calls"):
-                        self.graph.add_edge(GraphEdge(
-                            source_id=source_id, target_id=target.id,
-                            edge_type="calls",
-                            properties={"confidence": self._last_confidence},
-                        ))
-                        new_edges += 1
+        self._bulk_loading = False
+        yield new_edges
 
-            for base_name in node.properties.get("inherits", []):
-                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "inherits"}
-                target = self._find_target_node(base_name, file_path, "class", count_attempt=False)
-                self._resolve_context = None
-                if target and target.id != source_id:
-                    if not self._edge_exists(source_id, target.id, "inherits"):
-                        self.graph.add_edge(GraphEdge(
-                            source_id=source_id, target_id=target.id,
-                            edge_type="inherits",
-                            properties={"confidence": self._last_confidence},
-                        ))
-                        new_edges += 1
-
-            for type_name in node.properties.get("type_refs", []):
-                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "uses_type"}
-                target = self._find_target_node(type_name, file_path, "class", count_attempt=False)
-                self._resolve_context = None
-                if target and target.id != source_id:
-                    if not self._edge_exists(source_id, target.id, "uses_type"):
-                        self.graph.add_edge(GraphEdge(
-                            source_id=source_id, target_id=target.id,
-                            edge_type="uses_type",
-                            properties={"confidence": self._last_confidence},
-                        ))
-                        new_edges += 1
-
-            for dec_name in node.properties.get("decorators", []):
-                self._resolve_context = {"source_id": source_id, "source_name": node.name, "edge_type": "decorated_by"}
-                target = self._find_target_node(dec_name, file_path, "function", count_attempt=False)
-                if target is None:
-                    target = self._find_target_node(dec_name, file_path, "class", count_attempt=False)
-                self._resolve_context = None
-                if target and target.id != source_id:
-                    if not self._edge_exists(source_id, target.id, "decorated_by"):
-                        self.graph.add_edge(GraphEdge(
-                            source_id=source_id, target_id=target.id,
-                            edge_type="decorated_by",
-                            properties={"confidence": self._last_confidence},
-                        ))
-                        new_edges += 1
-
-        return new_edges
+        # Phase 2: inheritance first (method lookup walks it), then the rest
+        for kinds in (("inherits",), ("calls", "type_refs", "decorators")):
+            for start in range(0, len(all_nodes), RESOLVE_BATCH_NODES):
+                # Import edges cannot change within a batch, only between them.
+                self._imported_files_cache = {}
+                try:
+                    linked = sum(
+                        self._link_references(node, kinds)
+                        for node in all_nodes[start:start + RESOLVE_BATCH_NODES]
+                        if self.graph.get_node(node.id) is node  # Not edited meanwhile
+                    )
+                finally:
+                    self._imported_files_cache = None
+                yield linked
 
     def _expand_star_import(
         self, entity: ASTEntity, source_id: str, file_path: str, module: str
@@ -1159,10 +1310,17 @@ class DeltaGraphBridge:
         Follows re-export chains when the immediate target is another import.
         """
 
+        if is_js(current_file) and (not module or module.startswith((".", "@/", "~/"))):
+            target_file = self._js.module_file(module, current_file) if module else current_file
+            if not target_file:
+                return None
+            found = self._js.export(target_file, name) or self._js.export(target_file, "default")
+            return found if isinstance(found, GraphNode) else None
+
         # Early exit: bare imports of external modules (import os, import json)
         if not module:
             # Bare import like "import requests" — name IS the module
-            if name in STDLIB_MODULES or name in KNOWN_EXTERNAL_PACKAGES:
+            if self._is_external_module(name, current_file):
                 return None
             # Check Node.js stdlib for JS/TS files
             ext = os.path.splitext(current_file)[1].lower()
@@ -1173,7 +1331,7 @@ class DeltaGraphBridge:
         # Early exit: module itself is external
         if module:
             top_module = module.split(".")[0]
-            if top_module in STDLIB_MODULES or top_module in KNOWN_EXTERNAL_PACKAGES:
+            if self._is_external_module(top_module, current_file):
                 return None
             # Node.js stdlib
             ext = os.path.splitext(current_file)[1].lower()
@@ -1215,8 +1373,8 @@ class DeltaGraphBridge:
         cross_file_candidates: List[GraphNode] = []
         same_file_node: Optional[GraphNode] = None
 
-        for node in self.graph._nodes.values():
-            if node.name == name and node.type in ("function", "class", "variable"):
+        for node in sorted(self.graph.get_nodes_by_name(name), key=lambda n: n.id):
+            if node.type in ("function", "class", "variable"):
                 if node.file_path != current_file:
                     cross_file_candidates.append(node)
                 else:
@@ -1231,9 +1389,8 @@ class DeltaGraphBridge:
 
         # Strategy 3: Follow re-export chains from cross-file import nodes
         reexport_candidates: List[GraphNode] = []
-        for node in self.graph._nodes.values():
-            if (node.name == name
-                    and node.type == "import"
+        for node in sorted(self.graph.get_nodes_by_name(name), key=lambda n: n.id):
+            if (node.type == "import"
                     and node.file_path != current_file):
                 definition = self._follow_import_chain(node)
                 if definition:
@@ -1246,6 +1403,9 @@ class DeltaGraphBridge:
 
     def _get_imported_file_paths(self, file_path: str) -> Set[str]:
         """Get set of file paths that this file imports from via import edges."""
+        cache = self._imported_files_cache
+        if cache is not None and file_path in cache:
+            return cache[file_path]
         result: Set[str] = set()
         nodes = self.graph.get_nodes_by_file(file_path)
         for node in nodes:
@@ -1255,6 +1415,8 @@ class DeltaGraphBridge:
                         target = self.graph.get_node(edge.target_id)
                         if target:
                             result.add(target.file_path)
+        if cache is not None:
+            cache[file_path] = result
         return result
 
     def _resolve_receiver_to_file(
@@ -1282,11 +1444,14 @@ class DeltaGraphBridge:
                 if best_target:
                     return best_target.file_path
                 # No edge yet — try module index from import metadata
-                for module, _name in node.properties.get("imports", []):
-                    if module:
-                        file_path = self._get_module_file(module)
-                        if file_path:
-                            return file_path
+                for module, imported in node.properties.get("imports", []):
+                    # `from pkg import mod` / `import a.b as c` name a module;
+                    # `from mod import obj` names something inside one.
+                    dotted = f"{module}.{imported}" if module else imported
+                    file_path = self._get_module_file(dotted) or (
+                        self._get_module_file(module) if module else None)
+                    if file_path:
+                        return file_path
         # Try module-to-file index directly (receiver might be a module name)
         return self._get_module_file(receiver)
 
@@ -1311,7 +1476,7 @@ class DeltaGraphBridge:
                 return True
 
             # Python stdlib or known external package
-            if receiver in STDLIB_MODULES or receiver in KNOWN_EXTERNAL_PACKAGES:
+            if self._is_external_module(receiver, current_file):
                 return True
 
             # Node.js stdlib modules (for .ts/.js/.tsx/.jsx files)
@@ -1381,6 +1546,24 @@ class DeltaGraphBridge:
         """
         self._last_confidence = "none"
 
+        js = is_js(current_file)
+        if js and f"{current_file}:{name}" not in self._resolution_cache:
+            binding = self._js.binding(name.split(".", 1)[0], current_file)
+            if binding:
+                found = self._js.reference(name, binding, expected_type)
+                if count_attempt:
+                    self._resolution_stats["total_attempted"] += 1
+                    self._resolution_stats["resolved"] += found is not None
+                self._last_confidence = "high" if found else "none"
+                return found
+            found = self._js.own_method(name, current_file, expected_type)
+            if found:
+                if count_attempt:
+                    self._resolution_stats["total_attempted"] += 1
+                    self._resolution_stats["resolved"] += 1
+                self._last_confidence = "high"
+                return found
+
         # External detection: skip names that can't be in the graph
         if self._is_external_name(name, current_file):
             if count_attempt:
@@ -1394,6 +1577,9 @@ class DeltaGraphBridge:
         # stats when count_attempt is True (first pass).
         result = self._find_target_node_impl(name, current_file, expected_type,
                                              count_attempt=count_attempt)
+        if js and result and "." not in name and result.file_path != current_file \
+                and is_js(result.file_path) and self._js.is_module(current_file):
+            return None  # Not imported, so not that one: modules share no names
         if result and count_attempt:
             self._resolution_stats["resolved"] += 1
             if _is_test_file(result.file_path):
@@ -1425,33 +1611,20 @@ class DeltaGraphBridge:
 
             # Class-name qualified: find class node directly, then method in same file
             if receiver and receiver[0].isupper() and receiver not in BUILTINS:
-                class_ids = self.graph._nodes_by_name.get(receiver, set())
-                for cid in sorted(class_ids):
-                    cnode = self.graph._nodes.get(cid)
-                    if cnode and cnode.type == "class":
-                        # Collect all matching methods, pick best by proximity
-                        _qual_matches = [
-                            node for node in self.graph._nodes.values()
-                            if (node.type == expected_type
-                                and node.file_path == cnode.file_path
-                                and (node.name == name
-                                     or node.name == method
-                                     or node.name.endswith(f".{method}")))
-                        ]
-                        if _qual_matches:
-                            # Prefer exact name, then shortest name (most specific)
-                            _qual_matches.sort(key=lambda n: (n.name != name, len(n.name), n.id))
-                            self._last_confidence = "high"
-                            return _qual_matches[0]
+                class_node = self._find_class(receiver, current_file)
+                if class_node:
+                    found = self._find_method(class_node, method, expected_type)
+                    if found:
+                        self._last_confidence = "high"
+                        return found
 
             # Import-based resolution: resolve receiver as module/import
             if receiver not in BUILTINS:
                 receiver_file = self._resolve_receiver_to_file(receiver, current_file)
                 if receiver_file:
                     _imp_matches = [
-                        node for node in self.graph._nodes.values()
+                        node for node in self.graph.get_nodes_by_file(receiver_file)
                         if (node.type == expected_type
-                            and node.file_path == receiver_file
                             and (node.name == method
                                  or node.name == name
                                  or node.name.endswith(f".{method}")))
@@ -1503,9 +1676,8 @@ class DeltaGraphBridge:
                     resolved = sp_resolve(name, (), current_paths)
                     if resolved:
                         # Find the graph node matching the resolved SemanticPath
-                        for node in self.graph._nodes.values():
+                        for node in self.graph.get_nodes_by_name(resolved.name):
                             if (node.type == expected_type
-                                    and node.name == resolved.name
                                     and node.file_path == resolved.file_path):
                                 self._last_confidence = "high"
                                 return node
@@ -1535,10 +1707,10 @@ class DeltaGraphBridge:
         # Use _nodes_by_name index for exact matches (deterministic via sorted IDs)
         exact_ids = self.graph._nodes_by_name.get(name, set())
         # Collect suffix matches from all names ending with ".name"
-        suffix_ids: set = set()
-        for indexed_name, nids in self.graph._nodes_by_name.items():
-            if indexed_name.endswith(suffix) and indexed_name != name:
-                suffix_ids.update(nids)
+        suffix_ids = {
+            nid for nid in self.graph._nodes_by_method.get(name.rsplit(".", 1)[-1], ())
+            if nid in self.graph._nodes and self.graph._nodes[nid].name.endswith(suffix)
+        }
 
         # Process exact matches first, then suffix matches (sorted for determinism)
         for nid in sorted(exact_ids | suffix_ids):
@@ -1659,13 +1831,11 @@ class DeltaGraphBridge:
         if "." not in name and expected_type == "function":
             suffix_target = f".{name}"
             candidates = []
-            for indexed_name, nids in self.graph._nodes_by_name.items():
-                if indexed_name.endswith(suffix_target):
-                    for nid in nids:
-                        node = self.graph._nodes.get(nid)
-                        if node and node.type == "function":
-                            if not (not caller_is_test and _is_test_file(node.file_path)):
-                                candidates.append(node)
+            for nid in sorted(self.graph._nodes_by_method.get(name, ())):
+                node = self.graph._nodes.get(nid)
+                if (node and node.type == "function" and node.name.endswith(suffix_target)
+                        and (caller_is_test or not _is_test_file(node.file_path))):
+                    candidates.append(node)
             if len(candidates) == 1:
                 self._last_confidence = "low"
                 return candidates[0]
@@ -1685,9 +1855,11 @@ class DeltaGraphBridge:
         node_ids = self.graph._nodes_by_name.get(name)
         if node_ids:
             best = None
-            for nid in node_ids:
+            for nid in sorted(node_ids):
                 node = self.graph._nodes.get(nid)
-                if node:
+                # An import line is not a definition; linking to it would hide
+                # the caller from the real target.
+                if node and node.type != "import":
                     if not caller_is_test and _is_test_file(node.file_path):
                         if best is None:
                             best = node  # keep as last resort
@@ -1746,6 +1918,34 @@ class DeltaGraphBridge:
 
         return True
 
+    def _find_class(self, name: str, current_file: str) -> Optional[GraphNode]:
+        """Pick the class a file means by ``name``: own, imported, then nearest."""
+        candidates = [n for n in self.graph.get_nodes_by_name(name) if n.type == "class"]
+        if len(candidates) < 2:
+            return candidates[0] if candidates else None
+        imported = self._get_imported_file_paths(current_file)
+        return max(candidates, key=lambda c: (
+            c.file_path == current_file, c.file_path in imported,
+            _path_similarity(current_file, c.file_path), c.id))
+
+    def _find_method(self, class_node: GraphNode, method: str,
+                     expected_type: str) -> Optional[GraphNode]:
+        """Find a method on a class or its nearest ancestor that defines it."""
+        queue = deque([class_node])
+        seen = {class_node.id}
+        while queue:
+            current = queue.popleft()
+            for node in self.graph.get_nodes_by_name(f"{current.name}.{method}"):
+                if node.file_path == current.file_path and node.type == expected_type:
+                    return node
+            for edge in self.graph.get_outgoing_edges(current.id):
+                if edge.edge_type == "inherits" and edge.target_id not in seen:
+                    seen.add(edge.target_id)
+                    parent = self.graph.get_node(edge.target_id)
+                    if parent:
+                        queue.append(parent)
+        return None
+
     def _find_in_parent_classes(self, qualified_name: str) -> Optional[GraphNode]:
         """Walk inheritance chain to find a method defined in a parent class.
 
@@ -1754,8 +1954,8 @@ class DeltaGraphBridge:
         """
         class_name, method = qualified_name.rsplit(".", 1)
         # Collect all class nodes matching the name
-        class_nodes = [n for n in self.graph._nodes.values()
-                       if n.type == "class" and n.name == class_name]
+        class_nodes = [n for n in self.graph.get_nodes_by_name(class_name)
+                       if n.type == "class"]
         for class_node in class_nodes:
             # BFS up inheritance chain (max 5 levels)
             visited = {class_node.id}
@@ -1773,8 +1973,8 @@ class DeltaGraphBridge:
                                 next_queue.append(edge.target_id)
                                 # Look for "ParentClass.method"
                                 target_name = f"{parent.name}.{method}"
-                                for fn in self.graph._nodes.values():
-                                    if fn.type == "function" and fn.name == target_name:
+                                for fn in self.graph.get_nodes_by_name(target_name):
+                                    if fn.type == "function":
                                         return fn
                 queue = next_queue
         return None
@@ -1827,14 +2027,19 @@ class DeltaGraphBridge:
     def _update_dependency_index(self, file_path: str) -> None:
         """Update the dependency index for a file (skips builtins)."""
         # Remove stale entries for this file first
-        for deps_set in self._dependency_index.values():
-            deps_set.discard(file_path)
+        previous = self._file_dep_names.get(file_path)
+        for called_name in (list(self._dependency_index) if previous is None
+                            and file_path in self._tracked_files else previous or ()):
+            self._dependency_index[called_name].discard(file_path)
+        current: Set[str] = set()
         # Add current entries
         nodes = self.graph.get_nodes_by_file(file_path)
         for node in nodes:
             for called_name in node.properties.get("calls", []):
                 if called_name not in BUILTINS and called_name not in COMMON_ATTR_METHODS:
                     self._dependency_index[called_name].add(file_path)
+                    current.add(called_name)
+        self._file_dep_names[file_path] = current
 
     def _update_module_file_index(self, file_path: str) -> None:
         """Register file path as module path with all suffix variants.
@@ -1854,13 +2059,20 @@ class DeltaGraphBridge:
         if not module_path:
             return
         parts = module_path.split(".")
+        # A package is importable by its own name, not as "pkg.__init__"
+        if len(parts) > 1 and parts[-1] in ("__init__", "index", "mod"):
+            self._register_module(module_path, file_path)
+            parts = parts[:-1]
         for i in range(len(parts)):
-            suffix = ".".join(parts[i:])
-            # Only overwrite if not already set (first file wins for ambiguous suffixes)
-            if suffix not in self._module_file_index:
-                self._module_file_index[suffix] = file_path
-            elif self._module_file_index[suffix] != file_path:
-                self._module_file_collisions.add(suffix)
+            self._register_module(".".join(parts[i:]), file_path)
+
+    def _register_module(self, suffix: str, file_path: str) -> None:
+        """Index one dotted name, flagging it when two files claim it."""
+        # First file wins for ambiguous suffixes
+        if suffix not in self._module_file_index:
+            self._module_file_index[suffix] = file_path
+        elif self._module_file_index[suffix] != file_path:
+            self._module_file_collisions.add(suffix)
 
     def _collect_direct_dependents(
         self, changed_file: str, changed_entity_name: str,
@@ -1974,6 +2186,9 @@ class DeltaGraphBridge:
         # Clean bridge caches
         self._file_contents.pop(file_path, None)
         self._tracked_files.discard(file_path)
+        self._file_dep_names.pop(file_path, None)
+        self._content_hashes.pop(file_path, None)
+        self._semantic_paths.pop(file_path, None)
         # Clean dependency index entries referencing this file
         for key in list(self._dependency_index.keys()):
             self._dependency_index[key].discard(file_path)

@@ -23,9 +23,9 @@ class TestFileWatcher:
         daemon = StreamRAGDaemon(tmpdir)
         daemon._ensure_bridge()
 
-        # First scan initializes mtimes
-        count = daemon._scan_for_file_changes()
-        assert count == 0  # First scan just initializes
+        # Indexing records mtimes, so an unchanged project has nothing to do
+        daemon._maybe_auto_init()
+        assert daemon._scan_for_file_changes() == 0
         assert daemon._file_watch_initialized
 
         # Modify a file

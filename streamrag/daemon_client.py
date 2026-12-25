@@ -27,80 +27,79 @@ def _is_process_alive(pid: int) -> bool:
         return False
 
 
-def _is_daemon_alive(project_path: str) -> bool:
-    """Check if the daemon is running (PID file + process check)."""
-    pid_path = get_pid_path(project_path)
-    if not os.path.exists(pid_path):
-        return False
+START_WAIT_SECONDS = 15.0  # Loading a large saved graph takes a few seconds
+
+
+def is_socket_live(sock_path: str, timeout: float = 0.5) -> bool:
+    """Check that something is accepting connections on a Unix socket."""
     try:
-        with open(pid_path, "r", encoding="utf-8") as f:
-            pid = int(f.read().strip())
-        return _is_process_alive(pid)
-    except (ValueError, IOError):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            sock.connect(sock_path)
+        return True
+    except OSError:
         return False
 
 
-def _cleanup_stale(project_path: str) -> None:
-    """Remove stale PID and socket files if daemon is dead."""
-    pid_path = get_pid_path(project_path)
-    sock_path = get_socket_path(project_path)
-    for path in (pid_path, sock_path):
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+def _is_daemon_alive(project_path: str) -> bool:
+    """Check if the daemon is running: only an accepting socket counts.
+
+    Leftover files are the daemon's to clean, under its lock. A client that
+    removed them could orphan a daemon that is still starting up.
+    """
+    return is_socket_live(get_socket_path(project_path))
+
+
+def _daemon_python() -> str:
+    """Prefer the managed environment, which has the optional AST parsers."""
+    managed = os.path.expanduser("~/.claude/streamrag/venv/bin/python")
+    return managed if os.access(managed, os.X_OK) else sys.executable
 
 
 def _start_daemon(project_path: str) -> bool:
-    """Start the daemon as a detached subprocess. Wait up to 2s for socket."""
-    # Find the daemon module
-    plugin_root = os.environ.get(
-        "CLAUDE_PLUGIN_ROOT",
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    )
-    parent_dir = os.path.dirname(plugin_root)
+    """Start the daemon as a detached subprocess and wait for its socket."""
+    if os.environ.get("STREAMRAG_DISABLE_DAEMON"):
+        return False
 
-    env = os.environ.copy()
-    env["CLAUDE_PLUGIN_ROOT"] = plugin_root
-    # Ensure both plugin root and parent are discoverable
-    pythonpath = env.get("PYTHONPATH", "")
-    paths = [parent_dir, plugin_root]
-    for p in pythonpath.split(os.pathsep):
-        if p and p not in paths:
-            paths.append(p)
-    env["PYTHONPATH"] = os.pathsep.join(paths)
+    # Run the copy this client belongs to. CLAUDE_PLUGIN_ROOT is not trusted:
+    # it can name another plugin when that plugin's hook is the caller.
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    inherited = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p and p != root]
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([root, *inherited])}
+    log_path = get_socket_path(project_path).removesuffix(".sock") + ".log"
 
     try:
-        subprocess.Popen(
-            [sys.executable, "-m", "streamrag.daemon", "--project-path", project_path],
-            cwd=parent_dir,
-            env=env,
-            start_new_session=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        with open(log_path, "w", encoding="utf-8") as log:
+            process = subprocess.Popen(
+                [_daemon_python(), "-m", "streamrag.daemon", "--project-path", project_path],
+                cwd=root,
+                env=env,
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=log,
+            )
     except Exception as e:
         logger.warning("Failed to start daemon: %s", e)
         return False
 
     # Wait for socket to appear
     sock_path = get_socket_path(project_path)
-    deadline = time.time() + 2.0
+    deadline = time.time() + START_WAIT_SECONDS
     while time.time() < deadline:
-        if os.path.exists(sock_path):
+        exited = process.poll() is not None
+        if is_socket_live(sock_path):
             return True
-        time.sleep(0.05)
-
-    return os.path.exists(sock_path)
+        if exited:  # It failed; one that found another daemon leaves that socket live
+            return False
+        time.sleep(0.02)
+    return False
 
 
 def ensure_daemon(project_path: str) -> bool:
     """Ensure the daemon is running. Start it if not. Returns True if alive."""
     if _is_daemon_alive(project_path):
         return True
-
-    # Clean up stale files
-    _cleanup_stale(project_path)
 
     return _start_daemon(project_path)
 

@@ -1,9 +1,0 @@
-(function() {
-    var implementors = Object.fromEntries([["clang",[["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"clang/completion/struct.CompletionResults.html\" title=\"struct clang::completion::CompletionResults\">CompletionResults</a>"],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"clang/struct.Clang.html\" title=\"struct clang::Clang\">Clang</a>"],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"clang/struct.CompilationDatabase.html\" title=\"struct clang::CompilationDatabase\">CompilationDatabase</a>"],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"clang/struct.CompileCommands.html\" title=\"struct clang::CompileCommands\">CompileCommands</a>"],["impl&lt;'c&gt; <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"clang/struct.Index.html\" title=\"struct clang::Index\">Index</a>&lt;'c&gt;"],["impl&lt;'i&gt; <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"clang/struct.TranslationUnit.html\" title=\"struct clang::TranslationUnit\">TranslationUnit</a>&lt;'i&gt;"]]]]);
-    if (window.register_implementors) {
-        window.register_implementors(implementors);
-    } else {
-        window.pending_implementors = implementors;
-    }
-})()
-//{"start":57,"fragment_lengths":[1676]}

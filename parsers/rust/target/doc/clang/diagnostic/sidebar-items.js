@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"enum":["FixIt","Severity"],"struct":["Diagnostic","DiagnosticFormatter"]};

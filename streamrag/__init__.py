@@ -1,6 +1,6 @@
 """StreamRAG: Real-time incremental code graph."""
 
-__version__ = "0.1.0"
+__version__ = "3.0.0"
 
 from streamrag.models import ASTEntity, GraphNode, GraphEdge, CodeChange, GraphOperation
 from streamrag.graph import LiquidGraph

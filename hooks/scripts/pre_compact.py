@@ -11,9 +11,6 @@ import sys
 
 PLUGIN_ROOT = os.environ.get("CLAUDE_PLUGIN_ROOT")
 if PLUGIN_ROOT:
-    parent_dir = os.path.dirname(PLUGIN_ROOT)
-    if parent_dir not in sys.path:
-        sys.path.insert(0, parent_dir)
     if PLUGIN_ROOT not in sys.path:
         sys.path.insert(0, PLUGIN_ROOT)
 
@@ -26,7 +23,8 @@ except ImportError:
 def _fallback_compact_summary(input_data):
     """Original logic: load graph from disk and build summary."""
     session_id = input_data.get("session_id", "default")
-    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
+    project_path = (input_data.get("project_path") or os.environ.get("CLAUDE_PROJECT_DIR")
+                    or input_data.get("cwd") or os.getcwd())
 
     bridge = load_project_state(project_path)
     if bridge is None:
@@ -74,7 +72,8 @@ def main():
     except (json.JSONDecodeError, IOError):
         sys.exit(0)
 
-    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
+    project_path = (input_data.get("project_path") or os.environ.get("CLAUDE_PROJECT_DIR")
+                    or input_data.get("cwd") or os.getcwd())
 
     # Fast path: daemon
     try:

@@ -12,6 +12,7 @@ Uses embedding-based query classification (InjectionGate) and hybrid scoring
 import hashlib
 import json
 import os
+import re
 import sys
 import signal
 import time
@@ -188,6 +189,19 @@ def _get_or_build_index(bridge, project_dir):
 
 # ── Fallback handler (gated) ─────────────────────────────────────────
 
+def _mentioned_entities_context(bridge, prompt, budget):
+    """Context for symbols named in the prompt; needs no embedding model."""
+    from streamrag.agent.context_builder import format_impact_context
+
+    node_ids = [
+        node.id for word in dict.fromkeys(re.findall(r"[A-Za-z_][\w.]{2,}", prompt))
+        for node in bridge.graph.get_nodes_by_name(word)
+        if node.type in ("function", "class")
+    ]
+    output = format_impact_context(bridge, node_ids[:5], budget=budget) if node_ids else None
+    return {"systemMessage": output} if output else None
+
+
 def _fallback_handle(input_data):
     """Direct graph processing (no daemon) with embedding-based gating."""
     user_prompt = input_data.get("user_prompt", "")
@@ -239,7 +253,7 @@ def _fallback_handle(input_data):
         except Exception:
             pass
 
-        return None
+        return _mentioned_entities_context(bridge, user_prompt, budget)
 
     # Step 5: Cluster format — architectural/taxonomy queries
     if decision.format_type == "cluster":

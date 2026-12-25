@@ -8,7 +8,6 @@ full implementation once all modules are fully extracted and tested.
 """
 import gc
 from typing import List, Optional, Dict, Any
-import psutil
 
 from streamrag.graph import LiquidGraph
 from streamrag.models import CodeChange, GraphNode, GraphEdge, GraphOperation
@@ -78,8 +77,6 @@ class DeltaGraphBridge:
         self.edge_creator = EdgeCreator(self.graph, self.node_finder)
         self.edge_resolver = EdgeResolver(self.graph, self.node_finder)
 
-        # Memory monitoring
-        self._process = psutil.Process()
 
     def process_change(self, change: CodeChange) -> List[GraphOperation]:
         """Process a code change into graph updates.
@@ -98,8 +95,7 @@ class DeltaGraphBridge:
         Returns:
             Memory usage in megabytes
         """
-        memory_bytes = self._process.memory_info().rss
-        return memory_bytes / 1024 / 1024
+        return self._original.get_memory_usage()
 
     def _is_near_memory_limit(self, threshold: float = MEMORY_WARNING_THRESHOLD) -> bool:
         """Check if near memory limit.

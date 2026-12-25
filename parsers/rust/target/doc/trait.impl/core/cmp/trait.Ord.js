@@ -1,9 +1,0 @@
-(function() {
-    var implementors = Object.fromEntries([["clang",[["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/cmp/trait.Ord.html\" title=\"trait core::cmp::Ord\">Ord</a> for <a class=\"enum\" href=\"clang/diagnostic/enum.Severity.html\" title=\"enum clang::diagnostic::Severity\">Severity</a>"],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/cmp/trait.Ord.html\" title=\"trait core::cmp::Ord\">Ord</a> for <a class=\"struct\" href=\"clang/struct.Usr.html\" title=\"struct clang::Usr\">Usr</a>"],["impl&lt;'r&gt; <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/cmp/trait.Ord.html\" title=\"trait core::cmp::Ord\">Ord</a> for <a class=\"struct\" href=\"clang/completion/struct.CompletionResult.html\" title=\"struct clang::completion::CompletionResult\">CompletionResult</a>&lt;'r&gt;"],["impl&lt;'r&gt; <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/cmp/trait.Ord.html\" title=\"trait core::cmp::Ord\">Ord</a> for <a class=\"struct\" href=\"clang/completion/struct.CompletionString.html\" title=\"struct clang::completion::CompletionString\">CompletionString</a>&lt;'r&gt;"]]],["glob",[["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/cmp/trait.Ord.html\" title=\"trait core::cmp::Ord\">Ord</a> for <a class=\"struct\" href=\"glob/struct.MatchOptions.html\" title=\"struct glob::MatchOptions\">MatchOptions</a>"],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/1.93.0/core/cmp/trait.Ord.html\" title=\"trait core::cmp::Ord\">Ord</a> for <a class=\"struct\" href=\"glob/struct.Pattern.html\" title=\"struct glob::Pattern\">Pattern</a>"]]]]);
-    if (window.register_implementors) {
-        window.register_implementors(implementors);
-    } else {
-        window.pending_implementors = implementors;
-    }
-})()
-//{"start":57,"fragment_lengths":[1103,494]}

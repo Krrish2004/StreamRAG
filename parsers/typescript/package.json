@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node18 --minify --legal-comments=none --outfile=dist/server.js",
     "start": "node dist/server.js"
   },
   "dependencies": {
@@ -11,6 +12,7 @@
     "@msgpack/msgpack": "^3.0"
   },
   "devDependencies": {
-    "@types/node": "^20"
+    "@types/node": "^20",
+    "esbuild": "^0.25"
   }
 }

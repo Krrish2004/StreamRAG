@@ -303,8 +303,9 @@ class BarrelReExportResolver(ConventionResolver):
         """
         # Find barrel files that re-export this name
         barrel_files = set()
-        for node in graph_nodes.values():
-            if node.type == "import" and node.name == called_name:
+        for nid in nodes_by_name.get(called_name, ()):
+            node = graph_nodes.get(nid)
+            if node and node.type == "import":
                 base = os.path.basename(node.file_path)
                 if base in self._BARREL_FILES:
                     barrel_files.add(os.path.dirname(node.file_path))
@@ -315,7 +316,7 @@ class BarrelReExportResolver(ConventionResolver):
         # Find the actual definition in a non-barrel file within a barrel's directory tree
         node_ids = nodes_by_name.get(called_name, set())
         definitions = []
-        for nid in node_ids:
+        for nid in sorted(node_ids):
             node = graph_nodes.get(nid)
             if node and node.type in ("function", "class", "variable"):
                 base = os.path.basename(node.file_path)

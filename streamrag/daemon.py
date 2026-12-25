@@ -9,15 +9,18 @@ PID: ~/.claude/streamrag/daemon_{project_hash}.pid
 """
 
 import asyncio
+import fcntl
 import hashlib
 import json
 import logging
 import os
 import signal
+import subprocess
 import sys
 import time
 from collections import Counter
-from typing import Any, Dict, List, Optional, Set
+from collections import deque
+from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 # Ensure plugin root is on path
 _PLUGIN_ROOT = os.environ.get(
@@ -31,6 +34,7 @@ if _PLUGIN_ROOT not in sys.path:
     sys.path.insert(0, _PLUGIN_ROOT)
 
 from streamrag.bridge import DeltaGraphBridge
+from streamrag.bridge._original import content_hash as _content_hash
 from streamrag.models import CodeChange, SUPPORTED_EXTENSIONS
 from streamrag.storage.memory import (
     load_project_state,
@@ -65,9 +69,11 @@ logger = logging.getLogger("streamrag.daemon")
 # ============================================================================
 
 # Auto-initialization timeouts and limits
-AUTO_INIT_TIMEOUT_SECONDS: float = 7.0  # Max time for auto-init discovery (balance: quick enough for IDE, long enough for medium projects)
-AUTO_INIT_MAX_FILES: int = 200  # Max files to process during auto-init (prevents blocking on huge repos)
-AUTO_INIT_BATCH_SIZE: int = 20  # Files per batch during auto-init (allows progress reporting)
+AUTO_INIT_MAX_FILES: int = 20000  # Safety cap; override with STREAMRAG_MAX_FILES. Hitting it is reported, never silent.
+LOCK_WAIT_SECONDS: float = 15.0  # For a predecessor to finish saving
+INDEX_SLICE_SECONDS: float = 0.02  # Background indexing yields to client requests at least this often
+IDLE_SHUTDOWN_SECONDS: float = 3600.0  # Exit after this long without a request (STREAMRAG_IDLE_SECONDS)
+MAX_FILE_BYTES: int = 1_000_000  # Skip larger sources: almost always generated or minified
 
 # Context and output limits
 DEFAULT_CONTEXT_BUDGET: int = 1000  # Token budget when STREAMRAG_CONTEXT_BUDGET not set (fits in typical IDE context window)
@@ -105,6 +111,45 @@ SKIP_DIRS = {
     ".tox", ".mypy_cache", ".pytest_cache", "dist", "build", ".eggs",
     "target", "out", "bin", "obj",
 }
+# In a git project build output is ignored already, and src/bin is real source
+GIT_SKIP_DIRS = {"__pycache__", "node_modules", "venv", ".venv", "dist"}
+CATCH_UP_SECONDS = 10.0  # Longest a question waits for a mass change, such as a branch switch
+RECURSION_LIMIT = 5000  # Long elif chains and concatenations nest deeply
+
+
+# Which native parser daemon serves which extensions
+_PARSER_EXTENSIONS = {
+    "typescript": (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"),
+    "rust": (".rs", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"),
+    "java": (".java",),
+}
+
+
+def _env_number(name: str, default: float) -> float:
+    """Read a numeric environment override, ignoring malformed values."""
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        logger.warning("Ignoring non-numeric %s=%r", name, raw)
+        return default
+
+
+def _git_files(project_path: str) -> Optional[List[str]]:
+    """Files git would consider part of the project, honouring .gitignore.
+
+    Returns None when the project is not a git work tree.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "-C", project_path, "ls-files", "-co", "--exclude-standard", "-z", "--", "."],
+            capture_output=True, timeout=20, check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return list(dict.fromkeys(f for f in out.decode("utf-8", "surrogateescape").split("\0") if f))
 
 
 def _get_state_dir() -> str:
@@ -211,11 +256,15 @@ class StreamRAGDaemon:
         self.registry = create_default_registry()
         self._dirty = False
         self._graph_revision = 0
+        self._tool_host = None  # Created on the first tool call
+        self._activity: deque = deque(maxlen=100)
+        self._summary: Optional[Tuple[int, dict]] = None  # (revision, dashboard data)
         self._initialized = False
         self._save_task: Optional[asyncio.Task] = None
         self._server: Optional[asyncio.AbstractServer] = None
         self._cleanup_counter = 0
         self._parser_manager = ParserDaemonManager(project_root=_PLUGIN_ROOT)
+        self._parsers_tried: Set[str] = set()
         # V2 integration
         self._debounce_buffers: Dict[str, dict] = {}  # file -> {content, timestamp}
         self._context_stabilizer = None  # Set in _load_or_create_bridge
@@ -232,6 +281,13 @@ class StreamRAGDaemon:
         self._embedding_index = None  # EmbeddingIndex or None
         self._clusterer = None  # SubsystemClusterer or None
         self._last_read_context = None
+
+        # Background indexing progress, reported by ping
+        self._indexing = False
+        self._index_done = 0
+        self._index_total = 0
+        self._skipped_by_cap = 0
+        self._last_request = time.time()
 
         # Session change tracking (for MCP session_changes tool)
         self._session_changes: List[Dict[str, Any]] = []
@@ -256,6 +312,7 @@ class StreamRAGDaemon:
             bridge = DeltaGraphBridge(extractor_registry=self.registry)
         if bridge._registry is None:
             bridge._registry = self.registry
+        bridge.project_root = self.project_path
         return bridge
 
     def _enable_v2_features(self, bridge: DeltaGraphBridge) -> None:
@@ -373,89 +430,154 @@ class StreamRAGDaemon:
             logger.warning("Failed to build embedding index: %s", e)
             return None
 
-    def _maybe_auto_init(self, max_files: int = AUTO_INIT_MAX_FILES, timeout_s: float = AUTO_INIT_TIMEOUT_SECONDS) -> None:
-        """Auto-initialize graph from project directory (idempotent)."""
-        if self._initialized:
-            return
+    def _maybe_auto_init(self, max_files: Optional[int] = None) -> None:
+        """Index the project to completion (idempotent, blocking).
 
+        The running server indexes in the background instead; this is the
+        path for in-process use, where the first query must see a full graph.
+        """
+        if self._initialized or self._indexing:
+            return
+        for _ in self._index_steps(max_files):
+            pass
+
+    def _too_broad(self) -> bool:
+        """An agent started in the home folder is not a request to index it."""
+        return self.project_path in (os.path.expanduser("~"), os.path.sep)
+
+    def _discover_files(self) -> List[str]:
+        """Relative paths of every supported source file in the project."""
+        if not os.path.isdir(self.project_path) or self._too_broad():
+            return []
+        listed = _git_files(self.project_path)
+        if listed is not None:
+            return sorted(
+                f for f in listed
+                if self.registry.can_handle(f)
+                and not any(part in GIT_SKIP_DIRS or part.startswith(".")
+                            for part in f.split("/")[:-1])
+            )
+        found = []
+        for root, dirs, files in os.walk(self.project_path):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
+            found.extend(
+                os.path.relpath(os.path.join(root, name), self.project_path)
+                for name in files if self.registry.can_handle(name))
+        return sorted(found)
+
+    def _index_steps(self, max_files: Optional[int] = None) -> Iterator[None]:
+        """Bring the graph in line with the files on disk, yielding per file.
+
+        Files whose content hash matches the persisted graph are not parsed
+        again, so restarting on an indexed project costs only file reads.
+        """
         bridge = self._ensure_bridge()
-        tracked = bridge._tracked_files or set(bridge._file_contents.keys())
+        self._indexing = True
+        try:
+            files = self._discover_files()
+            cap = max_files or int(_env_number("STREAMRAG_MAX_FILES", AUTO_INIT_MAX_FILES))
+            self._skipped_by_cap = max(0, len(files) - cap)
+            if self._skipped_by_cap:
+                logger.warning("Indexing %d of %d files (STREAMRAG_MAX_FILES)", cap, len(files))
+            files = files[:cap]
+            self._index_total, self._index_done = len(files), 0
 
-        # Skip if already populated or project path invalid
-        if self._should_skip_auto_init(tracked, max_files, bridge.graph.node_count):
-            self._initialized = True
-            return
+            changed = 0
+            for gone in set(bridge._tracked_files) - set(files):
+                bridge.remove_file(gone)
+                changed += 1
+            for rel_path in files:
+                bridge.note_local_package(rel_path)
 
-        # Walk project and process new files
-        new_count = self._process_new_files(tracked, max_files, timeout_s, bridge)
-        if new_count > 0:
-            self._dirty = True
-            self._graph_revision += 1
-
+            bridge._bulk_loading = True
+            for rel_path in files:
+                if self._index_file(rel_path, bridge):
+                    changed += 1
+                self._index_done += 1
+                yield
+            if changed:
+                for _ in bridge.resolve_steps():
+                    yield
+                self._mark_changed()
+        finally:
+            bridge._bulk_loading = False
+            self._indexing = False
+        self._file_watch_initialized = True
         self._initialized = True
 
-    def _should_skip_auto_init(self, tracked: Set[str], max_files: int, node_count: int) -> bool:
-        """Check if auto-init should be skipped.
-
-        Returns True if graph already populated or project path invalid.
-        """
-        if len(tracked) >= max_files and node_count > 0:
-            return True
-        if not os.path.isdir(self.project_path):
-            return True
-        return False
-
-    def _process_new_files(self, tracked: Set[str], max_files: int,
-                          timeout_s: float, bridge: DeltaGraphBridge) -> int:
-        """Walk project directory and process new files.
-
-        Returns count of files processed.
-        """
-        supported_count = 0
-        new_count = 0
-        start = time.time()
-
-        for root, dirs, files in os.walk(self.project_path):
-            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS)
-            for fname in sorted(files):
-                if not self.registry.can_handle(fname):
-                    continue
-
-                supported_count += 1
-                if supported_count > max_files or time.time() - start > timeout_s:
-                    return new_count
-
-                fpath = os.path.join(root, fname)
-                rel_path = os.path.relpath(fpath, self.project_path)
-                if rel_path in tracked:
-                    continue
-
-                if self._process_single_file(rel_path, fpath, bridge):
-                    new_count += 1
-
-        # Final global resolution pass: resolve edges that couldn't be
-        # created during per-file processing due to file ordering
-        if new_count > 0:
-            new_edges = bridge.resolve_all_edges()
-            if new_edges:
-                logger.info("Global resolution pass: %d new edges", new_edges)
-
-        return new_count
-
-    def _process_single_file(self, rel_path: str, fpath: str, bridge: DeltaGraphBridge) -> bool:
-        """Process a single file into the bridge.
-
-        Returns True if file was processed successfully, False otherwise.
-        """
+    def _index_file(self, rel_path: str, bridge: DeltaGraphBridge) -> bool:
+        """Index one file unless the graph already reflects it."""
+        path = os.path.join(self.project_path, rel_path)
         try:
-            with open(fpath, "r", encoding="utf-8") as f:
-                content = f.read()
-        except (IOError, UnicodeDecodeError):
+            stat = os.stat(path)
+        except OSError:
             return False
-
-        change = CodeChange(file_path=rel_path, old_content="", new_content=content)
-        bridge.process_change(change)
+        content = self._read_source(path)
+        self._file_mtimes[rel_path] = stat.st_mtime
+        if content is None or bridge._content_hashes.get(rel_path) == _content_hash(content):
+            return False
+        self._apply_content(rel_path, content, bridge)
         return True
+
+    @staticmethod
+    def _read_source(path: str) -> Optional[str]:
+        """Read a source file, or None if unreadable, binary or oversized."""
+        try:
+            if os.path.getsize(path) > MAX_FILE_BYTES:
+                return None
+            with open(path, "r", encoding="utf-8") as f:
+                return f.read()
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def _apply_content(self, rel_path: str, content: str, bridge: DeltaGraphBridge) -> List:
+        """Feed new file content through the bridge and remember its hash."""
+        self._start_parsers_for({os.path.splitext(rel_path)[1]})
+        try:
+            ops = bridge.process_change(CodeChange(
+                file_path=rel_path,
+                old_content=bridge._file_contents.get(rel_path, ""),
+                new_content=content,
+            ))
+        except Exception:  # One odd file must not cost the project its graph
+            logger.exception("Could not read %s; leaving it out", rel_path)
+            ops = []
+        bridge._content_hashes[rel_path] = _content_hash(content)
+        self._record_edit(rel_path, ops)
+        return ops
+
+    def _mark_changed(self) -> None:
+        self._dirty = True
+        self._graph_revision += 1
+
+    async def _index_in_background(self) -> None:
+        """Index without blocking client requests."""
+        loop = asyncio.get_running_loop()
+        try:
+            await loop.run_in_executor(None, self._start_needed_parsers)
+            slice_end = time.monotonic() + INDEX_SLICE_SECONDS
+            for _ in self._index_steps():
+                if time.monotonic() >= slice_end:
+                    await asyncio.sleep(0)
+                    slice_end = time.monotonic() + INDEX_SLICE_SECONDS
+            self._save_if_dirty()
+        except Exception:
+            logger.exception("Background indexing failed")
+
+    def _start_needed_parsers(self) -> None:
+        """Start native parsers only for languages this project contains."""
+        self._start_parsers_for({os.path.splitext(f)[1] for f in self._discover_files()})
+
+    def _start_parsers_for(self, present: Set[str]) -> None:
+        """Start the parsers for these file extensions, trying each one once."""
+        for lang, extensions in _PARSER_EXTENSIONS.items():
+            if lang in self._parsers_tried or present.isdisjoint(extensions):
+                continue
+            self._parsers_tried.add(lang)
+            try:
+                self._parser_manager.ensure_running(lang)
+            except Exception as exc:
+                logger.info("Parser daemon %s not available: %s", lang, exc)
 
     def _remove_file_from_embedding_index(self, file_path: str, bridge: DeltaGraphBridge) -> None:
         """Remove all nodes for a file from the embedding index.
@@ -547,9 +669,24 @@ class StreamRAGDaemon:
 
     async def _periodic_save_loop(self) -> None:
         """Save state every SAVE_INTERVAL_S if dirty."""
+        idle_limit = _env_number("STREAMRAG_IDLE_SECONDS", IDLE_SHUTDOWN_SECONDS)
         while True:
-            await asyncio.sleep(SAVE_INTERVAL_S)
+            await asyncio.sleep(min(SAVE_INTERVAL_S, idle_limit))
             self._save_if_dirty()
+            if time.time() - self._last_request > idle_limit:
+                logger.info("Idle for %.0fs, shutting down", idle_limit)
+                await self._shutdown()
+
+    def _stop_parsers_if_unused(self) -> None:
+        """Stop the shared parser daemons unless another project needs them."""
+        from streamrag.daemon_client import is_socket_live
+        own = get_socket_path(self.project_path)
+        for name in os.listdir(_get_state_dir()):
+            path = os.path.join(_get_state_dir(), name)
+            if name.startswith("daemon_") and name.endswith(".sock") and path != own \
+                    and is_socket_live(path):
+                return
+        self._parser_manager.stop_all()
 
     # ---- RPC handlers -----------------------------------------------------
 
@@ -577,14 +714,74 @@ class StreamRAGDaemon:
             "edges": bridge.graph.edge_count,
             "revision": self._graph_revision,
             "instance": os.getpid(),
+            "indexing": self._indexing,
+            "indexed": self._index_done,
+            "total": self._index_total,
+            "skipped_by_cap": self._skipped_by_cap,
+            "too_broad": self._too_broad(),
         }
+
+    def handle_call_tool(self, req: dict) -> dict:
+        """Run an MCP tool against the live graph."""
+        if self._tool_host is None:
+            from streamrag.mcp_tools.host import ToolHost
+            self._tool_host = ToolHost(self)
+        started = time.perf_counter()
+        arguments = req.get("arguments", {})
+        result = self._tool_host.call(req["tool"], arguments)
+        if req.get("source") != "dashboard":
+            self._record({"kind": "query", "tool": req["tool"],
+                          "about": ", ".join(v for v in arguments.values() if v and isinstance(v, str)),
+                          "ms": (time.perf_counter() - started) * 1000})
+        return {"result": result}
+
+    def _record(self, event: dict) -> None:
+        """Add to the activity feed shown in the dashboard."""
+        self._activity.append({"time": time.time(), **event})
+
+    def _record_edit(self, path: str, operations: List) -> None:
+        kinds = [op.op_type for op in operations if op.node_type != "propagation"]
+        if kinds and not self._indexing:
+            self._record({"kind": "edit", "about": path,
+                          "added": kinds.count("add_node"), "removed": kinds.count("remove_node"),
+                          "changed": kinds.count("update_node")})
+
+    def handle_dashboard(self, req: dict) -> dict:
+        """State for the TUI; the heavy part only when the graph has changed."""
+        status = self.handle_ping({})
+        reply = {"status": status, "activity": list(self._activity)}
+        if req.get("revision") != status["revision"] and not self._indexing:
+            if self._summary is None or self._summary[0] != status["revision"]:
+                from streamrag.tui.data import summarize
+                graph = self._ensure_bridge().graph
+                self._summary = (status["revision"], summarize(graph, self.project_path))
+            reply["summary"] = self._summary[1]
+        return reply
+
+    async def _catch_up_with_disk(self) -> int:
+        """Apply edits the watcher has not seen yet, so answers are never stale.
+
+        Agents often query right after writing a file, and not every client
+        has a hook that reports the write. Returns how many are still pending.
+        """
+        if self._indexing or not self._initialized:
+            return 0
+        loop = asyncio.get_running_loop()
+        current = await loop.run_in_executor(None, self._collect_current_files)
+        deadline = time.monotonic() + CATCH_UP_SECONDS
+        while True:
+            self._scan_for_file_changes(current)
+            pending = sum(self._file_mtimes.get(f) != mtime for f, mtime in current.items()) \
+                + len(self._file_mtimes.keys() - current.keys())
+            if not pending or time.monotonic() >= deadline:
+                return pending
+            await asyncio.sleep(0)
 
     def handle_get_graph_snapshot(self, _req: dict) -> dict:
         """Return a consistent live graph for MCP queries after edits."""
-        return {
-            "revision": self._graph_revision,
-            "graph": serialize_graph(self._ensure_bridge()),
-        }
+        graph = serialize_graph(self._ensure_bridge())
+        graph["file_contents"] = {}  # Queries never need sources; keep the payload small
+        return {"revision": self._graph_revision, "graph": graph}
 
     def handle_shutdown(self, _req: dict) -> dict:
         """Handle graceful shutdown request from client.
@@ -603,7 +800,7 @@ class StreamRAGDaemon:
             in _cleanup() after the server loop exits.
         """
         self._save_if_dirty()
-        self._parser_manager.stop_all()
+        self._stop_parsers_if_unused()
         if self._server:
             self._server.close()
         return {"ok": True}
@@ -718,14 +915,16 @@ class StreamRAGDaemon:
     def _process_file_change(self, bridge: DeltaGraphBridge, file_path: str,
                             old_content: str, new_content: str) -> List:
         """Process file change through bridge and return operations."""
+        self._start_parsers_for({os.path.splitext(file_path)[1]})
         change = CodeChange(
             file_path=file_path,
             old_content=old_content,
             new_content=new_content,
         )
         ops = bridge.process_change(change)
-        self._dirty = True
-        self._graph_revision += 1
+        bridge._content_hashes[file_path] = _content_hash(new_content)
+        self._mark_changed()
+        self._record_edit(file_path, ops)
         return ops
 
     def _build_change_summary(self, ops: List, file_path: str, bridge: DeltaGraphBridge) -> str:
@@ -1346,24 +1545,33 @@ class StreamRAGDaemon:
 
     async def _file_watch_loop(self) -> None:
         """Poll filesystem for new, modified, and deleted files periodically."""
+        loop = asyncio.get_running_loop()
         consecutive_errors = 0
+        scan_cost = 0.0
         while True:
-            interval = min(FILE_WATCH_INTERVAL * (2 ** consecutive_errors), FILE_WATCH_MAX_BACKOFF)
-            await asyncio.sleep(interval)
+            # Spend at most ~2% of one core on polling, however large the repo.
+            interval = max(FILE_WATCH_INTERVAL, scan_cost * 50)
+            await asyncio.sleep(min(interval * (2 ** consecutive_errors), FILE_WATCH_MAX_BACKOFF))
+            if not self._initialized:
+                continue
             try:
-                self._scan_for_file_changes()
+                started = time.monotonic()
+                current = await loop.run_in_executor(None, self._collect_current_files)
+                scan_cost = time.monotonic() - started
+                self._scan_for_file_changes(current)
                 consecutive_errors = 0
             except Exception as e:
                 consecutive_errors += 1
                 logger.warning("File watch error (attempt %d): %s", consecutive_errors, e)
 
-    def _scan_for_file_changes(self) -> int:
+    def _scan_for_file_changes(self, current_files: Optional[Dict[str, float]] = None) -> int:
         """Scan project for file changes. Returns number of files processed."""
         if not os.path.isdir(self.project_path):
             return 0
 
         bridge = self._ensure_bridge()
-        current_files = self._collect_current_files()
+        if current_files is None:
+            current_files = self._collect_current_files()
 
         if not self._file_watch_initialized:
             # On restart, persisted graphs may predate offline edits. Treat
@@ -1394,18 +1602,12 @@ class StreamRAGDaemon:
         Returns dict mapping relative file paths to modification times.
         """
         current_files: Dict[str, float] = {}
-        for root, dirs, files in os.walk(self.project_path):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
-            for fname in files:
-                if not self.registry.can_handle(fname):
-                    continue
-                fpath = os.path.join(root, fname)
-                rel_path = os.path.relpath(fpath, self.project_path)
-                try:
-                    mtime = os.path.getmtime(fpath)
-                except OSError:
-                    continue
-                current_files[rel_path] = mtime
+        for rel_path in self._discover_files():
+            try:
+                current_files[rel_path] = os.path.getmtime(
+                    os.path.join(self.project_path, rel_path))
+            except OSError:
+                continue  # Listed by git but deleted from disk
         return current_files
 
     def _detect_changed_files(self, current_files: Dict[str, float]) -> List[str]:
@@ -1416,7 +1618,7 @@ class StreamRAGDaemon:
         changed_files: List[str] = []
         for rel_path, mtime in current_files.items():
             old_mtime = self._file_mtimes.get(rel_path)
-            if old_mtime is None or mtime > old_mtime:
+            if mtime != old_mtime:  # != also catches checkouts that restore older mtimes
                 changed_files.append(rel_path)
 
         # Sort by mtime descending so most recently changed files are processed first
@@ -1440,23 +1642,12 @@ class StreamRAGDaemon:
         """
         changes_processed = 0
         for rel_path in changed_files:
-            fpath = os.path.join(self.project_path, rel_path)
-            try:
-                with open(fpath, "r", encoding="utf-8") as f:
-                    new_content = f.read()
-            except (IOError, UnicodeDecodeError):
+            content = self._read_source(os.path.join(self.project_path, rel_path))
+            if content is None or bridge._content_hashes.get(rel_path) == _content_hash(content):
                 continue
-
-            old_content = bridge._file_contents.get(rel_path, "")
-            change = CodeChange(
-                file_path=rel_path,
-                old_content=old_content,
-                new_content=new_content,
-            )
-            bridge.process_change(change)
+            self._apply_content(rel_path, content, bridge)
             changes_processed += 1
-            self._dirty = True
-            self._graph_revision += 1
+            self._mark_changed()
         return changes_processed
 
     def _process_file_deletions(self, deleted_files: List[str], bridge: DeltaGraphBridge) -> int:
@@ -1501,15 +1692,26 @@ class StreamRAGDaemon:
         # Clear workspace cache so workspace changes are picked up
         from streamrag.workspace import clear_cache as clear_workspace_cache
         clear_workspace_cache()
-        # Clear mtimes so all files appear "changed" on next scan
+        # Forget what was indexed so every file is parsed again
         self._file_mtimes = {}
+        self._ensure_bridge()._content_hashes.clear()
         total = 0
         while True:
-            count = self._scan_for_file_changes()
-            total += count
-            if count == 0:
+            pending = len(self._detect_changed_files(self._collect_current_files()))
+            total += self._scan_for_file_changes()
+            if not pending:
                 break
         return {"files_updated": total}
+
+    def _flush_buffered_change(self, file_path: str, buffered: dict) -> None:
+        """Apply a small edit once typing pauses, using what the file says now."""
+        bridge = self._ensure_bridge()
+        path = os.path.join(self.project_path, buffered.get("abs_file_path") or file_path)
+        content = self._read_source(path)
+        if content is None or bridge._content_hashes.get(file_path) == _content_hash(content):
+            return
+        self._apply_content(file_path, content, bridge)
+        self._mark_changed()
 
     async def _debounce_flush_loop(self) -> None:
         """Flush stale debounce buffers after inactivity."""
@@ -1524,16 +1726,7 @@ class StreamRAGDaemon:
                 buf = self._debounce_buffers.pop(fp, None)
                 if buf:
                     try:
-                        bridge = self._ensure_bridge()
-                        old_content = bridge._file_contents.get(fp, buf["old_content"])
-                        change = CodeChange(
-                            file_path=fp,
-                            old_content=old_content,
-                            new_content=buf["new_content"],
-                        )
-                        bridge.process_change(change)
-                        self._dirty = True
-                        self._graph_revision += 1
+                        self._flush_buffered_change(fp, buf)
                     except Exception as e:
                         logger.warning("Debounce flush error for %s: %s", fp, e)
 
@@ -1543,6 +1736,8 @@ class StreamRAGDaemon:
         "ping": "handle_ping",
         "get_graph_snapshot": "handle_get_graph_snapshot",
         "shutdown": "handle_shutdown",
+        "call_tool": "handle_call_tool",
+        "dashboard": "handle_dashboard",
         "process_change": "handle_process_change",
         "get_read_context": "handle_get_read_context",
         "classify_query": "handle_classify_query",
@@ -1596,8 +1791,13 @@ class StreamRAGDaemon:
             if not data:
                 return
 
+            self._last_request = time.time()
             request = json.loads(data.decode())
+            pending = await self._catch_up_with_disk() if request.get("cmd") == "call_tool" else 0
             response = self.dispatch(request)
+            if pending and "result" in response:
+                response["result"] = (f"[StreamRAG is still reading {pending} changed files; "
+                                      f"this answer may be incomplete.]\n{response['result']}")
             response_bytes = json.dumps(response).encode() + b"\n"
             writer.write(response_bytes)
             await writer.drain()
@@ -1623,26 +1823,25 @@ class StreamRAGDaemon:
         sock_path = get_socket_path(self.project_path)
         pid_path = get_pid_path(self.project_path)
 
-        # Clean up stale socket
+        # Hooks and the MCP server may both launch a daemon at the same moment.
+        # The lock lets exactly one survive; it is released by the OS on exit.
+        lock = await self._acquire_instance_lock(pid_path + ".lock", sock_path)
+        if lock is None:
+            logger.info("Another daemon already serves %s", self.project_path)
+            return
+
         if os.path.exists(sock_path):
             os.unlink(sock_path)
-
-        # Write PID
         with open(pid_path, "w", encoding="utf-8") as f:
             f.write(str(os.getpid()))
 
-        # Pre-load bridge
         self._ensure_bridge()
-        self._maybe_auto_init()
-
-        # Start native parser daemons
-        for lang in ("typescript", "rust", "java"):
-            try:
-                self._parser_manager.ensure_running(lang)
-            except Exception as exc:
-                logger.info("Parser daemon %s not available: %s", lang, exc)
-
+        # Listen first, index second: clients can then see progress instead of
+        # timing out and mistaking a cold start for an empty project.
+        self._indexing = True
         self._server = await asyncio.start_unix_server(self._handle_client, path=sock_path)
+        os.chmod(sock_path, 0o600)
+        self._index_task = asyncio.create_task(self._index_in_background())
         self._save_task = asyncio.create_task(self._periodic_save_loop())
         self._propagation_task = asyncio.create_task(self._periodic_propagation_loop())
         self._debounce_task = asyncio.create_task(self._debounce_flush_loop())
@@ -1664,11 +1863,33 @@ class StreamRAGDaemon:
             pass
         finally:
             await self._cleanup(sock_path, pid_path)
+            lock.close()
+
+    @staticmethod
+    async def _acquire_instance_lock(lock_path: str, sock_path: str):
+        """Lock file held by this process, or None if another daemon is serving.
+
+        A predecessor that is still saving on its way out holds the lock but
+        no longer accepts connections; wait for it instead of giving up.
+        """
+        from streamrag.daemon_client import is_socket_live
+
+        lock = open(lock_path, "w", encoding="utf-8")
+        deadline = time.monotonic() + LOCK_WAIT_SECONDS
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return lock
+            except OSError:
+                if is_socket_live(sock_path) or time.monotonic() >= deadline:
+                    lock.close()
+                    return None
+            await asyncio.sleep(0.05)
 
     async def _shutdown(self) -> None:
         """Graceful shutdown."""
         self._save_if_dirty()
-        self._parser_manager.stop_all()
+        self._stop_parsers_if_unused()
         if self._server:
             self._server.close()
 
@@ -1681,7 +1902,7 @@ class StreamRAGDaemon:
             except asyncio.CancelledError:
                 pass
 
-        for task_attr in ('_propagation_task', '_debounce_task', '_file_watch_task'):
+        for task_attr in ('_index_task', '_propagation_task', '_debounce_task', '_file_watch_task'):
             task = getattr(self, task_attr, None)
             if task:
                 task.cancel()
@@ -1692,7 +1913,12 @@ class StreamRAGDaemon:
 
         self._save_if_dirty()
 
-        for path in (sock_path, pid_path):
+        try:
+            with open(pid_path, encoding="utf-8") as f:
+                owned = f.read().strip() == str(os.getpid())
+        except OSError:
+            owned = False
+        for path in (sock_path, pid_path) if owned else ():  # Never a successor's files
             try:
                 os.unlink(path)
             except OSError:
@@ -1715,6 +1941,7 @@ def main() -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), RECURSION_LIMIT))
     daemon = StreamRAGDaemon(args.project_path)
     asyncio.run(daemon.run())
 

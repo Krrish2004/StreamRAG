@@ -115,15 +115,15 @@ def test_graph_distance_adjacent():
 
 
 def test_graph_distance_far():
-    """Files 4 hops apart score near 0."""
+    """Files 4 imports apart score near 0."""
     graph = LiquidGraph()
     # Chain: f1 -> f2 -> f3 -> f4 -> f5
     prev = None
     for i in range(1, 6):
-        node = _make_node(graph, f"func_{i}", f"f{i}.py")
+        node = _make_node(graph, f"func_{i}", f"f{i}.py", entity_type="import")
         if prev:
             graph.add_edge(GraphEdge(source_id=prev.id, target_id=node.id,
-                                     edge_type="calls"))
+                                     edge_type="imports"))
         prev = node
 
     scorer = EntitySimilarityScorer(graph)

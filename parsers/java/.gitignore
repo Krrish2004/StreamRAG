@@ -1,1 +1,3 @@
-/target
+# parser.jar is shipped so users need no build step
+target/*
+!target/parser.jar

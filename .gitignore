@@ -10,7 +10,7 @@ venv/
 
 # Test & build artifacts
 .pytest_cache/
-dist/
+/dist/
 build/
 
 # Benchmark results (machine-specific)
@@ -31,8 +31,9 @@ benchmarks/results/
 # Node.js (parser daemons)
 node_modules/
 
-# Rust builds (parser daemons)
-target/
+# Rust builds
+/rust/target/
+/parsers/rust/target/
 
 # Log files
 *.log
@@ -40,3 +41,4 @@ target/
 # Package manager locks
 uv.lock
 paper/streamrag.tex
+benchmarks/accuracy/.cache/

@@ -611,3 +611,16 @@ class TestFileEntitiesTruncation:
         result = fmt_file_entities("big.py", entities)
         assert "60 entities" in result
         assert "... and 10 more entities" in result
+
+
+def test_callers_come_before_import_lines():
+    """Regression: import lines used to fill the list and hide real callers."""
+    def node(i, kind, path):
+        return GraphNode(id=f"{kind}{i}{path}", type=kind, name=f"{kind}_{i}", file_path=path,
+                         line_start=i, line_end=i, properties={})
+    imports = [(node(i, "import", f"f{i}.py"), "imports") for i in range(40)]
+    calls = [(node(i, "function", f"f{i}.py"), "calls") for i in range(28)]
+    text = fmt_callers(node(1, "function", "lib.py"), imports + calls)
+    assert "<- 28 callers:" in text
+    assert text.count("function_") == 29  # 28 callers and the header
+    assert "not called in 12 more files" in text
