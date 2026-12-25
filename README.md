@@ -30,7 +30,7 @@ It runs on your machine as an MCP server. It needs no account or API key, and yo
 /plugin install streamrag@streamrag
 ```
 
-**Codex**, or Claude Code and Codex together, plus the `streamrag` command:
+**Codex, Antigravity CLI and Claude Code**, whichever you have, plus the `streamrag` command:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Krrish2004/StreamRAG/main/install.sh | sh
@@ -142,25 +142,26 @@ version, with too few tasks to settle anything, is [here](benchmarks/BENCHMARK_R
 
 One background process per project keeps the graph in memory. A question from any agent goes to that process,
 which first compares files with what it has indexed, updates only the functions that changed, and then answers.
-Claude Code, Codex and the dashboard share the same process. It exits after sitting idle.
+Claude Code, Codex, Antigravity and the dashboard share the same process. It exits after sitting idle.
 
-```
-Claude Code ─┐                ┌─ parsers: Python ast · TypeScript compiler · syn · JavaParser
-Codex ───────┼─ MCP ─ daemon ─┤
-Dashboard ───┘                └─ graph: functions, classes, imports, calls (saved in ~/.claude/streamrag)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/figures/system-dark.webp">
+  <img alt="Each agent talks to its own MCP server. The servers and the dashboard share one daemon per project, which holds the live graph." src="docs/architecture/figures/system-light.webp">
+</picture>
+
+[Architecture](docs/architecture/README.md) explains each part, with figures.
 
 ## Commands
 
 | | |
 |---|---|
 | `streamrag tui` · `status [--json]` | Dashboard, or a text summary |
-| `streamrag setup [claude\|codex]` | Connect the agents installed on this machine |
+| `streamrag setup [claude\|codex\|antigravity]` | Connect the agents installed on this machine |
 | `streamrag doctor` | Check every part and say how to fix it |
 | `/streamrag` · `/streamrag-ask` · `/streamrag-context` · `/streamrag-dashboard` | In Claude Code |
 
-To remove it: `/plugin uninstall streamrag@streamrag`, `codex mcp remove streamrag`, then delete
-`~/.claude/streamrag` and `~/.local/share/streamrag`.
+To remove it: `/plugin uninstall streamrag@streamrag`, `codex mcp remove streamrag`, `agy mcp remove streamrag`,
+then delete `~/.claude/streamrag` and `~/.local/share/streamrag`.
 
 ## Contributing
 

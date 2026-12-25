@@ -4,8 +4,9 @@
 
 ### Added
 - Dashboard: `streamrag tui`, with a 3D map of the project, hotspots, risks and a live feed of agent activity
-- Codex support, `install.sh`, and `streamrag setup | status | doctor | split`
+- Codex and Antigravity CLI support, `install.sh`, and `streamrag setup | status | doctor | split`
 - Reproducible accuracy and speed benchmarks in `benchmarks/`
+- Architecture guide in `docs/architecture/`, with figures modelled in Sculta
 - Works out of the box: dependencies install themselves into a private environment on first start
 
 ### Fixed
