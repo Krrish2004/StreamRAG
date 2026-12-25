@@ -1,0 +1,2386 @@
+{
+ "model": "sonnet",
+ "seed": 2026,
+ "runs": [
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.0715623,
+   "turns": 3,
+   "tokens": 60918,
+   "seconds": 18.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.write\\\\b|\\\\bwrite\\\\(|= *[a-z_.]*\\\\.write$|AbstractStreamWriter|StreamWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^./tests/.*\\\\.write_(bytes|text)\\\"  | grep -v \\\"^./tests\\\" ; echo; grep -r",
+    "Bash: {\"command\": \"cd WORK/aiohttp; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def go(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            r=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast.Cl"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.0686966,
+   "turns": 4,
+   "tokens": 76722,
+   "seconds": 19.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py . | grep -E \\\"\\\\.close\\\\b\\\" | grep -v \\\"^./tests\\\" ; echo; grep -rnE \\\"ws_connect|ClientWebSocketResponse|ws_response_class\\\" --include=*.py . -l\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > ../scan.py <<'E'\\nimport ast,pathlib,re\\nfor p in sorted(pathlib.Path('.').rglob('*.py')):\\n    src=p.read_text()\\n    if not re.search(r'ws_connect|ClientWebSocketResponse|client_ws',src): continue\\n    def walk(n,q,fn):\\n",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; sed -n 1735,1805p aiohttp/client.py; sed -n 495,518p aiohttp/test_utils.py; grep -n \\\"_websockets\\\" aiohttp/test_utils.py; grep -rnE \\\"ClientWebSocketResponse\\\\.close|\\\\.close\\\\b[^(]\\\" aiohttp/client_ws.py aiohttp/client.py a"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.08743999999999999,
+   "turns": 5,
+   "tokens": 81720,
+   "seconds": 21.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bwrite\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^\\\\./tests/\\\" ; grep -rn \\\"AbstractStreamWriter\\\\|StreamWriter\\\" --include=*.py . | grep -v \\\"^./tests/\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1 | cat -n; }; s web_response.py 550,580; s web_response.py 805,835; s client_reqrep.py 365,385; s client_reqrep.py 1535,1730; s http_writer.py 150,345; s web_fileresponse.py 110,13",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; }; s client_reqrep.py 365,385; s client_reqrep.py 1540,1615; s client_reqrep.py 1700,1730; s web_fileresponse.py 112,128; s multipart.py 675,697; s multipart.py 1178,1200; s mult",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; }; s web_response.py 580,625; s web_response.py 815,835; s web_request.py 840,858; s web_urldispatcher.py 325,333; s test_utils.py 264,269; grep -rnE \\\"\\\\.write\\\\b([^(]|$)\\\" --in"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.0757205,
+   "turns": 4,
+   "tokens": 59870,
+   "seconds": 17.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b|\\\\bitems\\\\(\\\" --include=*.py . | grep -iE \\\"header|self\\\\.items|super\\\\(\\\\)\\\\.items\\\"; grep -nE \\\"class |def items|items\\\\b\\\" src/werkzeug/datastructures/headers.py werkzeug/datastructures/headers.py 2>/d",
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b\\\" --include=*.py . ; sed -n 205,270p werkzeug/datastructures/headers.py; sed -n 515,560p werkzeug/datastructures/headers.py; grep -n \\\"def iter_multi_items\\\" -A30 werkzeug/datastructures/structures.py\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n 95,135p werkzeug/middleware/http_proxy.py; sed -n 730,760p werkzeug/test.py; sed -n 290,300p werkzeug/http.py; sed -n 100,156p werkzeug/datastructures/mixins.py; grep -rnE \\\"(list|dict|iter|sorted|tuple)\\\\([a-z_.]*headers"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.0407477,
+   "turns": 3,
+   "tokens": 51695,
+   "seconds": 9.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE '\\\\bmatch\\\\b' --include=*.py . | grep -E '\\\\.match\\\\b|def match|getattr' \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; awk '/^ *(class|def|async def) /{print NR\\\": \\\"$0} NR>=425&&NR<=470||NR>=670&&NR<=692{print NR\\\"| \\\"$0}' werkzeug/routing/map.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.0635144,
+   "turns": 4,
+   "tokens": 79341,
+   "seconds": 14.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\" ; echo ---; grep -rn \\\"RequestHandler\\\\|class .*(RequestHandler\\\\|\\\\.close\\\\b\\\" --include=*.py . | grep -E \\\"RequestHandler|^./test",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 55,72p aiohttp/web_server.py; sed -n 478,534p aiohttp/web_protocol.py; sed -n 720,730p aiohttp/web_protocol.py\\necho --- ; grep -rlE \\\"RequestHandler|web_protocol|\\\\.protocol\\\\b|_protocol\\\\b\\\" tests tools benchmarks exampl",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; grep -rn \\\"pre_shutdown\\\\|getattr(.*close\\\" aiohttp | head\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.0851981,
+   "turns": 4,
+   "tokens": 79041,
+   "seconds": 19.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\bitems\\\\b\\\" --include=*.py . | grep -vE \\\"^\\\\./docs\\\" ; grep -nE \\\"class |def (items|__iter__|to_wsgi_list|__str__|keys|values|extend|update|__or__|__ior__|__copy__|copy|__eq__)\\\\b\\\" src/werkzeug/datastructures/hea",
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b\\\" --include=*.py . ; sed -n 165,245p datastructures/headers.py; grep -nE \\\"items|def to_wsgi_list|def __iter__|class \\\" datastructures/headers.py\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; for s in test.py:165,172 test.py:745,753 test.py:1430,1440 http.py:225,230 http.py:272,300 http.py:625,632 testapp.py:145,152 datastructures/headers.py:210,230 datastructures/headers.py:535,672 serving.py:205,218 middle"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.0569391,
+   "turns": 3,
+   "tokens": 58896,
+   "seconds": 15.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b|\\\\bitems\\\\(\\\" --include=*.py . ; grep -nE \\\"^class |def items|def __|self\\\\.items|super\\\\(\\\\)\\\" src/werkzeug/datastructures/headers.py datastructures/headers.py 2>/dev/null\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; s(){ sed -n \\\"$1p\\\" $2; }; s 205,232 datastructures/headers.py; s 515,560 datastructures/headers.py; s 100,135 middleware/http_proxy.py; s 725,760 test.py; s 155,175 test.py; s 20,45 datastructures/structures.py; s 255,"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.0770921,
+   "turns": 4,
+   "tokens": 84678,
+   "seconds": 18.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" --include=*.py . | grep -iE \\\"ws|websocket|sock|resp|client|conn\\\" ; grep -rn \\\"ClientWebSocketResponse\\\\|ws_connect\\\" --include=*.py . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > WORK/f.py <<'E'\\nimport ast,pathlib,re\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    s=p.read_text()\\n    if not re.search(r'ws_connect|ClientWebSocketResponse',s): continue\\n    def ",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; find . -name '*.py' -not -path './aiohttp/*' | head; grep -rnE \\\"(client|session|conn)\\\\.close\\\\(\\\" --include=*.py . ; sed -n 1735,1765p aiohttp/client.py; grep -rnE \\\"\\\\.close\\\\b[^(]|getattr\\\\([^)]*close\\\" --include=*.py aio"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.040659400000000005,
+   "turns": 3,
+   "tokens": 49537,
+   "seconds": 13.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE \\\"\\\\bOption\\\\b\\\" --include=*.py . | grep -vE \\\"Annotated\\\\[.*typer\\\\.Option\\\\(\\\" | awk -F: '{print $1}' | sort | uniq -c; grep -rnE \\\"import.*\\\\bOption\\\\b|Option as|= *(typer\\\\.)?Option\\\\b|^\\\\s+Option,|def Option\\\\b|class",
+    "Bash: {\"command\": \"cd WORK/typer; ls -a; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    t=ast.parse(p.read_text())\\n    def walk(n,q,where):\\n        if isinstance(n,ast.Call):\\n            f=n.func\\n            if getattr(f,"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.0210609,
+   "turns": 3,
+   "tokens": 51399,
+   "seconds": 9.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\bmatch\\\\b\\\" --include=*.py . | grep -E \\\"\\\\.match\\\\b|[^.]\\\\bmatch\\\\(|getattr\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n '430,470p;660,695p' werkzeug/routing/map.py; sed -n 70,100p werkzeug/routing/__init__.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.0629221,
+   "turns": 5,
+   "tokens": 79664,
+   "seconds": 15.8,
+   "ended": "success",
+   "calls": [
+    "ToolSearch: {\"query\": \"select:mcp__streamrag__get_callers\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|\\\\bclose\\\\(\\\" --include=*.py aiohttp | grep -iE \\\"proto|handler|conn|self\\\\.close|super\\\\(\\\\)|request\\\" ; grep -rn \\\"RequestHandler\\\" --include=*.py . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -nE \\\"\\\\.close\\\\b\\\" aiohttp/web*.py aiohttp/base_protocol.py aiohttp/test_utils.py aiohttp/pytest_plugin.py aiohttp/http*.py aiohttp/streams.py; for r in 470:495 705:735; do echo \\\"== $r\\\"; awk -v a=${r%:*} -v b=${r#*:} 'NR>",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" tests/test_web_protocol.py tests/test_web_server.py tests/test_web_request*.py; grep -rnE \\\"(proto|protocol|handler|RequestHandler[^ ]*|conn|srv)\\\\.close\\\\b\\\" tests benchmarks examples tools 2>/dev/null;"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.04834769999999999,
+   "turns": 3,
+   "tokens": 58008,
+   "seconds": 16.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE '\\\\bOption\\\\b' --include=*.py . | grep -vE '^./(docs_src|tests)/' ; echo ---; grep -rnE '\\\\bOption\\\\s*\\\\(' --include=*.py . | awk -F: '{print $1}' | sort | uniq -c; echo; grep -rnE 'import.*\\\\bOption\\\\b|Option as|params i",
+    "Bash: {\"command\": \"cd WORK/typer; cat > WORK/f.py <<'EOF'\\nimport ast,pathlib,collections\\nres=collections.Counter(); other=[]\\nfor p in sorted(pathlib.Path('.').rglob('*.py')):\\n    t=ast.parse(p.read_text())\\n    names=set();"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.0658689,
+   "turns": 4,
+   "tokens": 76006,
+   "seconds": 18.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE '\\\\bread\\\\b\\\\s*\\\\(|\\\\.read\\\\b' --include=*.py --include=*.pyx --include=*.pxd . | grep -v '^./tests/'; echo ----; grep -rnE 'class \\\\w+\\\\(.*(StreamReader|DataQueue|AsyncStreamReaderMixin)|StreamReader\\\\b' --include=*.py",
+    "Bash: {\"command\": \"cd WORK/aiohttp; for s in multipart.py:325,335 multipart.py:420,446 multipart.py:500,506 streams.py:158,166 streams.py:420,445 streams.py:510,530 client_reqrep.py:740,748 client_reqrep.py:898,906 client.py:410,415 client.py:1858,1863 web_ws.py:55",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > WORK/f.py <<'E'\\nimport ast,sys,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    if p.parts[0]=='aiohttp': continue\\n    src=p.read_text(); L=src.splitlines()\\n    def walk(n,q):"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.06777369999999999,
+   "turns": 4,
+   "tokens": 80360,
+   "seconds": 17.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bread\\\\b\\\\s*(\\\\(|$)|\\\\.read\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\" ; grep -n \\\"class \\\\|def read\\\\b\\\\|self\\\\.read\\\\b\\\\|super()\\\" aiohttp/streams.py\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; awk 'FNR>=71&&FNR<=600&&/^class |^    (async )?def /{print FNR\\\": \\\"$0}' streams.py; sed -n 155,165p streams.py; grep -nE \\\"^class |^    (async )?def |_content\\\\b.*[:=]|content\\\\.read\\\\(\\\" multipart.py | sed -n 1,80p; sed",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > WORK/f.py <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    t=ast.parse(p.read_text())\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n          "
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.08778369999999999,
+   "turns": 3,
+   "tokens": 63811,
+   "seconds": 12.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -E \\\"\\\\.close\\\\b\\\" ; echo ---; grep -nE \\\"class |def close|def release|def __del__|Connection\\\\b\\\" aiohttp/connector.py | head -60\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; }; s client_reqrep.py 795,815; s client_reqrep.py 1590,1645; s client.py 750,885; s web_server.py 55,70; s connector.py 128,237; s connector.py 1650,1750; grep -nE \\\"^class |^   "
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.0467032,
+   "turns": 4,
+   "tokens": 77462,
+   "seconds": 15.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -E \\\"\\\\.close\\\\b\\\" | grep -vE \\\"^./tests/.*(session|client|resp|conn|writer|loop|server|runner|connector|ws)\\\\.close\\\" ; grep -n \\\"class \\\\|def clo",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 470,495p aiohttp/web_protocol.py; sed -n 700,732p aiohttp/web_protocol.py; sed -n 55,72p aiohttp/web_server.py\\ngrep -rnE \\\"RequestHandler\\\\b|web_protocol|\\\\.protocol\\\\.close|(handler|proto|protocol|srv|conn)[a-z_0-9]*(\\\\(",
+    "Bash: {\"command\": \"cd WORK/aiohttp; awk 'NR<=730 && /^ *(async )?def /{d=NR\\\": \\\"$0} NR==490||NR==728{print NR\\\" in \\\"d}' aiohttp/web_protocol.py\\ngrep -rnE \\\"\\\\.close\\\\b\\\" tests/test_web*.py tests/test_server.py tests/conftest.py | grep -vE \\\"(client|session|resp|"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.0665644,
+   "turns": 4,
+   "tokens": 82754,
+   "seconds": 17.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b|\\\\bHeaders\\\\b.*items\\\" --include=*.py . ; grep -rnE \\\"class \\\\w*\\\\(.*Headers.*\\\\)\\\" --include=*.py .; cat src/werkzeug/datastructures/headers.py 2>/dev/null || cat datastructures/headers.py\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; f=datastructures/headers.py; sed -n 195,240p $f; sed -n 500,560p $f; sed -n 625,690p $f; sed -n 740,760p test.py; sed -n 150,175p test.py; sed -n 20,45p datastructures/structures.py; sed -n 100,135p middleware/http_prox",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; grep -nE \\\"^class |def |\\\\.items\\\\(\\\" datastructures/mixins.py | sed -n 1,80p\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.0819997,
+   "turns": 4,
+   "tokens": 90500,
+   "seconds": 19.6,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bwrite\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^\\\\./tests/\\\" ; grep -rn \\\"AbstractStreamWriter\\\\|StreamWriter\\\" --include=*.py . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; for s in web_response.py:568,574 web_response.py:810,820 web_request.py:835,860 client_reqrep.py:370,385 client_reqrep.py:1545,1615 client_reqrep.py:1700,1730 web_urldispatcher.py:325,332 http_writer.py:160,345 multipart.py:1170,",
+    "Bash: {\"command\": \"cd WORK/aiohttp; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    if p.parts[0]=='tests': continue\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(as"
+   ],
+   "grouped": 6
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.048935,
+   "turns": 4,
+   "tokens": 77958,
+   "seconds": 15.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^\\\\./tests/.*(session|client|resp|conn|writer|loop|server|runner|connector)\\\\.close\\\" ; echo; grep -n \\\"class \\\\|def close\\\\|self\\\\.close\\\\|d",
+    "Bash: {\"command\": \"cd WORK/aiohttp; for f in web_server.py:67 web_protocol.py:532 web_runner.py:79 worker.py:76 web.py:522 web_request.py:842; do n=${f#*:}; echo \\\"== $f\\\"; sed -n \\\"$((n-12)),$((n+2))p\\\" aiohttp/${f%:*}; done; sed -n 480,535p aiohttp/web_protocol.p",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 600,607p aiohttp/web_ws.py; sed -n 815,818p aiohttp/web_response.py; grep -rnE \\\"web_protocol|\\\\.protocol\\\\.close|_protocol\\\\.close\\\" tests aiohttp | grep -v \\\"^aiohttp/web_protocol.py\\\"; grep -rnE \\\"\\\\b(protocol|handler|p"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.060746199999999986,
+   "turns": 5,
+   "tokens": 97140,
+   "seconds": 21.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b|\\\\bitems\\\\(\\\" --include=*.py . ; grep -nE \\\"^class |def items|def __|Headers\\\" src/werkzeug/datastructures/headers.py | head -80\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    src=p.read_text(); L=src.splitlines()\\n    def walk(n,q,cls):\\n        for c in ast.iter_child_nodes(n):\\n            nq,nc=q,cls\\n          ",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n 735,760p test.py; sed -n 22,45p datastructures/structures.py; sed -n 515,556p datastructures/headers.py; sed -n 105,132p middleware/http_proxy.py\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; sed -n 735,760p test.py; sed -n 22,45p datastructures/structures.py; sed -n 190,200p datastructures/structures.py; sed -n 515,556p datastructures/headers.py; sed -n 105,132p middleware/http_proxy.py\"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.0576766,
+   "turns": 5,
+   "tokens": 101625,
+   "seconds": 18.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -viE \\\"(session|client|resp|response|writer|file|loop|connector|conn|ws|f|fp|sock|server|srv|resolver|reader)\\\\.close\\\\b\\\"; echo ---; grep -rnE \\\"R",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; for s in web_protocol.py:480,540 web_protocol.py:720,768 web_server.py:30,72 web_response.py:817,817 web.py:522,522 web_ws.py:605,605 web_request.py:838,953 worker.py:52,52 worker.py:76,76 worker.py:268,268 test_utils.py:",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; grep -nE \\\"\\\\.close\\\\(|\\\\.close\\\\b|def \\\" web_protocol.py | sed -n 1,80p; grep -rnE \\\"\\\\.close\\\\(\\\\)\\\" web_runner.py web_app.py; grep -rnE \\\"(protocol|_protocol|handler)\\\\(?\\\\)?\\\\.close\\\\b\\\" . ../tests | head -30\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; grep -rnE \\\"RequestHandler|web_protocol|\\\\.(protocol|_protocol)\\\\.close|(proto|handler|conn|protocol)\\\\w*\\\\.close\\\\b\\\" tests examples benchmarks tools 2>/dev/null | head -80\"}"
+   ],
+   "grouped": 8
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.038943900000000004,
+   "turns": 3,
+   "tokens": 51744,
+   "seconds": 9.6,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\bmatch\\\\b\\\" --include=*.py . | grep -vE \\\"re\\\\.match|_re\\\\.match\\\" ; grep -rnE \\\"MapAdapter|bind_to_environ|\\\\.bind\\\\(|getattr\\\\([^)]*match\\\" --include=*.py .\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; f=werkzeug/routing/map.py; sed -n '440,478p;650,695p' $f; grep -rnE \\\"\\\\.match\\\\b\\\" --include=*.py . | grep -iE \\\"adapter|urls|self\\\\.match|\\\\)\\\\.match\\\"\"}"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.0604673,
+   "turns": 4,
+   "tokens": 84999,
+   "seconds": 15.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|Connection\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\" ; sed -n '/^class Connection/,/^class [^C]/p' aiohttp/connector.py\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; show(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; awk -v n=${2%,*} 'NR<=n && /^ *(class |(async )?def )/{print NR\\\": \\\"$0}' $1 | tail -4; }; show web_server.py 55,70; show client.py 760,890; show client_reqrep.py 795,815; sho",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; grep -nE \\\"^class \\\" client_reqrep.py client.py connector.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.0472869,
+   "turns": 3,
+   "tokens": 58374,
+   "seconds": 15.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|close\\\\(\\\" --include=*.py . | grep -iE \\\"ws|websocket|sock|resp|client\\\" ; grep -rn \\\"ClientWebSocketResponse\\\\|ws_connect\\\" --include=*.py . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > ../scan.py <<'E'\\nimport ast,sys,pathlib,re\\nfor p in sorted(pathlib.Path('.').rglob('*.py*')):\\n    if p.suffix not in('.py','.pyi','.pyx'):continue\\n    s=p.read_text(errors='ignore')\\n    if not re.search(r'ws_connect|Cl"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.0562025,
+   "turns": 3,
+   "tokens": 59384,
+   "seconds": 15.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bwrite\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^./tests/\\\" ; grep -rn \\\"AbstractStreamWriter\\\\|StreamWriter\\\" --include=*.py . | grep -v \\\"^./tests/\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; }; cd aiohttp\\ngrep -nE \\\"\\\\.write\\\\b\\\" *.py _websocket/*.py\\ns web_response.py 805,825; s web_urldispatcher.py 320,333; s client_reqrep.py 1540,1610; s client_reqrep.py 1700,1730; s pay"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.04387,
+   "turns": 3,
+   "tokens": 59935,
+   "seconds": 10.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\bmatch\\\\b\\\" --include=*.py . | grep -vE \\\"re\\\\.match|_re\\\\.match\\\" ; grep -rnE \\\"MapAdapter|bind_to_environ|\\\\.bind\\\\(|getattr\\\\([^)]*match\\\" --include=*.py .\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"re\\\\.match\\\" --include=*.py .; sed -n '420,472p;665,695p' werkzeug/routing/map.py; grep -nE \\\"^class |    def \\\" werkzeug/routing/map.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.054518399999999995,
+   "turns": 4,
+   "tokens": 79072,
+   "seconds": 18.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bread\\\\b\\\\(|\\\\.read\\\\b|StreamReader\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 150,165p aiohttp/streams.py; sed -n 505,535p aiohttp/streams.py; sed -n 742,765p aiohttp/web_request.py; ls; git ls-files | grep -E '\\\\.(py|pyx)$' | grep -v '^aiohttp/' | xargs grep -nE \\\"\\\\.read\\\\b|\\\\bread\\\\(\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls -a; cat > ../find_read.py <<'E'\\nimport ast,sys,pathlib\\nfor p in sorted(pathlib.Path(sys.argv[1]).rglob(\\\"*.py\\\")):\\n    src=p.read_text()\\n    def walk(n,q):\\n        if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.0741213,
+   "turns": 4,
+   "tokens": 90922,
+   "seconds": 20.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.write\\\\b|\\\\bwrite\\\\(|AbstractStreamWriter|StreamWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"[.]write\\\\b[^(_]|[.]write$|getattr\\\\(.*write\\\" aiohttp --include=*.py --include=*.pyx; sed -n 1218,1300p aiohttp/multipart.py; sed -n 150,360p aiohttp/http_writer.py; sed -n 805,830p aiohttp/web_response.py\\npython3 -",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"AbstractStreamWriter\\\" tests examples benchmarks tools 2>/dev/null | head -30; grep -rnE -A4 \\\"def \\\\w+\\\\(.*AbstractStreamWriter\\\" tests examples | grep \\\"write(\\\" \"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.056119199999999994,
+   "turns": 3,
+   "tokens": 60729,
+   "seconds": 15.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"\\\\.write\\\\b|\\\\bwrite\\\\(\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\" ; grep -rn \\\"AbstractStreamWriter\\\\|StreamWriter\\\" --include=*.py --include=*.pyx . | grep -v \\\"^./tests\\\"\"}",
+    "Bash: {\"command\": \"python3 -I - <<'E'\\nimport ast,glob\\nfor f in glob.glob('aiohttp/**/*.py',recursive=True):\\n    def go(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) else q\\n            if isinstance(c,ast"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.0458494,
+   "turns": 3,
+   "tokens": 57133,
+   "seconds": 16.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bread\\\\b\\\\(|\\\\.read\\\\b|StreamReader\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^./tests/\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > WORK/find_reads.py <<'E'\\nimport ast,sys,pathlib\\nfor p in sorted(pathlib.Path(sys.argv[1]).rglob('*.py')):\\n    src=p.read_text(); L=src.splitlines()\\n    def walk(n,q,fn):\\n        if"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.0226207,
+   "turns": 3,
+   "tokens": 49852,
+   "seconds": 9.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE '\\\\bmatch\\\\b' --include=*.py . | grep -E '\\\\.match\\\\b|def match|[^.\\\\w]match\\\\(|getattr' | grep -vE '\\\\b(re|_?[a-z_]*_re)\\\\.match\\\\(' \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; f=werkzeug/routing/map.py; grep -nE '^class |^ *def ' $f; sed -n 440,470p $f; sed -n 660,695p $f; sed -n 75,96p werkzeug/routing/__init__.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.06747569999999999,
+   "turns": 5,
+   "tokens": 105017,
+   "seconds": 18.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -E \\\"\\\\.close\\\\b\\\" ; grep -n \\\"class \\\\|def close\\\\|def release\\\\|def __del__\\\\|Connection\\\\b\\\" aiohttp/connector.py | head -60\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; for r in client.py:780,885 client_reqrep.py:780,815 client_reqrep.py:1590,1645 connector.py:1640,1750; do f=${r%:*}; echo \\\"== $r\\\"; awk -v r=${r#*:} 'BEGIN{split(r,a,\\\",\\\")} /^ *(async )?def |^class /{d=NR\\\": \\\"$0; if(NR",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; sed -n '780,890p' client.py; sed -n '780,830p;895,912p;1600,1645p' client_reqrep.py; sed -n '1665,1700p' connector.py; grep -nE \\\"^ *(async )?def |^class \\\" client.py client_reqrep.py connector.py | awk -F: '($1==\\\"client",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; grep -nE \\\"def \\\" client_reqrep.py | awk -F: '$1<1643' | tail -3; sed -n 195,237p connector.py\"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.0654746,
+   "turns": 4,
+   "tokens": 79332,
+   "seconds": 18.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b|\\\\bitems\\\\(\\\" --include=*.py . ; grep -nE \\\"^class |def items|Headers\\\\b\\\" src/werkzeug/datastructures/headers.py | head -60\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n 205,235p datastructures/headers.py; sed -n 530,560p datastructures/headers.py; sed -n 155,180p test.py; sed -n 735,760p test.py; sed -n 20,45p datastructures/structures.py; sed -n 180,200p datastructures/structures.py; se",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; sed -n 195,300p datastructures/headers.py; sed -n 530,560p datastructures/headers.py; sed -n 155,180p test.py; sed -n 735,760p test.py; sed -n 20,45p datastructures/structures.py; sed -n 100,135p middleware/http_proxy.p"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.040838,
+   "turns": 3,
+   "tokens": 59219,
+   "seconds": 9.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\bmatch\\\\b\\\" --include=*.py . | grep -vE \\\"re\\\\.match|_re\\\\.match\\\" ; grep -rnE \\\"MapAdapter|bind_to_environ|\\\\.bind\\\\(|getattr\\\\([^)]*match\\\" --include=*.py .\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"re\\\\.match\\\\b\\\" --include=*.py . ; sed -n 425,471p werkzeug/routing/map.py; sed -n 665,695p werkzeug/routing/map.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.019286400000000002,
+   "turns": 3,
+   "tokens": 50478,
+   "seconds": 9.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE '\\\\bmatch\\\\b' --include=*.py . | grep -E '\\\\.match\\\\b|def match|[^.]\\\\bmatch\\\\(' | grep -vE '\\\\bre\\\\.match|_re\\\\.match'\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; awk '/^class |^ *def /{d[NR]=$0} NR==463||NR==605||NR==676||NR==689{print NR\\\": \\\"$0}' werkzeug/routing/map.py; grep -nE '^class |^    def |^def ' werkzeug/routing/map.py; grep -rnE \\\"[\\\\\\\"']match[\\\\\\\"']|=\\\\s*[a-z_.]+\\\\.match\\\\b"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.0295908,
+   "turns": 4,
+   "tokens": 67240,
+   "seconds": 13.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\bmatch\\\\b\\\" --include=*.py . | grep -E \\\"\\\\.match\\\\b|getattr|def match\\\" | grep -vE \\\"\\\\b(re|_re|_[a-z_]*re)\\\\.match\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; awk '/^class |^ *def /{d=FNR\\\": \\\"$0} FNR==463||FNR==605||FNR==676||FNR==689{print FNR\\\" in \\\"d}' routing/map.py; sed -n 440,470p routing/map.py; sed -n 665,695p routing/map.py; grep -rnE \\\"\\\\bMapAdapter\\\\b|\\\\.match\\\\b[^(]|\\\\.ma",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; awk '/^ *(class|def) /{d=FNR\\\": \\\"$0} FNR==463||FNR==676||FNR==689{print FNR\\\" in \\\"d}' routing/map.py; sed -n 440,470p routing/map.py; sed -n 660,695p routing/map.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "MapAdapter.match",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/routing/map.py:MapAdapter.allowed_methods",
+    "werkzeug/routing/map.py:MapAdapter.dispatch",
+    "werkzeug/routing/map.py:MapAdapter.test"
+   ],
+   "cost": 0.0414674,
+   "turns": 3,
+   "tokens": 57950,
+   "seconds": 12.6,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; git ls-files | grep '\\\\.py$' | wc -l; grep -rnE '\\\\bmatch\\\\b' --include=*.py --include=*.pyi . | grep -vE 're\\\\.match|_re\\\\.match' \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE 're\\\\.match' . --include=*.py; grep -rnE \\\"['\\\\\\\"]match['\\\\\\\"]|MapAdapter\\\" --include=*.py .; awk 'NR>=420&&NR<=695 && /^ *(def|class) |\\\\.match\\\\(/{print NR\\\": \\\"$0}' werkzeug/routing/map.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.0368215,
+   "turns": 3,
+   "tokens": 55414,
+   "seconds": 12.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|\\\\bclose\\\\(\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"(session|resp|response|client|connector|writer|loop|file|ws|f)\\\\.close\\\\(\\\" ; grep -n \\\"class \\\\|def close\\\\|\\\\.close\\\" aiohttp/w",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 55,72p aiohttp/web_server.py; for l in 480 725; do awk -v L=$l 'NR<=L && /^ *(async )?def |^class /{d=NR\\\": \\\"$0} NR==L{print d; print NR\\\": \\\"$0}' aiohttp/web_protocol.py; done; sed -n 486,492p aiohttp/web_protocol.py; ls"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.0748418,
+   "turns": 4,
+   "tokens": 81558,
+   "seconds": 20.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|\\\\bclose\\\\(\\\\)\\\" --include=*.py --include=*.pyx . | grep -iE \\\"conn|resp\\\\.|proto|self\\\\.close|\\\\bc\\\\.close\\\" ; grep -n \\\"class \\\\|def close\\\\|def release\\\\|Connection\\\" aiohttp/connector.py | head -60\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; show(){ sed -n \\\"$2p\\\" $1; echo \\\"--- $1 $2\\\"; }; show aiohttp/client_reqrep.py 795,815; show aiohttp/client_reqrep.py 1590,1645; show aiohttp/client.py 780,890; show aiohttp/connector.py 1665,1700; \\necho; grep -rnE \\\"(conn|conn",
+    "Bash: {\"command\": \"cd WORK/aiohttp; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.035146300000000005,
+   "turns": 3,
+   "tokens": 55822,
+   "seconds": 11.6,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" --include=*.py . | grep -iE \\\"proto|handler|conn|self\\\\.close|super\\\\(\\\\)|\\\\bh\\\\.close|request\\\\.\\\" ; grep -rn \\\"RequestHandler\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|['\\\\\\\"]close['\\\\\\\"]\\\" --include=*.py aiohttp/web*.py aiohttp/test_utils.py aiohttp/pytest_plugin.py aiohttp/worker.py aiohttp/base_protocol.py; grep -n \\\"def close\\\\|def \\\\|^class \\\" aiohttp/web_protocol.p"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.0391846,
+   "turns": 4,
+   "tokens": 71426,
+   "seconds": 15.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bread\\\\b\\\\(|\\\\.read\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\" ; grep -n \\\"class \\\\|def read\\\\b\\\\|self\\\\.read\\\\b\\\\|super()\\\\.read\\\" aiohttp/streams.py\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; for s in client.py:413 client.py:1861 streams.py:337 streams.py:427 streams.py:525 web_urldispatcher.py:604 web_ws.py:560 web_ws.py:575 client_reqrep.py:745 web_fileresponse.py:128 multipart.py:504 payload.py:453 payload.py:934; ",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; find . -name '*.py' -not -path './aiohttp/*' | head -80; grep -rnE \\\"\\\\.read\\\\b\\\" --include=*.py . | grep -v \\\"^./aiohttp/\\\"\"}"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.0776098,
+   "turns": 4,
+   "tokens": 89309,
+   "seconds": 20.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bwrite\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -E \\\"write\\\\(|\\\\.write\\\\b\\\" | grep -v \\\"^./tests\\\" ; echo ---; grep -rn \\\"AbstractStreamWriter\\\\|StreamWriter\\\" --include=*.py . | grep -v \\\"^./tes",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; awk 'FNR==1{c=\\\"\\\";f=\\\"\\\"} /^class /{c=$2;sub(/[(:].*/,\\\"\\\",c);print FILENAME\\\":\\\"FNR\\\": \\\"$0} /^ *(async )?def /{match($0,/def [A-Za-z_0-9]+/);f=substr($0,RSTART+4,RLENGTH-4);ind=match($0,/[^ ]/)-1; fn[ind]=f} /(writer|w",
+    "Bash: {\"command\": \"cd WORK/aiohttp && python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('aiohttp').rglob('*.py'):\\n    def go(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.ClassDef,ast.FunctionDef,ast.A"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.058014,
+   "turns": 5,
+   "tokens": 96812,
+   "seconds": 18.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|ClientWebSocketResponse|ws_connect\\\" --include=*.py . | grep -vE \\\"^./tests/.*(session|client|server|connector|transport|writer|resp)\\\\.close\\\\(\\\" | wc -l; grep -n \\\"close\\\\b\\\\|def \\\\|^class \\\" aiohttp/cli",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > ../scan.py <<'E'\\nimport ast,pathlib,re\\nfor p in sorted(pathlib.Path('.').rglob('*.py')):\\n    s=p.read_text()\\n    if not re.search(r'ws_connect|ClientWebSocketResponse',s): continue\\n    L=s.splitlines()\\n    def walk(n,",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; find . -name '*.py' -not -path './aiohttp/*' | head; grep -rnE \\\"(ws|websocket|sock)\\\\w*\\\\.close\\\\b|_websockets\\\" --include=*.py --include=*.pyx . \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 1735,1815p aiohttp/client.py; grep -n \\\"RequestContextManager\\\" aiohttp/client.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.0537894,
+   "turns": 5,
+   "tokens": 84496,
+   "seconds": 16.2,
+   "ended": "success",
+   "calls": [
+    "ToolSearch: {\"query\": \"select:mcp__streamrag__get_callers,mcp__streamrag__find_symbol\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|def close\\\\b|class RequestHandler|RequestHandler\\\\b\\\" --include=*.py . | grep -vE \\\"^\\\\./tests/.*(session|client|resp|conn|connector|loop|server|f|resolver|writer|ws)\\\\.close\\\\(\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; for l in 470:495 505:535 700:732; do echo \\\"== $l\\\"; awk -v a=${l%:*} -v b=${l#*:} 'NR>=a&&NR<=b||(/^ *(async )?def |^class /&&NR<a){if(NR<a){d=NR\\\": \\\"$0}else{if(d){print d;d=\\\"\\\"}print NR\\\": \\\"$0}}' aiohttp/web_protocol.py;",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -n \\\"^class \\\" aiohttp/web_server.py aiohttp/web_protocol.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.059039499999999995,
+   "turns": 4,
+   "tokens": 75185,
+   "seconds": 14.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"git ls-files '*.py' | xargs grep -nE '\\\\bOption\\\\b' | grep -vE '^docs_src/.*(typer\\\\.Option\\\\(|import)' ; echo ---; git ls-files '*.py' | xargs grep -nE 'import.*\\\\bOption\\\\b|\\\\bOption as\\\\b|params import' \"}",
+    "Bash: {\"command\": \"ls; grep -rnE '\\\\bOption\\\\b' --include=*.py . | grep -vE 'typer\\\\.Option\\\\b|^\\\\./docs_src' ; echo ---; grep -rnE 'import.*\\\\bOption\\\\b|\\\\bOption as\\\\b|params import|import params|^\\\\s+Option,' --include=*.py . ; echo ---; grep -rnE '\\\\bOption\\\\(' --include=*.py . | grep -v '^./docs_src'",
+    "Bash: {\"command\": \"python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,q):\\n        if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):\\n            q=q+[n.name]\\n        if isinstance(n,ast.Call):\\n            f=ast.unparse(n.func)\\n        "
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.0464477,
+   "turns": 3,
+   "tokens": 59102,
+   "seconds": 15.6,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.write\\\\b|AbstractStreamWriter|StreamWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; python3 -I - <<'E'\\nimport ast,glob\\nfor f in glob.glob('aiohttp/**/*.py',recursive=True):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.ClassDef,ast.FunctionDef,as"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.06311610000000001,
+   "turns": 4,
+   "tokens": 88786,
+   "seconds": 18.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" --include=*.py . | grep -iE \\\"ws|websocket|resp|sock|conn|client\\\" ; echo ---; grep -n \\\"close\\\\|^class\\\\|def \\\\|self\\\\._response\\\" aiohttp/client_ws.py | head -150; echo; grep -rn \\\"ClientWebSocketRespo",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > ../scan.py <<'EOF'\\nimport ast,pathlib,collections,sys\\nroot=pathlib.Path(sys.argv[1])\\nfor p in sorted(root.rglob('*.py')):\\n    src=p.read_text()\\n    if 'ws_connect' not in src and 'ClientWebSocketResponse' not in src: c",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls -a . ; find . -name '*.py' | grep -v '^./aiohttp/' | head; grep -rn \\\"_websockets\\\\|\\\\.pyx\\\" aiohttp/test_utils.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.0727361,
+   "turns": 5,
+   "tokens": 109765,
+   "seconds": 21.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|close\\\\(\\\" --include=*.py . | grep -iE \\\"ws|websocket|resp|client|sock|conn\\\" ; grep -rnE \\\"ClientWebSocketResponse|ws_connect\\\" --include=*.py . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > WORK/f.py <<'E'\\nimport ast,pathlib,collections\\nfor p in sorted(pathlib.Path('.').rglob('*.py')):\\n    s=p.read_text()\\n    if 'ws_connect' not in s and 'ClientWebSocketResponse' not i",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; grep -rlE \\\"ws_connect|ClientWebSocketResponse\\\" . --include=* -I | grep -v \\\"^./.git/\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 1730,1805p aiohttp/client.py; sed -n 505,520p aiohttp/test_utils.py; grep -n \\\"_SessionRequestContextManager\\\" aiohttp/*.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.0662956,
+   "turns": 4,
+   "tokens": 86738,
+   "seconds": 18.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxi . | grep -E \\\"\\\\.close\\\\b\\\" | grep -vE \\\"^./tests/.*(session|client|server|runner|loop)\\\\.close\\\" ; grep -n \\\"class Connection\\\\b\\\" -A140 aiohttp/connector.",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; git ls-files | grep -c test; for s in client_reqrep.py:795:815 client_reqrep.py:1590:1645 client.py:855:890 connector.py:1650:1700 web_server.py:55:70; do IFS=: read f a b <<<\\\"$s\\\"; echo \\\"== $f\\\"; awk -v a=$a -v b=$b 'NR>=a",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; awk 'NR>=558&&NR<=883&&/^ *(async )?def /{print NR\\\": \\\"$0}' client.py; grep -rnE \\\"\\\\.connection\\\\b|= *(self\\\\.)?_?conn(ection)?\\\\b|getattr\\\\([^)]*close\\\" --include=*.py .\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.0526534,
+   "turns": 5,
+   "tokens": 97224,
+   "seconds": 20.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bread\\\\b\\\\(|\\\\.read\\\\b|super\\\\(\\\\)\\\\.read\\\" --include=*.py --include=*.pyx --include=*.pxi . | grep -v \\\"^./tests\\\" ; grep -n \\\"^class \\\\|def read\\\\b\\\\|def read(\\\\|self\\\\.read\\\" aiohttp/streams.py\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; awk 'FNR==1{c=\\\"\\\"} /^class /{c=$2} /^ *(async )?def /{f=$0} FNR~/^(424|438|444)$/{print FNR,c,f}' aiohttp/multipart.py; awk '/^class /{c=$2} /^ *(async )?def /{f=$0} FNR==902||FNR==515||FNR==162{print FILENAME,FNR,c,f}' aiohttp/",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > WORK/f.py <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    try: t=ast.parse(p.read_text())\\n    except Exception as e: print(\\\"ERR\\\",p,e); continue\\n    def wal",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; grep -rnE \\\"\\\\.read\\\\b\\\" --include=*.py . | grep -v \\\"^./aiohttp/\\\" | head -80; grep -rnE \\\"\\\\.read\\\\b\\\" --include=*.py . | grep -v \\\"^./aiohttp/\\\" | wc -l\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.0554616,
+   "turns": 4,
+   "tokens": 86500,
+   "seconds": 15.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b\\\" --include=*.py . | grep -iE \\\"ws|websocket|resp|sock|conn|client\\\" ; echo ---; grep -n \\\"close\\\\|^class\\\\|def \\\" aiohttp/client_ws.py; echo; grep -rnE \\\"ws_connect|ClientWebSocketResponse\\\" --include=*.p",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > ../scan.py <<'E'\\nimport ast,pathlib,re\\nfor p in sorted(pathlib.Path('.').rglob('*.py')):\\n    s=p.read_text(errors='ignore')\\n    if not re.search(r'ws_connect|ClientWebSocketResponse',s): continue\\n    def walk(n,q):\\n  ",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; find . -name '*.py' | grep -v '^./aiohttp/' | head; sed -n 505,520p aiohttp/test_utils.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.0472804,
+   "turns": 3,
+   "tokens": 57676,
+   "seconds": 16.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE '\\\\bOption\\\\b' --include=*.py . | grep -vE '^\\\\./(docs_src|tests)/' ; echo ---; grep -rlE '\\\\bOption\\\\b' --include=*.py . | wc -l; grep -rnE 'import.*\\\\bOption\\\\b|Option as |\\\\bOption\\\\b *=[^=]|def Option\\\\b|class Option\\",
+    "Bash: {\"command\": \"cd WORK/typer; cat > WORK/f.py <<'E'\\nimport ast,pathlib,json,collections\\nres=collections.Counter(); odd=[]\\nfor p in sorted(pathlib.Path('.').rglob('*.py')):\\n    t=ast.parse(p.read_text())\\n    names=set()"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.057048299999999996,
+   "turns": 3,
+   "tokens": 60156,
+   "seconds": 16.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b|class .*Headers|Headers\\\\b.*=|super\\\\(\\\\)\\\\.items\\\" --include=*.py . | grep -vE \\\"\\\\.(args|form|files|environ|kwargs|__dict__)\\\\.items\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; cat datastructures/headers.py | sed -n '195,240p;440,600p'; grep -n \\\"items\\\\|def __iter__\\\\|def to_wsgi\\\\|def __str__\\\" datastructures/headers.py; sed -n 95,160p datastructures/mixins.py; sed -n 720,760p test.py; sed -"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.0514022,
+   "turns": 4,
+   "tokens": 82848,
+   "seconds": 14.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|close\\\\(\\\" --include=*.py . | grep -iE \\\"ws|websocket|sock|resp|conn|client\\\" ; grep -rn \\\"ClientWebSocketResponse\\\\|ws_connect\\\" --include=*.py . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > ../scan.py <<'EOF'\\nimport ast,pathlib\\nfor p in sorted(pathlib.Path('.').rglob('*.py')):\\n    src=p.read_text(); tree=ast.parse(src)\\n    if 'ws_connect' not in src and 'ClientWebSocketResponse' not in src: continue\\n    d",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; git ls-files | grep -c py; grep -rln \\\"ws_connect\\\" . | head -50\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.056081099999999995,
+   "turns": 4,
+   "tokens": 81079,
+   "seconds": 18.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bread\\\\b\\\\s*(\\\\(|$)|\\\\.read\\\\b|StreamReader\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests/\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > ../find.py <<'E'\\nimport ast,pathlib,sys\\nfor p in sorted(pathlib.Path(sys.argv[1]).rglob('*.py')):\\n    src=p.read_text()\\n    def walk(n,q,fn):\\n        for c in ast.iter_child_nodes(n):\\n            nq,nf=q,fn\\n         ",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls -a; git ls-files | grep -v '^aiohttp/' | head; grep -n \\\"_content\\\\b.*=\\\\|content: \\\" aiohttp/multipart.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.07151959999999999,
+   "turns": 4,
+   "tokens": 91710,
+   "seconds": 16.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|\\\\bclose\\\\(\\\\)\\\" --include=*.py --include=*.pyx . | grep -iE \\\"conn|resp|proto|\\\\bcm\\\\b\\\" ; grep -n \\\"class Connection\\\\b\\\" -A120 aiohttp/connector.py; grep -rnE \\\"\\\\bConnection\\\\b\\\" --include=*.py aiohttp",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; s(){ echo \\\"== $1:$2\\\"; sed -n \\\"$2p\\\" $1; }; s web_server.py 55,70; s client_reqrep.py 795,815; s client_reqrep.py 1535,1665; s client.py 780,890; s connector.py 1640,1750; grep -nE \\\"_connection\\\\b|connection\\\\.close|co",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; grep -rnE \\\"Connection\\\\(|conn[a-z_0-9]*\\\\.close\\\\b|connect\\\\(.*\\\\bas\\\\b\\\" --include=*.py . | grep -vE \\\"ConnectionError\\\\(|^\\\\./aiohttp/connector.py:(116|117)\\\" | head -60\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "ClientWebSocketResponse.close",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_ws.py:ClientWebSocketResponse.__aexit__",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.receive",
+    "aiohttp/test_utils.py:TestClient.close"
+   ],
+   "cost": 0.0472322,
+   "turns": 3,
+   "tokens": 59978,
+   "seconds": 12.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py . | grep -E \\\"\\\\.close\\\\b|def close\\\" ; grep -rn \\\"ClientWebSocketResponse\\\\|ws_connect\\\" --include=*.py . | grep -v \\\"^./tests\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; find . -name '*.py' | cut -d/ -f2 | sort | uniq -c; awk '/^class |^    (async )?def |^(async )?def /{d=NR\\\": \\\"$0} FNR~/^(413|437|449|455|467|579)$/{print FNR\\\" <- \\\"d}' aiohttp/client_ws.py; sed -n 400,470p aiohttp/client_ws"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.050093900000000004,
+   "turns": 4,
+   "tokens": 58577,
+   "seconds": 15.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.read\\\\(|\\\\bread\\\\b *=|super\\\\(\\\\)\\\\.read|getattr\\\\([^)]*read\\\" --include=*.py --include=*.pyx . | grep -v \\\"^./tests\\\"; echo ---; grep -nE \\\"^class |def read\\\\b|self\\\\.read\\\\b\\\" aiohttp/streams.py; echo; grep -rn \\",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.read\\\\b\\\" --include=*.py tests examples tools benchmarks docs *.py 2>/dev/null\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; S=aiohttp; sed -n 150,170p $S/streams.py; sed -n 420,530p $S/streams.py; for r in web_ws.py:540:660 client_ws.py:355:435 multipart.py:260:450 client_reqrep.py:890:905; do IFS=: read f a b <<<\\\"$r\\\"; echo \\\"=== $f\\\"; awk -v a="
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.078776,
+   "turns": 6,
+   "tokens": 139067,
+   "seconds": 20.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -E \\\"close\\\\b\\\\s*(\\\\(|$|[^(])\\\" | grep -E \\\"\\\\.close\\\\b\\\" ; grep -n \\\"class \\\\|def close\\\\|def release\\\\|self\\\\.close\\\\|__del__\\\" aiohttp/connector",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; }; s connector.py 125,237; s connector.py 1640,1750; s client.py 750,890; s client_reqrep.py 795,815; s client_reqrep.py 1600,1645; s web_server.py 55,70; grep -rnE \\\"Connection\\",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; awk 'NR<=1640 && /^class |^    (async )?def /{print NR\\\": \\\"$0}' client_reqrep.py | tail -4\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; grep -n \\\"^class \\\" client_reqrep.py\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; awk 'NR<=1677 && /^class /{print NR\\\": \\\"$0}' connector.py | tail -1\", \"description\": \"Find class enclosing the proxy connection method\"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.0370543,
+   "turns": 3,
+   "tokens": 56242,
+   "seconds": 11.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE '\\\\bOption\\\\b' --include=*.py . | grep -vE '^\\\\./(docs_src|tests)/' ; echo ---; grep -rlE '\\\\bOption\\\\b' --include=*.py . | wc -l; grep -rnE 'import.*\\\\bOption\\\\b|Option as |params\\\\.Option|\\\\bOption\\\\b *=[^=]' --include=",
+    "Bash: {\"command\": \"cd WORK/typer; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,s):\\n        if isinstance(n,ast.Call):\\n            f=n.func\\n            if getattr(f,'id',getattr(f,'attr',None))=='Option': print"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "AbstractStreamWriter.write",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:BodyPartReaderPayload.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write",
+    "aiohttp/multipart.py:MultipartPayloadWriter.write_eof",
+    "aiohttp/multipart.py:MultipartWriter.write",
+    "aiohttp/payload.py:AsyncIterablePayload.write_with_length",
+    "aiohttp/payload.py:BytesIOPayload.write_with_length",
+    "aiohttp/payload.py:BytesPayload.write",
+    "aiohttp/payload.py:BytesPayload.write_with_length",
+    "aiohttp/payload.py:IOBasePayload.write_with_length",
+    "aiohttp/web_fileresponse.py:FileResponse._sendfile_fallback",
+    "aiohttp/web_response.py:StreamResponse.write",
+    "aiohttp/web_urldispatcher.py:_default_expect_handler"
+   ],
+   "cost": 0.0822114,
+   "turns": 4,
+   "tokens": 93544,
+   "seconds": 20.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bwrite\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^\\\\./tests/\\\" ; echo; grep -rn \\\"AbstractStreamWriter\\\\|StreamWriter\\\" --include=*.py . | grep -v \\\"^./tests/\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; }; s multipart.py 686,698; s multipart.py 1165,1285; s web_response.py 550,566; s web_response.py 800,825; s web_fileresponse.py 110,135; s web_urldispatcher.py 320,332; s payloa",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"writer(\\\\(\\\\))?\\\\.write\\\\b|AbstractStreamWriter\\\" --include=*.py --include=*.rst --exclude-dir=aiohttp . | head -60\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "RequestHandler.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/web_protocol.py:RequestHandler.data_received",
+    "aiohttp/web_protocol.py:RequestHandler.start",
+    "aiohttp/web_server.py:Server.pre_shutdown"
+   ],
+   "cost": 0.05087629999999999,
+   "turns": 5,
+   "tokens": 79869,
+   "seconds": 16.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -E \\\"\\\\.close\\\\b\\\" | grep -v \\\"^./tests\\\" ; echo ---; grep -rnE \\\"RequestHandler|\\\\.close\\\\(\\\" aiohttp/web*.py; echo; grep -n \\\"def close\\\\|^class\\",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.close\\\\b|RequestHandler|getattr\\\\([^)]*close\\\" tests examples tools benchmarks 2>/dev/null | grep -iE \\\"protocol|handler|proto|\\\\.close\\\\b.*(conn)|RequestHandler\\\" | head -80\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; sed -n 470,495p aiohttp/web_protocol.py; sed -n 715,732p aiohttp/web_protocol.py; sed -n 56,72p aiohttp/web_server.py; grep -rnE \\\"RequestHandler\\\\b|web_protocol|\\\\.protocol\\\\b.*close|(handler|proto|protocol|conn)[a-z_0-9]*(\\",
+    "Bash: {\"command\": \"cd WORK/aiohttp; awk 'NR>=100 && /^    (async )?def /{d=NR\\\": \\\"$0} NR==490||NR==728{print NR\\\" in \\\"d}' aiohttp/web_protocol.py; grep -rnE \\\"\\\\bclose\\\\b\\\" aiohttp --include=*.py | grep -E \\\"[=(,] *[a-z_.]+\\\\.close\\\\b[^(]|getattr|methodcaller\\\"\"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader.read",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client_reqrep.py:ClientResponse.read",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_length",
+    "aiohttp/multipart.py:BodyPartReader._read_chunk_from_stream",
+    "aiohttp/streams.py:StreamReader.iter_chunked",
+    "aiohttp/streams.py:StreamReader.readexactly"
+   ],
+   "cost": 0.0416302,
+   "turns": 3,
+   "tokens": 53422,
+   "seconds": 17.6,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; git ls-files '*.py' | head -100; grep -rnE '\\\\.read\\\\b|\\\\bread\\\\(' --include=*.py . | grep -v '^./tests' ; grep -rnE 'class \\\\w+\\\\(.*(StreamReader|DataQueue|EmptyStream)' --include=*.py .\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp\\nfor s in multipart.py:504 client.py:413 client.py:1861 client_reqrep.py:745 streams.py:337 streams.py:427 streams.py:525 streams.py:728 web_ws.py:560 web_ws.py:575 web_fileresponse.py:110 web_fileresponse.py:128 web_urldispatcher"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.0675213,
+   "turns": 4,
+   "tokens": 79852,
+   "seconds": 21.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\bitems\\\\b\\\" --include=*.py . | grep -vE \\\"for .* in (self\\\\.)?[a-z_]*(kwargs|environ)\\\\.items\\\" ; grep -n \\\"class \\\\|def items\\\\|def __iter__\\\\|def to_wsgi_list\\\\|def extend\\\\|def update\\\" src/werkzeug/datastructur",
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b\\\" --include=*.py . ; echo ---; grep -rnE \\\"headers|Headers\\\" --include=*.py . | grep -E \\\"items|in (self\\\\.|response\\\\.|request\\\\.)?_?headers\\\\b|(list|dict|tuple|sorted|iter)\\\\([a-z_.]*headers\\\"; echo ---",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; f=datastructures/headers.py; sed -n 205,295p $f; sed -n 515,560p $f; sed -n 740,760p test.py; sed -n 160,175p test.py; sed -n 105,135p middleware/http_proxy.py; sed -n 25,40p datastructures/structures.py; sed -n 190,200"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.055519200000000005,
+   "turns": 3,
+   "tokens": 59016,
+   "seconds": 15.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -E \\\"\\\\.close\\\\b\\\" ; echo ---; grep -n \\\"class \\\\|def close\\\\|def release\\\\|def __del__\\\\|Connection\\\\b\\\" aiohttp/connector.py | head -80\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; p(){ sed -n \\\"$1p\\\" $2; echo \\\"--- $2 $1\\\"; }; p 750,890 aiohttp/client.py; p 795,815 aiohttp/client_reqrep.py; p 1610,1645 aiohttp/client_reqrep.py; p 1665,1750 aiohttp/connector.py; p 55,70 aiohttp/web_server.py; grep -rnE "
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "Connection.close",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/client.py:ClientSession._request._connect_and_send_request",
+    "aiohttp/client_reqrep.py:ClientRequest.write_bytes",
+    "aiohttp/client_reqrep.py:ClientResponse.close",
+    "aiohttp/connector.py:TCPConnector._create_proxy_connection"
+   ],
+   "cost": 0.0545735,
+   "turns": 4,
+   "tokens": 82578,
+   "seconds": 17.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bclose\\\\b\\\" --include=*.py . | grep -E \\\"\\\\.close\\\\b\\\" | grep -vE \\\"^./tests/.*(session|client|server|runner|loop|resp|response|ws|connector|conn_?ector)\\\\.close\\\" ; echo; grep -n \\\"class Connection\\\\b\\\" -A140 aioht",
+    "Bash: {\"command\": \"cd WORK/aiohttp; cat > WORK/find.py <<'E'\\nimport ast,pathlib,re\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    src=p.read_text(); t=ast.parse(src)\\n    def walk(n,q,fn):\\n        for c in ast.iter_child_nod",
+    "Bash: {\"command\": \"cd WORK/aiohttp/aiohttp; sed -n 845,886p client.py; sed -n 58,70p web_server.py; grep -n \\\"conn\\\\b.*Connection\\\\|def write_bytes\\\\|_connection: \\\\|self._connection = \\\" client_reqrep.py; grep -n \\\"def _connect_and\\\\|def _request\\\\b\\\\|async def _r"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "Headers.items",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.update",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "precision": 1.0,
+   "recall": 0.75,
+   "f1": 0.8571428571428571,
+   "found": [
+    "werkzeug/datastructures/headers.py:Headers.keys",
+    "werkzeug/datastructures/headers.py:Headers.values",
+    "werkzeug/middleware/http_proxy.py:ProxyMiddleware.proxy_to.application"
+   ],
+   "cost": 0.0574652,
+   "turns": 3,
+   "tokens": 60224,
+   "seconds": 17.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.items\\\\b|\\\\bitems\\\\(\\\" --include=*.py . | grep -vE \\\"^./tests/.*(environ|\\\\.args|\\\\.form)\\\\.items\\\" ; grep -rnE \\\"class .*\\\\bHeaders\\\\b|class \\\\w+\\\\(.*Headers\\\" --include=*.py .\"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug/werkzeug; s(){ echo \\\"== $1 $2\\\"; sed -n \\\"$2p\\\" $1; }; s datastructures/headers.py 205,235; s datastructures/headers.py 500,615; s datastructures/mixins.py 95,160; s test.py 735,760; s serving.py 205,220; s middleware/http_proxy"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "found": [
+    "typer/cli.py:<module>",
+    "typer/completion.py:<module>"
+   ],
+   "cost": 0.0520659,
+   "turns": 3,
+   "tokens": 58284,
+   "seconds": 19.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE \\\"\\\\bOption\\\\b\\\" --include=*.py . | grep -vE \\\"^\\\\./(tests|docs_src)/\\\" ; echo ---; grep -rnE \\\"\\\\bOption\\\\b\\\" --include=*.py . | wc -l; grep -rnE \\\"import.*\\\\bOption\\\\b|Option as |params import|from typer\\\\.params|params",
+    "Bash: {\"command\": \"cd WORK/typer; python3 -I - <<'E'\\nimport ast,pathlib,collections\\nres=collections.defaultdict(list)\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    t=ast.parse(p.read_text())\\n    names=set();mods=set()\\n    for n in ast.walk(t):\\n        if isi"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.0179396,
+   "turns": 2,
+   "tokens": 33442,
+   "seconds": 11.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; cat > WORK/find.py <<'EOF'\\nimport ast,sys,pathlib,collections\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    t=ast.parse(p.read_text())\\n    names={}\\n    for n in ast.walk(t):\\n        if"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.0151536,
+   "turns": 2,
+   "tokens": 33104,
+   "seconds": 9.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; cat > WORK/find.py <<'EOF'\\nimport ast,sys,pathlib,collections\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    t=ast.parse(p.read_bytes())\\n    imps=[ast.unparse(n) for n in ast.walk(t) if i"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "Option",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/cli.py:callback",
+    "typer/cli.py:docs",
+    "typer/completion.py:_install_completion_no_auto_placeholder_function",
+    "typer/completion.py:_install_completion_placeholder_function"
+   ],
+   "cost": 0.05322590000000001,
+   "turns": 3,
+   "tokens": 58409,
+   "seconds": 19.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE '\\\\bOption\\\\b' --include=*.py . | grep -vE '^\\\\./(tests|docs_src)/' ; echo ---; grep -rnE '\\\\bOption\\\\b' --include=*.py . | awk -F: '{print $1}' | sort | uniq -c | wc -l; grep -rnE 'import.*\\\\bOption\\\\b|Option as |= *(typ",
+    "Bash: {\"command\": \"cd WORK/typer; python3 -I - <<'E'\\nimport ast,pathlib,collections\\nres=collections.defaultdict(list); other=[]\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    t=ast.parse(p.read_text())\\n    names=set(); mods=set()\\n    for n in ast.walk(t):\\n   "
+   ],
+   "grouped": 0
+  }
+ ]
+}

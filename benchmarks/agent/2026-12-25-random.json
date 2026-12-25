@@ -1,0 +1,1659 @@
+{
+ "model": "sonnet",
+ "seed": 2026,
+ "runs": [
+  {
+   "project": "jinja2",
+   "name": "BaseLoader.load",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "cost": 0.053492200000000004,
+   "turns": 3,
+   "tokens": 54634,
+   "seconds": 10.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; git rev-parse --show-toplevel; ls -R . | head -50; grep -rnE \\\"\\\\bload\\\\b\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/jinja2/jinja2; sed -n 100,160p loaders.py; sed -n 520,700p loaders.py; sed -n 955,980p environment.py; grep -rnE \\\"\\\\.load\\\\b|getattr\\\\([^)]*load|BaseLoader|super\\\\(\\\\)\\\\.load\\\" --include=*.py .\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "BaseLoader.load",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "cost": 0.0458109,
+   "turns": 3,
+   "tokens": 53313,
+   "seconds": 12.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; grep -rnE \\\"\\\\bload\\\\b\\\" --include=*.py . ; grep -nE \\\"^class |def load\\\\b|super\\\\(\\\" loaders.py */loaders.py 2>/dev/null\"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; awk 'NR>=940&&NR<=976&&/^ *(class|def) |^ *async def |self\\\\.loader\\\\.load/{print NR\\\": \\\"$0}' jinja2/environment.py; grep -nE \\\"^class \\\" jinja2/environment.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "BaseLoader.load",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "cost": 0.0448297,
+   "turns": 3,
+   "tokens": 50956,
+   "seconds": 12.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; git rev-parse --show-toplevel; ls -R . | head -60; grep -rnE \\\"\\\\bload\\\\b\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/jinja2/jinja2; sed -n 535,615p loaders.py; sed -n 960,980p environment.py; sed -n 65,82p bccache.py; grep -nE \\\"\\\\.load\\\\b|get_loader|super\\\\(\\\\)\\\\.load|getattr\\\\(.*load\\\" loaders.py environment.py nativetypes.py sandbox.py ext.py\"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "aiohttp",
+   "name": "WebSocketWriter.send_frame",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "cost": 0.0442066,
+   "turns": 3,
+   "tokens": 51061,
+   "seconds": 11.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"send_frame|WebSocketWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; python3 -I - <<'E'\\nimport ast,glob\\nfor f in glob.glob('**/*.py',recursive=True):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,as"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "WebSocketWriter.send_frame",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "cost": 0.0430239,
+   "turns": 3,
+   "tokens": 51807,
+   "seconds": 11.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"send_frame|WebSocketWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . \"}",
+    "Bash: {\"command\": \"python3 -I - <<'E'\\nimport ast\\nfor f in [\\\"aiohttp/web_ws.py\\\",\\\"aiohttp/client_ws.py\\\",\\\"aiohttp/_websocket/writer.py\\\"]:\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) else"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "WebSocketWriter.send_frame",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "cost": 0.0316127,
+   "turns": 2,
+   "tokens": 32392,
+   "seconds": 8.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"send_frame|WebSocketWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . \"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "aiohttp",
+   "name": "MultipartReader.next",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "cost": 0.0533415,
+   "turns": 3,
+   "tokens": 54309,
+   "seconds": 11.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\bnext\\\\b|__anext__|\\\\.next\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -vE \\\"^\\\\./(\\\\.git)/\\\" | grep -E \\\"\\\\.next\\\\b|next\\\\(|__anext__|getattr\\\"; grep -n \\\"^class \\\\|def next\\\\|def __anext__\\\\|Multi",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 232,275p aiohttp/multipart.py; sed -n 698,865p aiohttp/multipart.py; sed -n 795,830p aiohttp/web_request.py; grep -rnE \\\"\\\\.next\\\\b|anext\\\\(|async for .* in .*(reader|multipart)\\\" --include=*.py . | grep -v \\\"^./aiohttp/\\\\"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "MultipartReader.next",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "cost": 0.051423899999999995,
+   "turns": 4,
+   "tokens": 73468,
+   "seconds": 14.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.next\\\\b|\\\\bnext\\\\(\\\\)|__anext__|MultipartReader|\\\\.multipart\\\\(\\\\)\\\" --include=*.py --include=*.pyx . | grep -v \\\"^./node_modules\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 230,270p aiohttp/multipart.py; sed -n 740,850p aiohttp/multipart.py; ls; grep -rnE \\\"\\\\bnext\\\\b.*getattr|getattr\\\\(.*['\\\\\\\"]next['\\\\\\\"]|async for .* in .*(reader|multipart|part)\\\" --include=*.py .\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; awk 'NR<=813 && /^class |^    (async )?def /{if(/^class/)c=$0; else f=$0} NR==813{print c; print f}' aiohttp/web_request.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "MultipartReader.next",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "cost": 0.037105,
+   "turns": 3,
+   "tokens": 53518,
+   "seconds": 12.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.next\\\\b|\\\\bnext\\\\(\\\\)|MultipartReader|__anext__|getattr\\\\([^)]*next\\\" --include=*.py --include=*.pyx --include=*.pxd . | grep -v \\\"^./tests/.*import\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; sed -n 255,275p aiohttp/multipart.py; sed -n 740,870p aiohttp/multipart.py; sed -n 800,880p aiohttp/web_request.py; grep -rnE \\\"next\\\\b.*\\\\(|\\\\(MultipartReader\\\\)|MultipartResponseWrapper\\\" --include=*.py . | grep -vE \\\"def |"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "WSGIRequestHandler.log",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "cost": 0.040285499999999995,
+   "turns": 3,
+   "tokens": 50772,
+   "seconds": 9.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\blog\\\\b|_log\\\\b|\\\\.log\\\\(|[\\\\\\\"']log[\\\\\\\"']|WSGIRequestHandler\\\" --include=*.py . | grep -vE \\\"^\\\\./docs\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n 405,495p werkzeug/serving.py; grep -rnE \\\"RequestHandler\\\\b|\\\\.log\\\\b|getattr\\\\([^)]*log\\\" . --include=* -I | grep -v \\\"^./.git/\\\"\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "WSGIRequestHandler.log",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "cost": 0.0371446,
+   "turns": 3,
+   "tokens": 51697,
+   "seconds": 9.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\blog\\\\b|\\\\.log\\\\(|\\\\\\\"log\\\\\\\"|'log'|WSGIRequestHandler|_log\\\\b\\\" --include=*.py . | grep -vE \\\"^\\\\./docs\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n 420,490p serving.py 2>/dev/null || sed -n 420,490p werkzeug/serving.py; grep -rnE \\\"WSGIRequestHandler\\\\)|getattr\\\\([^)]*log\\\" --include=*.py .; pwd; ls\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "WSGIRequestHandler.log",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "cost": 0.0118668,
+   "turns": 2,
+   "tokens": 31871,
+   "seconds": 7.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\blog\\\\b|\\\\.log\\\\(|\\\\\\\"log\\\\\\\"|'log'|WSGIRequestHandler|log_request|log_error|log_message\\\" --include=*.py . \"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader._read_nowait",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "cost": 0.0322298,
+   "turns": 2,
+   "tokens": 32989,
+   "seconds": 6.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"_read_nowait\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd --include=*.pyi . ; grep -nE \\\"^class |^    (async )?def |^(async )?def \\\" aiohttp/streams.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader._read_nowait",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "cost": 0.0342542,
+   "turns": 2,
+   "tokens": 34018,
+   "seconds": 7.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"_read_nowait\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd . ; grep -nE \\\"^class |^    (async )?def |^(async )?def \\\" aiohttp/streams.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader._read_nowait",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "cost": 0.0417789,
+   "turns": 3,
+   "tokens": 50880,
+   "seconds": 8.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"_read_nowait\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd --include=*.pyi . ; grep -nE \\\"^class |^    (async )?def _read_nowait|StreamReader\\\" aiohttp/streams.py | head -60; grep -rnE \\\"\\\\((.*\\\\b)?(streams\\\\.)?StreamReader\\\\b.*\\\\):\\\" --include=*.py .\"}",
+    "Bash: {\"command\": \"sed -n 440,665p aiohttp/streams.py; grep -rnE \\\"['\\\\\\\"]_read_nowait|StreamReader\\\\)\\\" . --include=*.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "parse_date",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "cost": 0.0357299,
+   "turns": 3,
+   "tokens": 48884,
+   "seconds": 10.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"parse_date|import http\\\\b|http import \\\\*|from \\\\.+ import.*\\\\bhttp\\\\b\\\" --include=*.py --include=*.pyi . \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,q):\\n        if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)): q=q+[n.name]\\n        if isinstance(n,ast.Call)"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "parse_date",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "cost": 0.0331392,
+   "turns": 3,
+   "tokens": 49884,
+   "seconds": 9.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"parse_date\\\\b\\\" --include=*.py --include=*.pyi . \"}",
+    "Bash: {\"command\": \"python3 -I - <<'E'\\nimport ast\\nfor f in [\\\"werkzeug/test.py\\\",\\\"werkzeug/http.py\\\",\\\"werkzeug/sansio/response.py\\\",\\\"werkzeug/sansio/http.py\\\",\\\"werkzeug/sansio/request.py\\\"]:\\n    def walk(n,q):\\n        if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)): q=q+[n.name"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "parse_date",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "cost": 0.0190156,
+   "turns": 3,
+   "tokens": 48982,
+   "seconds": 9.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"parse_date|import http|http as |from \\\\.+ import.*http|werkzeug\\\\.http import \\\\*\\\" --include=*.py --include=*.pyi . \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,q):\\n        if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)): q=q+[n.name]\\n        if isinstance(n,ast.Call)"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "Environment.handle_exception",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "cost": 0.033603,
+   "turns": 3,
+   "tokens": 48129,
+   "seconds": 9.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; grep -rnE \\\"handle_exception\\\" . ; git status --short | head\"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; python3 -I - <<'E'\\nimport ast,glob\\nfor f in glob.glob('**/*.py',recursive=True):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "Environment.handle_exception",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "cost": 0.0353435,
+   "turns": 3,
+   "tokens": 50231,
+   "seconds": 10.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; git rev-parse --show-toplevel; grep -rnE \\\"handle_exception\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; python3 -I - <<'E'\\nimport ast,glob\\nfor f in glob.glob('**/*.py',recursive=True):\\n    def walk(n,s):\\n        for c in ast.iter_child_nodes(n):\\n            if isinstance(c,ast.Call) and getattr(c.func,'attr',getattr(c.func,'id'"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "Environment.handle_exception",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "cost": 0.018032299999999998,
+   "turns": 3,
+   "tokens": 48284,
+   "seconds": 9.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; grep -rnE \\\"handle_exception\\\" . ; git rev-parse --show-toplevel\"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; python3 -I - <<'E'\\nimport ast\\nfor f in [\\\"jinja2/environment.py\\\",\\\"jinja2/nativetypes.py\\\"]:\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFu"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "_find_binary_writer",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "cost": 0.039782099999999994,
+   "turns": 3,
+   "tokens": 50001,
+   "seconds": 8.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE \\\"_find_binary_writer|_compat import|import _compat|_compat\\\\b.*import\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/typer/typer; sed -n 150,295p _click/_compat.py; sed -n 225,265p _click/utils.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "_find_binary_writer",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "cost": 0.0388774,
+   "turns": 3,
+   "tokens": 51754,
+   "seconds": 8.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"_find_binary_writer|_compat import|import _compat|_compat\\\\.\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"sed -n 150,300p typer/_click/_compat.py; sed -n 225,265p typer/_click/utils.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "_find_binary_writer",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "cost": 0.0260379,
+   "turns": 3,
+   "tokens": 50673,
+   "seconds": 9.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE \\\"_find_binary_writer|_compat import|import _compat|_compat\\\\b.*import\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/typer/typer; sed -n 150,300p _click/_compat.py; sed -n 225,275p _click/utils.py; grep -n \\\"_compat\\\\.\\\" _adapters.py testing.py; grep -rn \\\"_find_binary\\\\|binary_writer\\\" . --include=*.py | grep -v \\\"_find_binary_writer\\\\b\\\"\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "BaseLoader.load",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "cost": 0.0383711,
+   "turns": 3,
+   "tokens": 54848,
+   "seconds": 9.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; git ls-files | head -50; ls -R . | head -60; grep -rnE \\\"\\\\bload\\\\b\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; sed -n 100,140p jinja2/loaders.py; sed -n 530,720p jinja2/loaders.py; sed -n 955,985p jinja2/environment.py; grep -rnE \\\"load\\\\b['\\\\\\\"]|\\\\.load\\\\b|super\\\\(\\\\)\\\" jinja2/*.py | grep -vE \\\"ctx|pickle|marshal|symbols\\\"; grep -nE \\\"^cl"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "BaseLoader.load",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "cost": 0.0345003,
+   "turns": 4,
+   "tokens": 74296,
+   "seconds": 11.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; grep -rnE \\\"\\\\bload\\\\b\\\" --include=*.py . ; grep -n \\\"class .*Loader\\\\|def load\\\\b\\\\|super()\\\" -r --include=*.py .\"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; sed -n 955,980p environment.py; sed -n 540,612p loaders.py\"}",
+    "Bash: {\"command\": \"cd WORK/jinja2/jinja2; sed -n 955,980p environment.py; sed -n 540,612p loaders.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "BaseLoader.load",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment._load_template",
+    "jinja2/loaders.py:ChoiceLoader.load",
+    "jinja2/loaders.py:PrefixLoader.load"
+   ],
+   "cost": 0.032180799999999996,
+   "turns": 3,
+   "tokens": 51757,
+   "seconds": 12.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; git ls-files | head -50; ls -R . | head -60; grep -rnE \\\"\\\\bload\\\\b\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/jinja2/jinja2; for r in 105,140 540,615 660,690; do echo \\\"== $r\\\"; sed -n ${r}p loaders.py; done; sed -n 960,980p environment.py; sed -n 60,82p bccache.py; grep -nE \\\"\\\\.load\\\\b|\\\\.load\\\\(|['\\\\\\\"]load['\\\\\\\"]\\\" environment.py loaders.py n"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "aiohttp",
+   "name": "WebSocketWriter.send_frame",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "cost": 0.024947499999999997,
+   "turns": 3,
+   "tokens": 50380,
+   "seconds": 11.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"send_frame|WebSocketWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; python3 -I - <<'E'\\nimport ast\\nfor f in [\\\"aiohttp/web_ws.py\\\",\\\"aiohttp/client_ws.py\\\",\\\"aiohttp/_websocket/writer.py\\\"]:\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "WebSocketWriter.send_frame",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "cost": 0.0270617,
+   "turns": 3,
+   "tokens": 52259,
+   "seconds": 12.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"send_frame|WebSocketWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "WebSocketWriter.send_frame",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/_websocket/writer.py:WebSocketWriter.close",
+    "aiohttp/client_ws.py:ClientWebSocketResponse._send_heartbeat",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.ping",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.pong",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_bytes",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_frame",
+    "aiohttp/client_ws.py:ClientWebSocketResponse.send_str",
+    "aiohttp/web_ws.py:WebSocketResponse._send_heartbeat",
+    "aiohttp/web_ws.py:WebSocketResponse.ping",
+    "aiohttp/web_ws.py:WebSocketResponse.pong",
+    "aiohttp/web_ws.py:WebSocketResponse.send_bytes",
+    "aiohttp/web_ws.py:WebSocketResponse.send_frame",
+    "aiohttp/web_ws.py:WebSocketResponse.send_str"
+   ],
+   "cost": 0.0230203,
+   "turns": 3,
+   "tokens": 50095,
+   "seconds": 10.1,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"send_frame|WebSocketWriter\\\" --include=*.py --include=*.pyx --include=*.pxd . \"}",
+    "Bash: {\"command\": \"grep -rnE \\\"send_frame|\\\\.close\\\\(|_writer\\\\b\\\" aiohttp/web_ws.py aiohttp/client_ws.py aiohttp/_websocket/writer.py\"}"
+   ],
+   "grouped": 4
+  },
+  {
+   "project": "aiohttp",
+   "name": "MultipartReader.next",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "cost": 0.042055699999999994,
+   "turns": 4,
+   "tokens": 75123,
+   "seconds": 13.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.next\\\\b|\\\\bnext\\\\(\\\\)|__anext__|MultipartReader|multipart\\\\(|from_response\\\" --include=*.py --include=*.pyx . | grep -v \\\"^./node_modules\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; f=aiohttp/multipart.py; sed -n 230,335p $f; sed -n 700,850p $f; sed -n 800,830p aiohttp/web_request.py; grep -rnE \\\"\\\\bnext\\\\b.*getattr|getattr\\\\(.*next|\\\\.next\\\\b\\\" . --exclude-dir=.git | grep -v \\\"\\\\.py:.*# \\\" \"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -n \\\"^class \\\\|async def post\\\\b\\\" aiohttp/web_request.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "MultipartReader.next",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "cost": 0.0313049,
+   "turns": 3,
+   "tokens": 53825,
+   "seconds": 12.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE \\\"\\\\.next\\\\b|\\\\bnext\\\\(\\\\)|__anext__|MultipartReader|\\\\.multipart\\\\(\\\\)\\\" --include=*.py --include=*.pyx . | grep -v \\\"^./node_modules\\\"\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; sed -n 230,270p aiohttp/multipart.py; sed -n 735,850p aiohttp/multipart.py; sed -n 800,820p aiohttp/web_request.py; ls; grep -rn \\\"MultipartResponseWrapper\\\\|getattr([^)]*['\\\\\\\"]next\\\" --include=*.py .\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "MultipartReader.next",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/multipart.py:MultipartReader.__anext__",
+    "aiohttp/multipart.py:MultipartReader.release",
+    "aiohttp/multipart.py:MultipartResponseWrapper.next",
+    "aiohttp/web_request.py:BaseRequest.post"
+   ],
+   "cost": 0.046252,
+   "turns": 4,
+   "tokens": 77816,
+   "seconds": 13.6,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rnE '\\\\bnext\\\\b' --include=*.py --include=*.pyx --include=*.pxd . | grep -E '\\\\.next\\\\b|\\\\bnext\\\\(' ; grep -nE '^class |def |MultipartReader|super\\\\(\\\\)' aiohttp/multipart.py\"}",
+    "Bash: {\"command\": \"cd WORK/aiohttp; ls; sed -n 250,270p aiohttp/multipart.py; sed -n 740,860p aiohttp/multipart.py; sed -n 800,820p aiohttp/web_request.py; grep -rnE 'MultipartReader|\\\\.multipart\\\\(\\\\)|fetch_next_part|__anext__|anext\\\\(|getattr\\\\([^)]*.next' --incl",
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -nE '^class |def post\\\\b' aiohttp/web_request.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "WSGIRequestHandler.log",
+   "common": true,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "cost": 0.013532800000000001,
+   "turns": 2,
+   "tokens": 32277,
+   "seconds": 7.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\blog\\\\b|\\\\.log\\\\(|\\\\\\\"log\\\\\\\"|'log'\\\" --include=*.py . ; grep -n \\\"class \\\\|def log\\\\|\\\\blog_[a-z]*\\\\b\\\\|_log(\\\" src/werkzeug/serving.py serving.py werkzeug/serving.py 2>/dev/null; grep -rn \\\"WSGIRequestHandler\\\" -"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "WSGIRequestHandler.log",
+   "common": true,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "cost": 0.0171469,
+   "turns": 3,
+   "tokens": 50056,
+   "seconds": 8.9,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\.log\\\\b|\\\\blog\\\\(|WSGIRequestHandler|[\\\\\\\"']log[\\\\\\\"']\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n 455,500p werkzeug/serving.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "WSGIRequestHandler.log",
+   "common": true,
+   "arm": "define",
+   "expected": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/serving.py:WSGIRequestHandler.log_error",
+    "werkzeug/serving.py:WSGIRequestHandler.log_message",
+    "werkzeug/serving.py:WSGIRequestHandler.log_request"
+   ],
+   "cost": 0.0230544,
+   "turns": 3,
+   "tokens": 50508,
+   "seconds": 9.0,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"\\\\blog\\\\b|\\\\.log\\\\(|[\\\\\\\"']log[\\\\\\\"']|WSGIRequestHandler|_log\\\\b\\\" --include=*.py . | grep -vE \\\"^\\\\./docs\\\" \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; sed -n 462,500p werkzeug/serving.py; sed -n 236,250p werkzeug/serving.py; sed -n 385,400p werkzeug/serving.py; grep -rnE \\\"RequestHandler\\\\b|RequestHandler\\\\)|\\\\.log\\\\b|getattr\\\\([^)]*log\\\" . --include=*.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader._read_nowait",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "cost": 0.0166724,
+   "turns": 2,
+   "tokens": 33181,
+   "seconds": 6.8,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/aiohttp; grep -rn \\\"_read_nowait\\\" . ; grep -n \\\"^class \\\\|^    def \\\\|^    async def \\\\|^def \\\" aiohttp/streams.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader._read_nowait",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "cost": 0.032020099999999996,
+   "turns": 3,
+   "tokens": 53549,
+   "seconds": 8.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"_read_nowait\\\\b\\\" --include=*.py --include=*.pyx --include=*.pxd --include=*.pyi . \"}",
+    "Bash: {\"command\": \"sed -n 370,720p aiohttp/streams.py; grep -rnE \\\"^class |^from .*streams import|_read_nowait\\\" aiohttp/*.py | grep -E \\\"StreamReader|_read_nowait\\\"\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "aiohttp",
+   "name": "StreamReader._read_nowait",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "aiohttp/streams.py:StreamReader.read",
+    "aiohttp/streams.py:StreamReader.read_nowait",
+    "aiohttp/streams.py:StreamReader.readany",
+    "aiohttp/streams.py:StreamReader.readchunk"
+   ],
+   "cost": 0.0095204,
+   "turns": 2,
+   "tokens": 31474,
+   "seconds": 6.7,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rn \\\"_read_nowait\\\" . --include=* -I | grep -v '^./.git/'\"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "werkzeug",
+   "name": "parse_date",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "cost": 0.0176841,
+   "turns": 3,
+   "tokens": 48300,
+   "seconds": 9.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/werkzeug; grep -rnE \\\"parse_date\\\" --include=*.py --include=*.pyi . \"}",
+    "Bash: {\"command\": \"cd WORK/werkzeug; python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,s):\\n        if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)): s=s+[n.name]\\n        if isinstance(n,ast.Call)"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "parse_date",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "cost": 0.0175674,
+   "turns": 3,
+   "tokens": 49920,
+   "seconds": 10.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"parse_date\\\\b\\\" --include=*.py --include=*.pyi . \"}",
+    "Bash: {\"command\": \"python3 -I - <<'E'\\nimport ast,pathlib\\nfor p in pathlib.Path('.').rglob('*.py'):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) else q\\n            if isinstance(c,ast.Call) "
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "werkzeug",
+   "name": "parse_date",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "werkzeug/http.py:parse_if_range_header",
+    "werkzeug/sansio/http.py:is_resource_modified",
+    "werkzeug/sansio/request.py:Request.if_modified_since",
+    "werkzeug/sansio/request.py:Request.if_unmodified_since",
+    "werkzeug/sansio/response.py:Response.retry_after",
+    "werkzeug/test.py:Cookie._from_response_header"
+   ],
+   "cost": 0.0197895,
+   "turns": 3,
+   "tokens": 49077,
+   "seconds": 9.5,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE 'parse_date\\\\b' --include='*.py' --include='*.pyi' . \"}",
+    "Bash: {\"command\": \"sed -n 20,35p werkzeug/sansio/response.py; sed -n 380,470p werkzeug/sansio/response.py; sed -n 300,312p werkzeug/sansio/request.py\"}"
+   ],
+   "grouped": 2
+  },
+  {
+   "project": "jinja2",
+   "name": "Environment.handle_exception",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "cost": 0.0203111,
+   "turns": 3,
+   "tokens": 48467,
+   "seconds": 11.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; grep -rnE \\\"handle_exception\\\" --include=* -I . | grep -v '^./.git/'\"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; python3 -I - <<'E'\\nimport ast,glob\\nfor f in glob.glob('**/*.py',recursive=True):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "Environment.handle_exception",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "cost": 0.0195211,
+   "turns": 3,
+   "tokens": 50236,
+   "seconds": 9.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; grep -rnE \\\"handle_exception\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; python3 -I - <<'E'\\nimport ast,glob\\nfor f in glob.glob('**/*.py',recursive=True):\\n    def walk(n,q):\\n        for c in ast.iter_child_nodes(n):\\n            nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "jinja2",
+   "name": "Environment.handle_exception",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "jinja2/environment.py:Environment.compile",
+    "jinja2/environment.py:Environment.compile_expression",
+    "jinja2/environment.py:Environment.lex",
+    "jinja2/environment.py:Environment.parse",
+    "jinja2/environment.py:Template.generate",
+    "jinja2/environment.py:Template.generate_async",
+    "jinja2/environment.py:Template.render",
+    "jinja2/environment.py:Template.render_async",
+    "jinja2/nativetypes.py:NativeTemplate.render",
+    "jinja2/nativetypes.py:NativeTemplate.render_async"
+   ],
+   "cost": 0.024914,
+   "turns": 3,
+   "tokens": 49691,
+   "seconds": 11.3,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/jinja2; git rev-parse --show-toplevel; grep -rn \\\"handle_exception\\\" --include=* -I . | grep -v '^./.git/'\"}",
+    "Bash: {\"command\": \"cd WORK/jinja2; python3 -I - <<'E'\\nimport ast,glob\\ndef walk(n,q,f):\\n    for c in ast.iter_child_nodes(n):\\n        nq=q+[c.name] if isinstance(c,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) else q\\n        if isinstance(c,ast.Attribute"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "_find_binary_writer",
+   "common": false,
+   "arm": "grep",
+   "expected": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "cost": 0.0283827,
+   "turns": 3,
+   "tokens": 51804,
+   "seconds": 8.2,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE \\\"_find_binary_writer|_compat\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/typer/typer/_click; sed -n 150,330p _compat.py; sed -n 225,290p utils.py; grep -rn \\\"binary_writer\\\\|getattr(_compat\\\\|import \\\\*\\\" .. \"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "_find_binary_writer",
+   "common": false,
+   "arm": "tools",
+   "expected": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "cost": 0.024649900000000002,
+   "turns": 3,
+   "tokens": 52201,
+   "seconds": 8.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"grep -rnE \\\"_find_binary_writer|_compat import|import _compat|_compat\\\\.\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"sed -n 150,330p typer/_click/_compat.py; sed -n 225,275p typer/_click/utils.py\"}"
+   ],
+   "grouped": 0
+  },
+  {
+   "project": "typer",
+   "name": "_find_binary_writer",
+   "common": false,
+   "arm": "define",
+   "expected": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "found": [
+    "typer/_click/_compat.py:get_binary_stderr",
+    "typer/_click/_compat.py:get_binary_stdout",
+    "typer/_click/utils.py:echo"
+   ],
+   "cost": 0.0247331,
+   "turns": 3,
+   "tokens": 50228,
+   "seconds": 8.4,
+   "ended": "success",
+   "calls": [
+    "Bash: {\"command\": \"cd WORK/typer; grep -rnE \\\"_find_binary_writer|_compat\\\\b.*import \\\\*|import.*_compat\\\" --include=*.py . \"}",
+    "Bash: {\"command\": \"cd WORK/typer; sed -n 140,300p typer/_click/_compat.py; sed -n 225,270p typer/_click/utils.py; grep -rnE \\\"_compat\\\\.|getattr\\\\(_compat|get_binary_std|binary_streams\\\" --include=*.py typer | head -30\"}"
+   ],
+   "grouped": 0
+  }
+ ]
+}
