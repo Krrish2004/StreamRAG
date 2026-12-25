@@ -15,10 +15,9 @@ Written 26 December 2026, when work paused. Start here.
 
 ## Git
 
-- `docs/architecture` holds all of this and is [PR #5](https://github.com/Krrish2004/StreamRAG/pull/5). It is stacked on
-  `feat/antigravity`, [PR #4](https://github.com/Krrish2004/StreamRAG/pull/4). Both are open; the owner merges them, #4 first.
-- Local `main` is behind `origin/main`.
-- Build on a new branch: `git switch -c feat/target-architecture docs/architecture`.
+- The guide, design and plan are in `main` (PRs #4 and #5, merged). No build branch exists yet.
+- Start the build with `git switch main && git pull && git switch -c feat/target-architecture`.
+- Commit once per wave. Push and open a pull request when the owner asks; the owner merges.
 
 ## What to read, in order
 
@@ -80,6 +79,25 @@ The design panel chose these; the owner has seen the first three and has not con
 Ask before spending money or publishing. **Not approved:** the paid agent benchmark (about 152 runs, estimated at $8 to $25).
 The edit-hook check in phase 10 also makes up to 3 short paid Claude Code runs. The owner was told and did not object, but
 did not approve it either, so ask.
+
+## Left over from the launch work
+
+Separate from the build. None of these is done:
+
+- Test the install on a Mac. It has only been run on Linux.
+- Upload `assets/demo.mp4` to YouTube; Product Hunt takes a video link. The launch text is in `docs/launch/product-hunt.md`.
+- Decide whether `docs/company.md` should stay in the public repository.
+- The GitHub description says 15 tools. There are 16 today, and 15 once D-12 is built.
+- Correct "five Python projects" to four in the README. The plan does this late, so do it earlier if launching first.
+
+**Open question for the owner: launch before or after the build?** The recommendation is to build waves 1 to 9 first, because
+they fix wrong and stale answers. To launch sooner, fix at least the first two problems below.
+
+**Do not claim** that StreamRAG makes agents better at finding callers. In 120 benchmark runs it did not, and agents given
+the tools never used them (0 of 40 runs). Its case is a live map of the project and whole-project questions.
+
+**Tried and rejected:** replacing `grep` with StreamRAG through a shell macro (branch `experiment/define-grep`). It scored
+lower and used more tokens than plain grep.
 
 ## Known problems today
 
