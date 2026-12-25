@@ -138,7 +138,7 @@ def activity_line(event: Dict[str, Any]) -> Tuple[Text, Text, Text]:
 def live(activity: Sequence[Dict[str, Any]], rows: int, offset: int) -> RenderableType:
     """Questions agents ask and edits as they land, newest first."""
     if not activity:
-        return Text("\n  Waiting. Questions from Claude Code or Codex and file edits show up here "
+        return Text("\n  Waiting. Questions from your agents and file edits show up here "
                     "as they happen.", style=MUTED)
     table = _table(("", {"width": 6, "justify": "right"}), ("Event", {"ratio": 2}),
                    ("About", {"ratio": 4}), ("Result", {"ratio": 2}))

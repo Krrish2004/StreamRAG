@@ -23,7 +23,7 @@ def _project(path: Optional[str]) -> str:
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
-    """Serve MCP over stdio (what Claude Code and Codex start)."""
+    """Serve MCP over stdio (what the agents start)."""
     from streamrag.mcp_server import create_mcp_app
     create_mcp_app(_project(args.path or os.environ.get("CLAUDE_PROJECT_DIR"))).run(transport="stdio")
     return 0
@@ -91,11 +91,12 @@ def cmd_setup(args: argparse.Namespace) -> int:
         "claude": [["claude", "plugin", "marketplace", "add", ROOT],
                    ["claude", "plugin", "install", "streamrag@streamrag"]],
         "codex": [["codex", "mcp", "add", "streamrag", "--", LAUNCHER, "mcp"]],
+        "antigravity": [["agy", "mcp", "add", "streamrag", "--", LAUNCHER, "mcp"]],
     }
     wanted = [args.agent] if args.agent else list(steps)
     done = 0
     for agent in wanted:
-        if not shutil.which(agent):
+        if not shutil.which(steps[agent][0][0]):
             print(f"- {agent}: not installed, skipped")
             continue
         for command in steps[agent]:
@@ -151,7 +152,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         sub = commands.add_parser(name, help=(run.__doc__ or "").splitlines()[0])
         sub.set_defaults(run=run)
         if name == "setup":
-            sub.add_argument("agent", nargs="?", choices=("claude", "codex"))
+            sub.add_argument("agent", nargs="?", choices=("claude", "codex", "antigravity"))
         else:
             sub.add_argument("path", nargs="?", help="project folder (default: current)")
         if name == "status":

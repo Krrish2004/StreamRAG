@@ -9,7 +9,7 @@ description = "Live code graph for AI coding agents, with MCP tools and a termin
 requires-python = ">=3.10"
 license = {text = "MIT"}
 readme = "README.md"
-keywords = ["claude-code", "codex", "mcp", "code-graph", "ast", "dependency-analysis"]
+keywords = ["claude-code", "codex", "antigravity", "mcp", "code-graph", "ast", "dependency-analysis"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "License :: OSI Approved :: MIT License",

@@ -12,8 +12,8 @@
 **Description** (500 at most):
 
 > StreamRAG keeps a live graph of your code: who calls this, what a change reaches, what is unused, where the
-> cycles are. Explore it in a terminal dashboard that maps your project in 3D, or ask through Claude Code and
-> Codex. It checks your files before every answer, so it is never behind your edits. Free, open source, runs on
+> cycles are. Explore it in a terminal dashboard that maps your project in 3D, or ask through Claude Code, Codex
+> or Antigravity CLI. It checks your files before every answer, so it is never behind your edits. Free, open source, runs on
 > your machine, no API key.
 
 **Topics:** Developer Tools, Artificial Intelligence, Open Source, GitHub
@@ -34,7 +34,7 @@
 >
 > I wanted to see the shape of a codebase while an agent was changing it. StreamRAG keeps a live graph of your
 > code: hotspots, import cycles, unused functions, and what a change reaches. You get it as a terminal
-> dashboard, and Claude Code and Codex can query it over MCP.
+> dashboard, and Claude Code, Codex and Antigravity CLI can query it over MCP.
 >
 > On eight open-source projects I never tuned it on, its callers matched a real type checker with an F1 of .93
 > to 1.00. The benchmark is in the repo, so you can check me.
@@ -58,8 +58,8 @@ language server is more exact about types.
 
 **Does my code leave my machine?** Not through StreamRAG. The agent you use still sends its model whatever it reads.
 
-**Does it work with Cursor or other agents?** Any MCP client can run `streamrag mcp`. Only Claude Code and Codex
-have been tested.
+**Does it work with Cursor or other agents?** Any MCP client can run `streamrag mcp`. Only Claude Code,
+Codex and Antigravity CLI have been tested.
 
 **What does it cost?** Nothing. MIT licence.
 

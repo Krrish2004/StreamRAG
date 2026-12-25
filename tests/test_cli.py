@@ -39,6 +39,16 @@ def test_setup_runs_each_agents_own_command(monkeypatch, capsys):
     assert "claude: not installed" in capsys.readouterr().out
 
 
+def test_setup_finds_antigravity_by_its_command(monkeypatch, capsys):
+    ran = []
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name if name == "agy" else None)
+    monkeypatch.setattr(cli.subprocess, "run", lambda command, **_: ran.append(command)
+                        or cli.subprocess.CompletedProcess(command, 0, "", ""))
+    assert cli.main(["setup", "antigravity"]) == 0
+    assert ran == [["agy", "mcp", "add", "streamrag", "--", cli.LAUNCHER, "mcp"]]
+    assert "antigravity: ready" in capsys.readouterr().out
+
+
 def test_split_outside_tmux_says_what_to_run(monkeypatch, capsys):
     monkeypatch.delenv("TMUX", raising=False)
     assert cli.main(["split", "/work"]) == 1
