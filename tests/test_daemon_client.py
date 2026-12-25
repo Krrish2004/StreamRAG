@@ -9,7 +9,6 @@ from unittest import mock
 import pytest
 
 from streamrag.daemon_client import (
-    _cleanup_stale,
     _is_daemon_alive,
     _is_process_alive,
     _start_daemon,
@@ -67,14 +66,19 @@ class TestIsDaemonAlive:
             assert _is_daemon_alive("/fake/project") is False
 
     def test_pid_file_with_running_process(self, tmp_path):
-        """PID file pointing to running process -> alive."""
+        """Running process alone is not enough: its socket must accept too."""
         pid_path = str(tmp_path / "daemon.pid")
+        sock_path = str(tmp_path / "d.sock")
         with open(pid_path, "w") as f:
             f.write(str(os.getpid()))
 
-        with mock.patch("streamrag.daemon_client.get_pid_path",
-                        return_value=pid_path):
-            assert _is_daemon_alive("/fake/project") is True
+        with mock.patch("streamrag.daemon_client.get_pid_path", return_value=pid_path), \
+             mock.patch("streamrag.daemon_client.get_socket_path", return_value=sock_path):
+            assert _is_daemon_alive("/fake/project") is False  # PID was recycled
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+                server.bind(sock_path)
+                server.listen()
+                assert _is_daemon_alive("/fake/project") is True
 
     def test_pid_file_with_dead_process(self, tmp_path):
         """PID file pointing to dead process -> not alive."""
@@ -121,63 +125,6 @@ class TestIsDaemonAlive:
 
 
 # ===================================================================
-# _cleanup_stale
-# ===================================================================
-
-class TestCleanupStale:
-
-    def test_removes_pid_and_socket(self, tmp_path):
-        pid_file = tmp_path / "daemon.pid"
-        sock_file = tmp_path / "daemon.sock"
-        pid_file.write_text("123")
-        sock_file.write_text("")
-
-        with mock.patch("streamrag.daemon_client.get_pid_path",
-                        return_value=str(pid_file)):
-            with mock.patch("streamrag.daemon_client.get_socket_path",
-                            return_value=str(sock_file)):
-                _cleanup_stale("/fake/project")
-
-        assert not pid_file.exists()
-        assert not sock_file.exists()
-
-    def test_handles_missing_files_gracefully(self, tmp_path):
-        """No error when files don't exist."""
-        with mock.patch("streamrag.daemon_client.get_pid_path",
-                        return_value=str(tmp_path / "nope.pid")):
-            with mock.patch("streamrag.daemon_client.get_socket_path",
-                            return_value=str(tmp_path / "nope.sock")):
-                # Should not raise
-                _cleanup_stale("/fake/project")
-
-    def test_handles_partial_failure(self, tmp_path):
-        """If one unlink fails (OSError), the other still proceeds."""
-        pid_file = tmp_path / "daemon.pid"
-        sock_file = tmp_path / "daemon.sock"
-        pid_file.write_text("123")
-        sock_file.write_text("")
-
-        _real_unlink = os.unlink
-
-        def selective_unlink(path):
-            if "pid" in str(path):
-                raise OSError("permission denied")
-            _real_unlink(path)
-
-        with mock.patch("streamrag.daemon_client.get_pid_path",
-                        return_value=str(pid_file)):
-            with mock.patch("streamrag.daemon_client.get_socket_path",
-                            return_value=str(sock_file)):
-                with mock.patch("streamrag.daemon_client.os.unlink",
-                                side_effect=selective_unlink):
-                    _cleanup_stale("/fake/project")
-
-        # pid_file still exists (unlink failed), sock_file removed
-        assert pid_file.exists()
-        assert not sock_file.exists()
-
-
-# ===================================================================
 # ensure_daemon
 # ===================================================================
 
@@ -193,28 +140,16 @@ class TestEnsureDaemon:
         assert result is True
         mk_start.assert_not_called()
 
-    def test_dead_daemon_triggers_cleanup_and_start(self):
-        """Dead daemon -> cleanup -> start."""
-        with mock.patch("streamrag.daemon_client._is_daemon_alive",
-                        return_value=False):
-            with mock.patch("streamrag.daemon_client._cleanup_stale") as mk_clean:
-                with mock.patch("streamrag.daemon_client._start_daemon",
-                                return_value=True) as mk_start:
-                    result = ensure_daemon("/fake/project")
-
-        assert result is True
-        mk_clean.assert_called_once_with("/fake/project")
-        mk_start.assert_called_once_with("/fake/project")
+    def test_dead_daemon_is_started(self):
+        with mock.patch("streamrag.daemon_client._is_daemon_alive", return_value=False):
+            with mock.patch("streamrag.daemon_client._start_daemon", return_value=True) as start:
+                assert ensure_daemon("/fake/project") is True
+        start.assert_called_once_with("/fake/project")
 
     def test_start_fails(self):
-        with mock.patch("streamrag.daemon_client._is_daemon_alive",
-                        return_value=False):
-            with mock.patch("streamrag.daemon_client._cleanup_stale"):
-                with mock.patch("streamrag.daemon_client._start_daemon",
-                                return_value=False):
-                    result = ensure_daemon("/fake/project")
-
-        assert result is False
+        with mock.patch("streamrag.daemon_client._is_daemon_alive", return_value=False):
+            with mock.patch("streamrag.daemon_client._start_daemon", return_value=False):
+                assert ensure_daemon("/fake/project") is False
 
 
 # ===================================================================
@@ -223,8 +158,9 @@ class TestEnsureDaemon:
 
 class TestStartDaemon:
 
-    def test_popen_failure_returns_false(self):
+    def test_popen_failure_returns_false(self, monkeypatch):
         """If subprocess.Popen raises, return False."""
+        monkeypatch.delenv("STREAMRAG_DISABLE_DAEMON", raising=False)
         with mock.patch("streamrag.daemon_client.subprocess.Popen",
                         side_effect=RuntimeError("no such binary")):
             with mock.patch("streamrag.daemon_client.get_socket_path",
@@ -232,14 +168,16 @@ class TestStartDaemon:
                 result = _start_daemon("/fake/project")
         assert result is False
 
-    def test_socket_appears_returns_true(self, tmp_path):
+    def test_socket_appears_returns_true(self, tmp_path, monkeypatch):
         """Daemon that creates its socket within the wait period -> True."""
         sock_path = str(tmp_path / "daemon.sock")
+        monkeypatch.delenv("STREAMRAG_DISABLE_DAEMON", raising=False)
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 
         def fake_popen(*args, **kwargs):
-            # Simulate daemon creating socket file
-            with open(sock_path, "w") as f:
-                f.write("")
+            # A daemon counts as started once its socket accepts connections
+            server.bind(sock_path)
+            server.listen()
             return mock.MagicMock()
 
         with mock.patch("streamrag.daemon_client.subprocess.Popen",
@@ -250,8 +188,9 @@ class TestStartDaemon:
 
         assert result is True
 
-    def test_socket_never_appears_returns_false(self, tmp_path):
+    def test_socket_never_appears_returns_false(self, tmp_path, monkeypatch):
         """Daemon that never creates socket -> False after timeout."""
+        monkeypatch.delenv("STREAMRAG_DISABLE_DAEMON", raising=False)
         sock_path = str(tmp_path / "nonexistent.sock")
 
         with mock.patch("streamrag.daemon_client.subprocess.Popen",

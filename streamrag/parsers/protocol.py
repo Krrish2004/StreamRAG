@@ -7,18 +7,19 @@ Response: {"ok": bool, "entities": list, "error": str|None}
 """
 
 import struct
-import msgpack
 from typing import Any, Dict
 
 
 def encode_request(action: str, *, source: bytes = b"", file_path: str = "") -> bytes:
     """Encode a request as msgpack bytes."""
+    import msgpack  # Here, because edit hooks run without it and never parse
     req = {"action": action, "source": source, "file_path": file_path}
     return msgpack.packb(req, use_bin_type=True)
 
 
 def decode_response(data: bytes) -> Dict[str, Any]:
     """Decode a msgpack response."""
+    import msgpack
     return msgpack.unpackb(data, raw=False)
 
 

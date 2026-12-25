@@ -42,7 +42,7 @@ from streamrag.models import CodeChange
 from streamrag.daemon import StreamRAGDaemon, get_socket_path, get_pid_path
 from streamrag.daemon_client import (
     send_request, ensure_daemon, _is_daemon_alive,
-    _is_process_alive, _cleanup_stale, _start_daemon,
+    _is_process_alive, _start_daemon,
 )
 
 
@@ -350,23 +350,6 @@ class TestDaemonClient(unittest.TestCase):
         """No PID file means daemon is not alive."""
         self.assertFalse(_is_daemon_alive("/nonexistent/path"))
 
-    def test_cleanup_stale(self):
-        """_cleanup_stale removes PID and socket files."""
-        with tempfile.TemporaryDirectory() as d:
-            pid_path = os.path.join(d, "test.pid")
-            sock_path = os.path.join(d, "test.sock")
-            with open(pid_path, "w"):
-                pass
-            with open(sock_path, "w"):
-                pass
-            self.assertTrue(os.path.exists(pid_path))
-            # Patch the functions where they're looked up (in daemon_client module)
-            with patch("streamrag.daemon_client.get_pid_path", return_value=pid_path), \
-                 patch("streamrag.daemon_client.get_socket_path", return_value=sock_path):
-                _cleanup_stale("/fake/path")
-            self.assertFalse(os.path.exists(pid_path))
-            self.assertFalse(os.path.exists(sock_path))
-
     def test_send_request_no_socket(self):
         """send_request returns None when no socket exists."""
         result = send_request("/nonexistent/path", {"cmd": "ping"}, timeout=0.5)
@@ -375,7 +358,6 @@ class TestDaemonClient(unittest.TestCase):
     def test_ensure_daemon_starts_daemon(self):
         """ensure_daemon tries to start daemon when not running."""
         with patch("streamrag.daemon_client._is_daemon_alive", return_value=False), \
-             patch("streamrag.daemon_client._cleanup_stale"), \
              patch("streamrag.daemon_client._start_daemon", return_value=True) as mock_start:
             result = ensure_daemon("/some/path")
             self.assertTrue(result)

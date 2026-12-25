@@ -41,6 +41,9 @@ class LiquidGraph:
         self._callers_of: Dict[str, Set[str]] = defaultdict(set)
         # Method name index: bare method name -> {node_ids with dotted names ending in that method}
         self._nodes_by_method: Dict[str, Set[str]] = defaultdict(set)
+        # Referenced name (last segment) -> {node_ids that mention it}, across
+        # calls, bases, annotations, decorators and imports
+        self._referrers: Dict[str, Set[str]] = defaultdict(set)
 
     def add_node(self, node: GraphNode) -> None:
         """Add a node to the graph, updating all indexes."""
@@ -63,6 +66,33 @@ class LiquidGraph:
         # Update reverse calls index from node's calls list
         for called in node.properties.get("calls", []):
             self._callers_of[called].add(node.id)
+        for kind in ("calls", "inherits", "type_refs", "decorators"):
+            for ref in node.properties.get(kind, []):
+                self._referrers[ref.rsplit(".", 1)[-1]].add(node.id)
+        if node.type == "import":
+            for imp in node.properties.get("imports", []):
+                if isinstance(imp, (list, tuple)) and len(imp) >= 2:
+                    self._referrers[imp[1].rsplit(".", 1)[-1]].add(node.id)
+
+    def get_referrers(self, name: str) -> Set[str]:
+        """IDs of nodes that mention ``name`` (matched on its last segment).
+
+        Entries are verified on read, so a node whose references changed or
+        that was removed never needs eager cleanup.
+        """
+        tail = name.rsplit(".", 1)[-1]
+        live = {nid for nid in self._referrers.get(tail, ()) if nid in self._nodes}
+        if live:
+            self._referrers[tail] = set(live)
+        else:
+            self._referrers.pop(tail, None)
+        return live
+
+    def index_references(self, node: GraphNode) -> None:
+        """Index references of a node whose properties were updated in place."""
+        for kind in ("calls", "inherits", "type_refs", "decorators"):
+            for ref in node.properties.get(kind, []):
+                self._referrers[ref.rsplit(".", 1)[-1]].add(node.id)
 
     def remove_node(self, node_id: str) -> Optional[GraphNode]:
         """Remove a node and cascade-remove all its edges."""

@@ -50,7 +50,12 @@ class EntitySimilarityScorer:
         self._import_index: Dict[str, Set[str]] = {}  # file -> files it imports from
         self._coref_index: Dict[str, Set[str]] = {}   # entity_name -> files referencing it
         self._file_refs: Dict[str, Set[str]] = {}     # file -> set of entity names referenced
-        self._file_distance_cache: Dict[str, int] = {}  # "fileA|fileB" -> BFS distance
+        self._neighbors: Dict[str, Set[str]] = {}     # file -> files one import away
+        self._file_distances: Dict[str, Dict[str, int]] = {}  # file -> hops to others
+        self._indexes_built = False
+
+    def invalidate(self) -> None:
+        """Mark indexes stale; they are rebuilt only if a tie needs scoring."""
         self._indexes_built = False
 
     def build_indexes(self) -> None:
@@ -58,7 +63,8 @@ class EntitySimilarityScorer:
         self._import_index.clear()
         self._coref_index.clear()
         self._file_refs.clear()
-        self._file_distance_cache.clear()
+        self._file_distances.clear()
+        self._neighbors.clear()
 
         # Build import index: for each file, which files does it import from?
         for node in self._graph.get_all_nodes():
@@ -72,6 +78,11 @@ class EntitySimilarityScorer:
                     target = self._graph.get_node(edge.target_id)
                     if target:
                         self._import_index[source_file].add(target.file_path)
+
+        for source_file, targets in self._import_index.items():
+            for target_file in targets:
+                self._neighbors.setdefault(source_file, set()).add(target_file)
+                self._neighbors.setdefault(target_file, set()).add(source_file)
 
         # Build co-reference index + reverse file-refs index
         for node in self._graph.get_all_nodes():
@@ -154,59 +165,33 @@ class EntitySimilarityScorer:
         return min(shared / 10.0, 1.0)
 
     def _graph_distance(self, file_a: str, file_b: str) -> float:
-        """1.0 / (1 + BFS_distance) between files in call graph. Capped at depth 5."""
-        cache_key = f"{file_a}|{file_b}"
-        reverse_key = f"{file_b}|{file_a}"
-
-        if cache_key in self._file_distance_cache:
-            dist = self._file_distance_cache[cache_key]
-            return 1.0 / (1 + dist)
-        if reverse_key in self._file_distance_cache:
-            dist = self._file_distance_cache[reverse_key]
-            return 1.0 / (1 + dist)
-
-        # BFS from file_a to file_b at file level
-        dist = self._bfs_file_distance(file_a, file_b, max_depth=5)
-        self._file_distance_cache[cache_key] = dist
-        return 1.0 / (1 + dist)
+        """1.0 / (1 + BFS_distance) between files in the import graph."""
+        return 1.0 / (1 + self._bfs_file_distance(file_a, file_b))
 
     def _bfs_file_distance(self, file_a: str, file_b: str, max_depth: int = 5) -> int:
-        """BFS distance between two files in the call/import graph.
+        """Hops between two files over imports, in either direction.
 
+        Only imports count: they are linked before anything is scored, so the
+        result does not depend on the order in which calls get resolved.
         Returns max_depth + 1 if unreachable within max_depth.
         """
-        if file_a == file_b:
-            return 0
+        distances = self._file_distances.get(file_a)
+        if distances is None:
+            distances = self._file_distances[file_a] = self._distances_from(file_a, max_depth)
+        return distances.get(file_b, max_depth + 1)
 
-        visited: Set[str] = {file_a}
-        queue: deque = deque([(file_a, 0)])
-
+    def _distances_from(self, start: str, max_depth: int) -> Dict[str, int]:
+        distances = {start: 0}
+        queue: deque = deque([start])
         while queue:
-            current_file, depth = queue.popleft()
-            if depth >= max_depth:
+            current = queue.popleft()
+            if distances[current] >= max_depth:
                 continue
-
-            # Get all files connected to current_file via edges
-            nodes = self._graph.get_nodes_by_file(current_file)
-            neighbor_files: Set[str] = set()
-            for node in nodes:
-                for edge in self._graph.get_outgoing_edges(node.id):
-                    target = self._graph.get_node(edge.target_id)
-                    if target:
-                        neighbor_files.add(target.file_path)
-                for edge in self._graph.get_incoming_edges(node.id):
-                    source = self._graph.get_node(edge.source_id)
-                    if source:
-                        neighbor_files.add(source.file_path)
-
-            for nf in neighbor_files:
-                if nf == file_b:
-                    return depth + 1
-                if nf not in visited:
-                    visited.add(nf)
-                    queue.append((nf, depth + 1))
-
-        return max_depth + 1  # Unreachable
+            for neighbor in self._neighbors.get(current, ()):
+                if neighbor not in distances:
+                    distances[neighbor] = distances[current] + 1
+                    queue.append(neighbor)
+        return distances
 
     def _name_similarity(self, name_a: str, name_b: str) -> float:
         """Jaccard similarity on character trigrams of entity names."""

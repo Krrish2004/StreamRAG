@@ -7,12 +7,13 @@ includes semantic context, not just structural metadata.
 from __future__ import annotations
 
 import os
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from streamrag.models import GraphNode
 
 # Simple file-line cache to avoid re-reading the same file.
-_file_cache: Dict[str, List[str]] = {}
+# Keyed by path; the (mtime, size) stamp drops entries once the file is edited.
+_file_cache: Dict[str, Tuple[Tuple[int, int], List[str]]] = {}
 _MAX_CACHE_SIZE = 50
 
 # Default number of source lines to include.
@@ -52,10 +53,12 @@ def read_snippet(
 
 def _get_file_lines(file_path: str) -> List[str]:
     """Read and cache file lines."""
-    if file_path in _file_cache:
-        return _file_cache[file_path]
-
     try:
+        stat = os.stat(file_path)
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        cached = _file_cache.get(file_path)
+        if cached and cached[0] == stamp:
+            return cached[1]
         with open(file_path, "r", encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
     except (OSError, IOError):
@@ -66,7 +69,7 @@ def _get_file_lines(file_path: str) -> List[str]:
         first_key = next(iter(_file_cache))
         del _file_cache[first_key]
 
-    _file_cache[file_path] = lines
+    _file_cache[file_path] = (stamp, lines)
     return lines
 
 

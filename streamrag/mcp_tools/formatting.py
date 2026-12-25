@@ -84,16 +84,19 @@ def fmt_callers(
     if not callers:
         return f"{header} <- (none)"
     unique = _dedup_nodes(callers)
-    caller_parts = [
-        f"{c.file_path}:{c.name}:{c.line_start}" for c in unique
-    ]
-    if len(caller_parts) <= _INLINE_THRESHOLD:
-        return f"{header} <- {', '.join(caller_parts)}"
-    # Multi-line with truncation
-    caller_parts = truncate_results(caller_parts)
-    lines = [f"{header} <- {len(unique)} callers:"]
-    for part in caller_parts:
-        lines.append(f"  {part}")
+    users = [c for c in unique if c.type != "import"]
+    using_files = {c.file_path for c in users}
+    # An import next to a real use says nothing new; alone it is still a dependent.
+    import_only = [c for c in unique if c.type == "import" and c.file_path not in using_files]
+    if len(users) + len(import_only) <= _INLINE_THRESHOLD:
+        return f"{header} <- " + ", ".join(
+            f"{c.file_path}:{c.name}:{c.line_start}" for c in users + import_only)
+    lines = [f"{header} <- {len(users)} callers:"]
+    lines += [f"  {part}" for part in truncate_results(
+        [f"{c.file_path}:{c.name}:{c.line_start}" for c in users])]
+    if import_only:
+        lines.append(f"  imported but not called in {len(import_only)} more files: " + ", ".join(
+            truncate_results([f"{c.file_path}:{c.line_start}" for c in import_only], max_items=10)))
     return "\n".join(lines)
 
 

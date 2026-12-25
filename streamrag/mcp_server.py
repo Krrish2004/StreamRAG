@@ -8,13 +8,14 @@ protocol. All logging goes to stderr.
 """
 
 import argparse
+import functools
 import hashlib
 import json
 import logging
 import os
 import socket
 import sys
-import threading
+import time
 from typing import Optional
 
 # Configure logging to stderr only (stdout is for JSON-RPC)
@@ -26,12 +27,23 @@ logging.basicConfig(
 logger = logging.getLogger("streamrag.mcp_server")
 
 
+PING_TIMEOUT_SECONDS = 5.0
+START_RETRY_SECONDS = 10.0
+TOOL_TIMEOUT_SECONDS = 60.0
+INDEX_WAIT_SECONDS = 20.0  # Then answer from the partial graph, with a notice
+
+
 class StreamRAGMCPServer:
     """Core server class managing daemon communication and graph access.
 
     The server tries the daemon first for speed, falling back to loading
     the graph directly from the persisted state file on disk.
     """
+
+    _last_ping: dict = {}  # Replaced, never mutated
+    _index_wait_instance: Optional[int] = None
+    _index_wait_deadline: float = 0.0
+    _next_start_attempt: float = 0.0
 
     def __init__(self, project_path: str) -> None:
         self.project_path: str = os.path.abspath(project_path)
@@ -117,6 +129,53 @@ class StreamRAGMCPServer:
             self._bridge = DeltaGraphBridge()
         return self._bridge
 
+    def _ping_daemon(self) -> Optional[dict]:
+        """Ping the daemon, starting it if needed and waiting out indexing."""
+        ping = self._query_daemon({"cmd": "ping"}, timeout=PING_TIMEOUT_SECONDS)
+        if ping is None and time.monotonic() >= self._next_start_attempt:
+            # It may have shut down when idle, so this is not a one-time step.
+            self._next_start_attempt = time.monotonic() + START_RETRY_SECONDS
+            try:
+                from streamrag.daemon_client import ensure_daemon
+                ensure_daemon(self.project_path)
+            except Exception as exc:
+                logger.warning("Could not start the StreamRAG daemon: %s", exc)
+            ping = self._query_daemon({"cmd": "ping"}, timeout=PING_TIMEOUT_SECONDS)
+
+        # One wait per daemon: a tool may load the graph many times per call.
+        if ping and ping.get("instance") != self._index_wait_instance:
+            self._index_wait_instance = ping.get("instance")
+            self._index_wait_deadline = time.monotonic() + INDEX_WAIT_SECONDS
+        while (ping and ping.get("indexing")
+               and time.monotonic() < self._index_wait_deadline):
+            time.sleep(0.1)
+            ping = self._query_daemon({"cmd": "ping"}, timeout=PING_TIMEOUT_SECONDS)
+        self._last_ping = ping or {}
+        return ping
+
+    def call_in_daemon(self, tool: str, arguments: dict) -> Optional[str]:
+        """Run a tool next to the live graph, or None if that is impossible."""
+        if self._ping_daemon() is None:
+            return None
+        reply = self._query_daemon(
+            {"cmd": "call_tool", "tool": tool, "arguments": arguments},
+            timeout=TOOL_TIMEOUT_SECONDS)
+        return reply.get("result") if reply else None
+
+    def status_notice(self) -> str:
+        """Warning to attach to answers based on an incomplete graph."""
+        ping = self._last_ping
+        if ping.get("indexing"):
+            return (f"[StreamRAG is still indexing: {ping.get('indexed', 0)}/"
+                    f"{ping.get('total', 0)} files. This answer may be incomplete.]")
+        if ping.get("too_broad"):
+            return ("[StreamRAG does not index a whole home folder. Start the agent inside a "
+                    "project to use it.]")
+        if ping.get("skipped_by_cap"):
+            return (f"[{ping['skipped_by_cap']} files were not indexed because of the "
+                    "STREAMRAG_MAX_FILES limit. This answer may be incomplete.]")
+        return ""
+
     def _ensure_graph_loaded(self):
         """Return the current graph, preferring the daemon's live snapshot.
 
@@ -124,15 +183,7 @@ class StreamRAGMCPServer:
         that have not reached disk yet. Track revision numbers so unchanged
         graphs do not cross the socket or get deserialized repeatedly.
         """
-        if not getattr(self, "_daemon_start_attempted", False):
-            self._daemon_start_attempted = True
-            try:
-                from streamrag.daemon_client import ensure_daemon
-                ensure_daemon(self.project_path)
-            except Exception as exc:
-                logger.debug("Daemon auto-start unavailable: %s", exc)
-
-        ping = self._query_daemon({"cmd": "ping"}, timeout=3.0)
+        ping = self._ping_daemon()
         if ping and ping.get("alive") and "revision" in ping:
             revision = (ping.get("instance"), ping["revision"])
             if self._bridge is not None and getattr(self, "_live_revision", None) == revision:
@@ -170,37 +221,53 @@ class StreamRAGMCPServer:
         return self._get_bridge()
 
 
-def _start_parser_daemons(plugin_root: str) -> None:
-    """Start native parser daemons in a background thread.
+def _load_mcp_class():
+    """Import the high-level server class from mcp 1.x or 2.x."""
+    try:
+        from mcp.server.fastmcp import FastMCP
+        return FastMCP
+    except ImportError:
+        pass
+    try:
+        from mcp.server.mcpserver import MCPServer  # Renamed in mcp 2.0
+        return MCPServer
+    except ImportError:
+        logger.error(
+            "The 'mcp' package is not installed for %s. Start StreamRAG through "
+            "scripts/launch.py, which installs it, or run: pip install 'mcp>=1.2,<3'",
+            sys.executable,
+        )
+        raise
 
-    Daemons are started with ``start_new_session=True`` so they persist
-    independently of the MCP server process.  On subsequent startups
-    ``ensure_running`` simply pings the existing daemon and returns
-    immediately.
+
+class _StatusAwareApp:
+    """Registers tools so their output admits when the graph is incomplete.
+
+    "No callers" from a half-built index reads as "safe to delete", so an
+    answer given while indexing must say so.
     """
 
-    def _start() -> None:
-        try:
-            from streamrag.parsers.manager import ParserDaemonManager
+    def __init__(self, app, server: StreamRAGMCPServer) -> None:
+        self._app = app
+        self._server = server
 
-            manager = ParserDaemonManager(project_root=plugin_root)
-            for lang in ("typescript", "rust", "java"):
-                try:
-                    ok = manager.ensure_running(lang)
-                    logger.info(
-                        "Parser daemon %s: %s",
-                        lang,
-                        "running" if ok else "failed to start",
-                    )
-                except Exception as exc:
-                    logger.info("Parser daemon %s not available: %s", lang, exc)
-        except Exception as exc:
-            logger.info("Parser daemons unavailable: %s", exc)
+    def tool(self, *args, **kwargs):
+        register = self._app.tool(*args, **kwargs)
 
-    thread = threading.Thread(
-        target=_start, daemon=True, name="parser-daemon-starter"
-    )
-    thread.start()
+        def decorate(fn):
+            @functools.wraps(fn)
+            def with_status(**fn_kwargs):
+                result = self._server.call_in_daemon(fn.__name__, fn_kwargs)
+                if result is None:  # No daemon: use the saved graph instead
+                    result = fn(**fn_kwargs)
+                notice = self._server.status_notice()
+                return f"{result}\n\n{notice}" if notice else result
+            register(with_status)
+            return fn
+        return decorate
+
+    def __getattr__(self, name):
+        return getattr(self._app, name)
 
 
 def create_mcp_app(project_path: str):
@@ -215,14 +282,7 @@ def create_mcp_app(project_path: str):
     Raises:
         ImportError: If the ``mcp`` package is not installed.
     """
-    try:
-        from mcp.server.fastmcp import FastMCP
-    except ImportError:
-        logger.error(
-            "The 'mcp' package is not installed. "
-            "Install it with: pip install mcp"
-        )
-        raise
+    FastMCP = _load_mcp_class()
 
     mcp = FastMCP(
         "StreamRAG",
@@ -235,14 +295,10 @@ def create_mcp_app(project_path: str):
 
     server = StreamRAGMCPServer(project_path)
 
-    # Start native parser daemons in background (non-blocking)
-    plugin_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _start_parser_daemons(plugin_root)
-
     # Register all MCP tools
     from streamrag.mcp_tools import register_all_tools
 
-    register_all_tools(mcp, server)
+    register_all_tools(_StatusAwareApp(mcp, server), server)
 
     return mcp
 

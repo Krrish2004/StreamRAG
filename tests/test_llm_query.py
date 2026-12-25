@@ -28,6 +28,20 @@ def _build_simple_bridge():
     return bridge
 
 
+@pytest.fixture(autouse=True)
+def model_chosen(monkeypatch):
+    monkeypatch.setenv("STREAMRAG_LLM_MODEL", "test-model")
+
+
+def test_no_request_is_made_unless_a_model_is_chosen(monkeypatch):
+    from streamrag.smart_query import _llm_query_fallback
+    monkeypatch.delenv("STREAMRAG_LLM_MODEL")
+    client = MagicMock()
+    with patch.dict("sys.modules", {"anthropic": client}):
+        assert "Could not understand" in _llm_query_fallback(MagicMock(), "hm")
+    client.Anthropic.assert_not_called()
+
+
 class TestRegexFastPath:
     """Regression: regex fast path still works for all patterns."""
 

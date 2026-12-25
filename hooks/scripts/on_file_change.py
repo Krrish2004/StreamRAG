@@ -12,9 +12,6 @@ import sys
 # CRITICAL: Add plugin root to Python path for imports
 PLUGIN_ROOT = os.environ.get("CLAUDE_PLUGIN_ROOT")
 if PLUGIN_ROOT:
-    parent_dir = os.path.dirname(PLUGIN_ROOT)
-    if parent_dir not in sys.path:
-        sys.path.insert(0, parent_dir)
     if PLUGIN_ROOT not in sys.path:
         sys.path.insert(0, PLUGIN_ROOT)
 
@@ -38,7 +35,8 @@ def _fallback_process_change(input_data, file_path, abs_file_path, registry):
     )
 
     session_id = input_data.get("session_id", "default")
-    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
+    project_path = (input_data.get("project_path") or os.environ.get("CLAUDE_PROJECT_DIR")
+                    or input_data.get("cwd") or os.getcwd())
 
     # Load or create bridge
     bridge = None
@@ -167,7 +165,8 @@ def main():
         registry = None
 
     # Normalize paths
-    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
+    project_path = (input_data.get("project_path") or os.environ.get("CLAUDE_PROJECT_DIR")
+                    or input_data.get("cwd") or os.getcwd())
     abs_file_path = file_path if os.path.isabs(file_path) else os.path.join(project_path, file_path)
     if os.path.isabs(file_path) and project_path:
         try:

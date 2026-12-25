@@ -470,7 +470,8 @@ def test_module_index_serialization(bridge):
     # New format: file_contents_keys instead of file_contents
     assert "file_contents_keys" in data
     assert "api/auth.py" in data["file_contents_keys"]
-    assert "file_contents" not in data
+    # Sources are persisted so incremental diffs survive a daemon restart
+    assert data["file_contents"]["api/auth.py"].startswith("def login")
 
     restored = deserialize_graph(data)
     assert restored._module_file_index == bridge._module_file_index

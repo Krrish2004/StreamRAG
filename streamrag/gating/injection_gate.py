@@ -85,7 +85,7 @@ _ARCHITECTURE_RE = re.compile(
 )
 
 _DEPENDENCY_RE = re.compile(
-    r"\b(who\s+calls|what\s+calls|what\s+uses|what\s+imports|callers?\s+of|depends?\s+on|dependen\w+\s+of|impact\s+of|affects?\s+if|be\s+affected|affected\s+by|what\s+breaks|blast\s+radius|who\s+uses|who\s+imports|what\s+would)\b",
+    r"\b(who\s+calls|what\s+calls|what\s+uses|what\s+imports|callers?\s+of|depends?\s+on|dependen\w+\s+of|impact\s+of|affects?\s+if|be\s+affected|affected\s+by|what\s+breaks|blast\s+radius|who\s+uses|who\s+imports|what\s+would|refactor\w*|deprecat\w*|migrat\w*)\b",
     re.IGNORECASE,
 )
 
