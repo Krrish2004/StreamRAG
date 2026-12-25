@@ -1,46 +1,30 @@
 # StreamRAG
 
-## Important: Working Directory
+## Layout
 
-All changes must be made in `/Users/krrish/StreamRAG/` only. Do not modify files in the plugin folder (`~/.claude/streamrag/StreamRAG/`) or anywhere else outside this directory.
+| Path | What |
+|---|---|
+| `streamrag/daemon.py` | One background process per project; owns the graph, answers everything |
+| `streamrag/mcp_server.py`, `mcp_tools/` | MCP tools; they run inside the daemon through `mcp_tools/host.py` |
+| `streamrag/bridge/_original.py` | Turns file changes into graph changes and resolves names |
+| `streamrag/bridge/js_modules.py` | Follows JavaScript and TypeScript imports |
+| `streamrag/extractor.py` | Python extraction |
+| `streamrag/tui/` | Dashboard: `data` → `layout` → `scene` (3D) → `picture` → `views`, driven by `app` |
+| `streamrag/cli.py`, `scripts/launch.py`, `bin/streamrag` | Commands, and the launcher that installs dependencies |
 
-## Deployment: Copying to Claude Code Plugin Directory
-
-StreamRAG source lives at `/Users/krrish/StreamRAG/` but the Claude Code plugin runs from a separate copy at `/Users/krrish/.claude/streamrag/StreamRAG/`. After modifying any source files, you **must** copy the changed files to the plugin directory for changes to take effect:
-
-```bash
-cp /Users/krrish/StreamRAG/<changed-file> /Users/krrish/.claude/streamrag/StreamRAG/<changed-file>
-```
-
-Common files that need copying after changes:
-
-```bash
-# Language extractors
-cp streamrag/languages/rust_ast.py   ~/.claude/streamrag/StreamRAG/streamrag/languages/rust_ast.py
-cp streamrag/languages/react_ast.py  ~/.claude/streamrag/StreamRAG/streamrag/languages/react_ast.py
-cp streamrag/languages/registry.py   ~/.claude/streamrag/StreamRAG/streamrag/languages/registry.py
-
-# Core modules
-cp streamrag/models.py               ~/.claude/streamrag/StreamRAG/streamrag/models.py
-cp streamrag/languages/builtins.py   ~/.claude/streamrag/StreamRAG/streamrag/languages/builtins.py
-cp streamrag/languages/base.py       ~/.claude/streamrag/StreamRAG/streamrag/languages/base.py
-```
-
-Or to copy everything at once:
-
-```bash
-rsync -av --exclude='__pycache__' --exclude='.git' --exclude='*.egg-info' \
-  /Users/krrish/StreamRAG/streamrag/ /Users/krrish/.claude/streamrag/StreamRAG/streamrag/
-```
+The plugin runs straight from this repository (`source: "./"` in the marketplace file): there is no second copy.
 
 ## Testing
 
 ```bash
-cd /Users/krrish/StreamRAG
-python -m pytest tests/ -x -q
+python -m pytest tests/ -q
+python benchmarks/accuracy/run.py    # after changing extraction or resolution
 ```
 
-All 868 tests should pass.
+Tests use a temporary home folder and never touch `~/.claude`. After changing `parsers/typescript/src`, run
+`npm run build` there and commit `dist/server.js`: users have no build step.
+
+Keep the version equal in `streamrag/__init__.py`, `pyproject.toml` and both files in `.claude-plugin/`.
 
 ## Architecture: Language Extractors
 

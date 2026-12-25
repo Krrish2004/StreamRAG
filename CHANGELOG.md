@@ -1,6 +1,30 @@
 # Changelog
 
-## [Unreleased]
+## v3.0.0
+
+### Added
+- Dashboard: `streamrag tui`, with a 3D map of the project, hotspots, risks and a live feed of agent activity
+- Codex support, `install.sh`, and `streamrag setup | status | doctor | split`
+- Reproducible accuracy and speed benchmarks in `benchmarks/`
+- Works out of the box: dependencies install themselves into a private environment on first start
+
+### Fixed
+- The MCP server failed to start from a plugin install, and with version 2 of the `mcp` package
+- Answers could be stale: files are now compared with the graph before every answer
+- JavaScript and TypeScript imports were matched by name instead of followed. F1 on hono rose from .75 to .98
+- `new X()`, `this.method()`, inherited methods and script-level calls were missed in TypeScript
+- Python: imports, annotated and assigned types, `self` attributes and `super()` now lead to the right method
+- Import lines crowded real callers out of `get_callers`
+- A restarting daemon could delete its successor's socket, leaving it unreachable
+- The bundled agent guidance pointed at a script that read an outdated graph
+
+### Changed
+- Python 3.10 or newer is required, as the `mcp` package does
+- A 1,002-file project answers its first question in milliseconds instead of seconds
+- Compiled Rust output, macOS-only binaries, `node_modules` and a duplicate copy of the plugin are no longer
+  in the repository. The TypeScript parser ships as one file
+
+## v2.1.0 (unreleased)
 
 ### Added
 - Colorful terminal output using Rich library
