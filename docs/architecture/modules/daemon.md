@@ -270,9 +270,9 @@ sent only by three hook scripts (`hooks/scripts/pre_read_context.py:210`, `hooks
 | `_session_changes` is filled only by the hook path, is never trimmed, and covers the daemon's life, not an agent's session | `streamrag/daemon.py:293,855-859,1456-1458` | Medium | D-18, D-25 |
 | The revision counter lives in the daemon, is bumped in four places and is not saved with the graph. It starts at 0 in every new daemon | `streamrag/daemon.py:258,551,613,1542,1665` | Medium | D-18, D-27 |
 | A bridge error still stores the new content hash, so a half-applied file is not tried again | `streamrag/daemon.py:542-545` | Medium | D-29, D-30 |
-| Three handlers whose only senders are unregistered hook scripts fill 429 lines with their helpers. Beside them stand the embedding code, `_execute_command`, the two session handlers and their client helpers, and the compact summary, whose output Claude Code discards | `streamrag/daemon.py:986-1414,374-431,582-595,1460-1529,1416-1454`; `streamrag/daemon_client.py:154-169`; `hooks/hooks.json:4-26`; `docs/architecture/README.md:186` | Medium | D-12, D-22, D-25 |
+| Three handlers whose only senders are unregistered hook scripts fill 429 lines with their helpers. Beside them stand the embedding code, `_execute_command`, the two session handlers and their client helpers, and the compact summary, whose output Claude Code discards | `streamrag/daemon.py:986-1414,374-431,582-595,1460-1529,1416-1454`; `streamrag/daemon_client.py:154-169`; `hooks/hooks.json:4-26`; `docs/architecture/README.md`, "Code that nothing uses yet" | Medium | D-12, D-22, D-25 |
 | `rescan` clears hashes and modification times and feeds the same content back. It runs on the event loop and lists the project twice per pass | `streamrag/daemon.py:1574,1683-1704` | Medium | D-04, D-22 |
-| The project is named by `abspath` of whatever folder the caller had, and the rule is written five times in three files. A symlink or a subfolder start gives a second daemon | `streamrag/daemon.py:191,392`; `streamrag/mcp_server.py:56-58,64-66`; `streamrag/storage/memory.py:191-193`; `streamrag/mcp_server.py:318`; `streamrag/cli.py:20-22` | Medium | D-02 |
+| The project is named by `abspath` of whatever folder the caller had, and the id is computed six times in four files. A symlink or a subfolder start gives a second daemon | `streamrag/daemon.py:191,392`; `streamrag/mcp_server.py:56-58,64-66`; `streamrag/storage/memory.py:191-193`; `hooks/scripts/pre_user_prompt.py:131`; the callers that pick the path: `streamrag/mcp_server.py:318`; `streamrag/cli.py:20-22` | Medium | D-02 |
 | The daemon takes its code root from `CLAUDE_PLUGIN_ROOT`, which the client's own comment calls untrusted and still passes on | `streamrag/daemon.py:26-34,266,1462`; `streamrag/daemon_client.py:64-68` | Medium | D-21 |
 | Ping has no version or protocol field. An old daemon keeps serving after an upgrade | `streamrag/daemon.py:711-722` | Medium | D-06 |
 | Every start attempt opens the log with mode `"w"`, also one that loses the lock, so it empties the running daemon's log. The default level is WARNING, so the start and stop lines at INFO are never written | `streamrag/daemon_client.py:72-74`; `streamrag/daemon.py:1830,1850,1927,1936` | Medium | D-21 |
@@ -311,7 +311,7 @@ Every file in this table is new. None of them exists today.
 | `streamrag/daemon/notices.py` | One function that builds the `notices` list of every reply | D-08, D-21 |
 | `streamrag/daemon/save.py` | Reading the saved state at start, the dirty flag, composing the record, the write in a worker thread, `last_save_error` and the `save_failing` count | D-21, D-39 |
 | `streamrag/ipc.py` | The one client: framing, timeouts, typed outcomes, `request`, `ensure_daemon`. It replaces `streamrag/daemon_client.py` | D-06 |
-| `streamrag/paths.py` | `resolve_project`, `project_id`, the state directory and every name in it | D-02 |
+| `streamrag/paths.py` | `resolve_project`, `project_id`, `daemon_ids`, the state directory and every name in it | D-02 |
 | `streamrag/parsers/node.py` | `NodeParser`, the owner of the TypeScript parser child. The daemon package has no file for the parser | D-21, D-37 |
 
 `streamrag/daemon.py` becomes the new package `streamrag/daemon/` with exactly the seven files above. The split happens
@@ -338,8 +338,10 @@ file `graph_<id>.json.tmp`. There is no PID file and no parser log (D-02).
   `DaemonError(code, message, notices, revision, epoch)`, `Unreachable`, `Timeout`. A reply over 16 MiB (design
   constant), a reply that is not a JSON object with `ok`, and a connection closed before a full line are all
   `DaemonError("bad_reply", ...)` (D-06).
-- **Two client calls.** `ipc.request(project, cmd, fields, deadline)` sends one request and never starts or stops a
-  daemon. `ipc.ensure_daemon(project, deadline)` pings, starts a daemon with the `sys.executable` of the calling client
+- **Three client calls.** `ipc.request(project, cmd, fields, deadline)` sends one request and never starts or stops a
+  daemon. `ipc.request_id(project_id, cmd, fields, deadline)` does the same for a daemon named by the id in its
+  socket name; `ipc.request` calls it with `paths.project_id(project)`, and `streamrag stop --all` calls it with each
+  id from `paths.daemon_ids()` (D-04). `ipc.ensure_daemon(project, deadline)` pings, starts a daemon with the `sys.executable` of the calling client
   when the outcome is `Unreachable`, applies the version rule and returns the first ping whose `state` is not
   `loading`. It never starts a daemon when `STREAMRAG_DISABLE_DAEMON` is set. The proxy, the CLI and the dashboard call
   `ensure_daemon`. The edit hook calls only `ipc.request` (D-06, D-07, D-23).
@@ -471,11 +473,13 @@ with each call (D-26, D-44).
 - **Start.** The daemon calls `os.umask(0o077)` before it creates anything, takes the instance lock, opens the socket,
   and only then loads saved state in the pool. `state` is `loading` until the finished bridge is swapped in on the loop
   (D-10, D-20, D-47).
-- **Load.** `read_record` returns a record with a reason. Every reason except `ok` means index from nothing. A record
+- **Load.** `read_record(path, expected_stamp)` returns a record with a reason; `streamrag/daemon/save.py` passes the
+  stamp `{format, streamrag_version, project_path}` it expects. Every reason except `ok` means index from nothing. A record
   with `final: false` is loaded without its epoch, so the bridge takes a new epoch and the journal starts empty. After
   a load, `streamrag/daemon/save.py` writes the record once with `final: false` before the index pass starts (D-39).
-- **Save triggers,** all in `streamrag/daemon/save.py`: every 60 s when dirty (existing value of
-  `SAVE_INTERVAL_SECONDS`, `streamrag/daemon.py:84`); once when an index pass completes; once at shutdown. One write is
+- **Four save triggers,** all in `streamrag/daemon/save.py`: once after a load, the write with `final: false` named
+  under Load; every 60 s when dirty (existing value of `SAVE_INTERVAL_SECONDS`, `streamrag/daemon.py:84`); once when
+  an index pass completes; once at shutdown. One write is
   in flight at a time. No record is encoded while `bridge.pending_relinks` is above 0 (D-21, D-27, D-39).
 - **Shutdown.** The `shutdown` command, SIGTERM, SIGINT and idle exit run one path. It stops accepting connections,
   waits for a running write to finish, writes once more with `final: true`, waits at most 10 s (design constant) for

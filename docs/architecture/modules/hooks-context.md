@@ -107,7 +107,7 @@ is described next.
 9. It returns `{"systemMessage": msg}` (`streamrag/daemon.py:865`).
 
 A rename produces no `BREAKING` text: the text is built only for `remove_node` operations that carry `had_callers`
-(`streamrag/daemon.py:958`; `hooks/scripts/on_file_change.py:129`; `docs/architecture/README.md:62-63`).
+(`streamrag/daemon.py:958`; `hooks/scripts/on_file_change.py:129`; `docs/architecture/README.md`, "What happens when a file changes").
 
 ### Compaction: `pre_compact.py`
 
@@ -117,7 +117,7 @@ A rename produces no `BREAKING` text: the text is built only for `remove_node` o
 3. Otherwise it loads the saved graph and builds the same summary itself (`hooks/scripts/pre_compact.py:23-65,96-98`).
 4. The daemon's handler writes node, edge and file counts, a count per node type, and the first ten links between
    files in iteration order (`streamrag/daemon.py:1416-1454`; `MAX_CROSS_FILE_DEPS_DISPLAY` at `streamrag/daemon.py:97`).
-5. Claude Code discards this output (`docs/architecture/README.md:186`).
+5. Claude Code discards this output (`docs/architecture/README.md`, "Code that nothing uses yet").
 6. The script's docstring describes a `Stop` hook that shuts the daemon down (`hooks/scripts/pre_compact.py:2-5`). The script is
    registered as `PreCompact` and sends no shutdown (`hooks/scripts/pre_compact.py:89`).
 
@@ -195,7 +195,7 @@ What other modules rely on today.
 | A called function is renamed | No note (`streamrag/daemon.py:958`) | A breaking entry with reason `renamed` and `new_name` (D-24) |
 | A file with called functions is removed | No note; the daemon removes the file's nodes and builds no message (`streamrag/daemon.py:609-613,1661-1665`) | A breaking entry with reason `file_removed` (D-24) |
 | The agent has no hooks (Codex, Antigravity) | No note, and `session_changes` stays empty (`hooks/hooks.json:4-26`; `streamrag/daemon.py:855`) | Journal entries are written on every path (D-18); a `broken_callers` notice rides on the next tool answer (D-26) |
-| The context is compacted | The summary is printed and Claude Code discards it (`hooks/scripts/pre_compact.py:87-88`; `docs/architecture/README.md:186`) | Nothing is added at compaction. The graph and the journal stay in the daemon; the proxy keeps `base_revision` and `epoch` in its process memory (D-25, D-44) |
+| The context is compacted | The summary is printed and Claude Code discards it (`hooks/scripts/pre_compact.py:87-88`; `docs/architecture/README.md`, "Code that nothing uses yet") | Nothing is added at compaction. The graph and the journal stay in the daemon; the proxy keeps `base_revision` and `epoch` in its process memory (D-25, D-44) |
 | The graph is rebuilt from nothing during a session | `_session_changes` is a list in the daemon's memory and is not saved (`streamrag/daemon.py:293,855`) | The reply carries a new `epoch`. The proxy stores it and sets `base_revision` to 0, and `session_changes` carries the `journal_truncated` notice (D-18, D-26) |
 | The note does not reach the model in a live Claude Code session | No test or record in the repository shows the note in the model's context (`tests/test_hooks.py:308-309` tests the bridge, not the script) | `benchmarks/agent/hook_note_check.py` (new) writes `benchmarks/results/hook_note.json` (new). With `passed: false`, `hooks` in `hooks/hooks.json` is `{}`, the script and `notify_change` are deleted, and D-26 is the only channel (D-23) |
 
@@ -203,7 +203,7 @@ What other modules rely on today.
 
 | Problem | Evidence | Severity | Fixed by |
 |---|---|---|---|
-| The note is printed as top-level `systemMessage`, the same field whose `PreCompact` output is discarded | `hooks/scripts/on_file_change.py:135,196-198`; `streamrag/daemon.py:865`; `docs/architecture/README.md:186` | High | D-23 |
+| The note is printed as top-level `systemMessage`, the same field whose `PreCompact` output is discarded | `hooks/scripts/on_file_change.py:135,196-198`; `streamrag/daemon.py:865`; `docs/architecture/README.md`, "Code that nothing uses yet" | High | D-23 |
 | No test or record in the repository shows that the note reaches the model's context | `tests/test_hooks.py:308-309`; `hooks/scripts/on_file_change.py:196-198` | High | D-23, D-41 |
 | The fallback is a second writer of the daemon's state file, with a graph of at most 200 files by default | `hooks/scripts/on_file_change.py:73-74,119`; `streamrag/storage/memory.py:196-221` | High | D-23 |
 | The hook's waits add up to its own limit: 15 s to start a daemon, 8 s for the reply, 7 s of indexing, against a timeout of 30 s, before loading and saving are counted | `streamrag/daemon_client.py:30`; `hooks/scripts/on_file_change.py:193,91`; `hooks/hooks.json:11` | Medium | D-23 |
@@ -221,7 +221,7 @@ What other modules rely on today.
 | A rename of a called function gives no note | `streamrag/daemon.py:958`; `hooks/scripts/on_file_change.py:129` | High | D-24 |
 | Agents other than Claude Code have no channel for the note | `hooks/hooks.json:4-26` | High | D-26 |
 | The `PreCompact` hook has no effect, its summary logic exists twice, and its docstring describes another hook | `hooks/hooks.json:16-26`; `hooks/scripts/pre_compact.py:2-5,23-65`; `streamrag/daemon.py:1416-1454` | Medium | D-25 |
-| The `description` in `hooks/hooks.json` promises "structural context at compaction", which is not delivered | `hooks/hooks.json:2`; `docs/architecture/README.md:186` | Low | D-25 |
+| The `description` in `hooks/hooks.json` promises "structural context at compaction", which is not delivered | `hooks/hooks.json:2`; `docs/architecture/README.md`, "Code that nothing uses yet" | Low | D-25 |
 | Three hook scripts and three daemon commands have no registered caller | `hooks/hooks.json:4-26`; `streamrag/daemon.py:1742-1744` | Medium | D-22 |
 | `get_read_context` matches paths by substring and returns the first hit in set order | `streamrag/daemon.py:1054-1057` | Low | D-22 |
 | `_execute_command` redirects the process-wide standard output inside the daemon | `streamrag/daemon.py:1479-1481` | Low | D-22, D-12 |

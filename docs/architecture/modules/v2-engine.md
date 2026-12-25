@@ -213,10 +213,20 @@ Nothing on this list is built.
 D-22 owns removing the files. D-18 owns removing the readers of `debouncer.py` and `VersionedGraph`. D-29 and D-31
 own removing the readers of `shadow_ast.py` and `semantic_path.py` (D-22).
 
-**Order.** The directory is in part 1 of D-22, which is phase 2 of "Order of work" in
-[decisions.md](../decisions.md) and changes no behaviour. `debouncer.py` and `VersionedGraph` leave in phase 9, in
-the same phase as `process_change` and `get_session_changes` (D-22). A test of kept code that asserts a deleted path
-exists is edited in the same change as the deletion (D-22).
+**Order.** The directory is in part 1 of D-22. Part 1 is phase 2 of "Order of work" in
+[decisions.md](../decisions.md) and changes no behaviour, except three groups that live code reads; each group
+leaves with its reader (D-22):
+
+| Leaves in | What | Reader's decision |
+|---|---|---|
+| Phase 2 | `operations.py`, `hierarchical_graph.py`, `bounded_propagator.py`, `context_stabilizer.py` | D-22 |
+| Phase 7 | `shadow_ast.py` | D-29 |
+| Phase 8 | `semantic_path.py` and the node property `renamed_from` | D-31, D-24 |
+| Phase 9 | `debouncer.py`, `versioned_graph.py`, the bridge member `_versioned` and the `version` property, in the same phase as `process_change` and `get_session_changes` | D-18 |
+
+After phase 2 the directory holds `__init__.py` and the four files of the last three rows. The check
+`ls streamrag/v2` is due at the end of phase 9 (D-22). A test of kept code that asserts a deleted path exists is
+edited in the same change as the deletion (D-22).
 
 **What takes over, one thing each.**
 
@@ -350,12 +360,17 @@ Run these after the decisions are built. Each comes from the "Done when" of the 
 
 Removal (D-22):
 
-- `ls streamrag/v2` fails.
+- `ls streamrag/v2` fails at the end of phase 9. At the end of phase 2, `ls streamrag/v2/*.py` prints `__init__.py`,
+  `debouncer.py`, `semantic_path.py`, `shadow_ast.py` and `versioned_graph.py`.
 - `grep -rnE "_propagat|\"propagation\"|_op_log|_last_batch|_versioned|_hierarchical|_re_parse_file|renamed_from|_context_stabilizer|_session_manager|_enable_v2|_embedding_index|_is_process_alive|MAX_BATCH_SIZE|LARGE_GRAPH_" streamrag`
-  is empty.
-- `grep -rn "streamrag\.v2\|streamrag\.gating\|streamrag\.embeddings" streamrag hooks scripts tests` is empty.
-- At the end of phase 2, a test asserts every name in the command table has a sender under `streamrag`, `hooks` or
-  `scripts`.
+  is empty at the end of phase 9. At the end of phase 2 it prints only lines that match `_versioned` or
+  `renamed_from`.
+- `grep -rn "streamrag\.v2\|streamrag\.gating\|streamrag\.embeddings" streamrag hooks scripts tests` is empty at
+  the end of phase 9. At the end of phase 2 every line it prints names one of the four files that are still there.
+- At the end of phase 2, a test asserts every name in the command table except `shutdown` has a sender under
+  `streamrag`, `hooks` or `scripts`. The only sender of `shutdown` today is `scripts/query_graph.py:1040`, which
+  D-12 deletes in phase 2; `ipc.ensure_daemon` sends it from phase 4 on (D-06). At the end of phase 4 the same test
+  runs with no exemption.
 - At the end of phase 10, a test asserts the command table equals the five names `ping`, `shutdown`, `call_tool`,
   `dashboard`, `notify_change` when `benchmarks/results/hook_note.json` holds `passed: true`, and the four names
   without `notify_change` otherwise.

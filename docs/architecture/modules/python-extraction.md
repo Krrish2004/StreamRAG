@@ -218,9 +218,9 @@ Nothing in this section is built.
 
 - `streamrag/extractor.py` is deleted after its code moves to `streamrag/languages/python.py`, and
   `streamrag/__init__.py` stops exporting `ASTExtractor` and `extract` (D-36).
-- `streamrag/v2/shadow_ast.py` and `streamrag/v2/semantic_path.py` are deleted with the whole `streamrag/v2/` package
-  (D-22). D-29 removes the calls into `ShadowAST` with `tests/test_shadow_integration.py`, and D-31 removes the
-  readers of `semantic_path.py`.
+- `streamrag/v2/shadow_ast.py` is deleted in phase 7, when D-29 removes the calls into `ShadowAST` with
+  `tests/test_shadow_integration.py`. `streamrag/v2/semantic_path.py` is deleted in phase 8, when D-31 removes its
+  readers. D-22 owns both files.
 - Python has one parser, the standard `ast` module, and no second tier (D-37).
 - The contract every extractor meets is written in `streamrag/languages/base.py` and held by one conformance suite,
   `tests/conformance/` (D-38). The `.py` and `.pyi` extensions are rows of `streamrag/languages/table.py` (a new

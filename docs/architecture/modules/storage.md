@@ -210,8 +210,11 @@ reads it (D-04).
 
 **Public surface.** The module has two functions (D-39).
 
-- `read_record(path) -> (record or None, reason)`. It has no side effects: it never deletes, renames or writes a
-  file.
+- `read_record(path, expected_stamp) -> (record or None, reason)`. It has no side effects: it never deletes, renames
+  or writes a file. `expected_stamp` is `{format, streamrag_version, project_path}`, built by
+  `streamrag/daemon/save.py` (new) from its format number, `streamrag.__version__` and the resolved project. The
+  module imports nothing from the package, so it compares the stored stamp with this argument and knows no version
+  and no project of its own.
 - `write_record(path, data: bytes)`. It writes the bytes to `graph_<id>.json.tmp`, a fixed name beside the state
   file, calls `os.fsync` on it, then moves it into place with `os.replace`. On failure it removes the temporary file
   and raises.
@@ -227,8 +230,11 @@ reads it (D-04).
 | `unreadable` | `OSError` on open or read | D-39 |
 | `too_large` | The file is over `MAX_STATE_BYTES` = 1 GiB (design constant), checked with `os.path.getsize` before reading | D-39 |
 | `corrupt` | Not JSON, JSON that is not an object, or a stamp key missing | D-39 |
-| `other_version` | `format` or `streamrag_version` differs from the running code, older or newer | D-39 |
-| `wrong_project` | `project_path` differs from the resolved project | D-39, D-02 |
+| `other_version` | The stored `format` or `streamrag_version` differs from the one in `expected_stamp`, older or newer | D-39 |
+| `wrong_project` | The stored `project_path` differs from the one in `expected_stamp` | D-39, D-02 |
+
+The failing reasons are tested in the order of the table, so a record that differs in version and in project gives
+`other_version` (D-39).
 
 **The record.** One JSON object with a stamp, two flags and two parts with separate owners (D-39).
 
@@ -258,8 +264,8 @@ The bridge never holds the journal (D-39).
 
 One file set replaces the three used today (D-39).
 
-**Validity.** The record is used when `read_record` returns `ok`: the stamp matches the running code and the resolved
-project. Every other reason means index from nothing: the daemon logs the reason and overwrites the file at its next
+**Validity.** The record is used when `read_record` returns `ok`: the stored stamp equals `expected_stamp`, which
+holds the running code's format and version and the resolved project. Every other reason means index from nothing: the daemon logs the reason and overwrites the file at its next
 save (D-39). There is no age rule, no migration code and no guessing of the format from its shape (D-39). After a
 load, content hashes per file decide what is parsed again, together with the tier rule (D-39). The tier rule: each
 time the Node parser enters `running`, the daemon puts every file whose stored tier is `tree-sitter` and whose
@@ -287,11 +293,12 @@ loaded, the bridge takes a new epoch, and the journal starts empty (D-39). After
 with `final: false` before the index pass starts, so a record marked final is on disk only while no daemon runs
 (D-39). Clients that hold revision numbers compare the epoch (D-26).
 
-**Saving.** Three triggers, all in `streamrag/daemon/save.py` (new), and no other code saves (D-39, D-21):
+**Saving.** Four triggers, all in `streamrag/daemon/save.py` (new), and no other code saves (D-39, D-21):
 
-1. A timer every 60 s (existing value, `streamrag/daemon.py:84`) when the dirty flag is set.
-2. The end of an index run, first or retried.
-3. Shutdown. The `shutdown` command, idle exit, SIGTERM and SIGINT run one shutdown path.
+1. The end of a load: the record is written once with `final: false` before the index pass starts.
+2. A timer every 60 s (existing value, `streamrag/daemon.py:84`) when the dirty flag is set.
+3. The end of an index run, first or retried.
+4. Shutdown. The `shutdown` command, idle exit, SIGTERM and SIGINT run one shutdown path.
 
 The record is encoded with `json.dumps` on the event loop. The worker thread receives bytes only, so the saved record
 shares no object with the live graph or the live journal (D-39, D-10). One write is in flight at a time. A trigger
@@ -371,9 +378,11 @@ From D-39:
 - `grep -rl "read_record\|write_record" streamrag hooks scripts` prints exactly `streamrag/daemon/save.py` and
   `streamrag/storage/memory.py`.
 - `grep -n "import streamrag\|from streamrag" streamrag/storage/memory.py` is empty.
-- One test calls `read_record` on seven paths (no file, a directory at the path, a file over a patched
-  `MAX_STATE_BYTES`, a file holding `[]`, a file with format 99, a file with another `project_path`, a good file) and
-  gets `missing`, `unreadable`, `too_large`, `corrupt`, `other_version`, `wrong_project` and `ok`. The directory
+- One test calls `read_record(path, {"format": 4, "streamrag_version": "9.9.9", "project_path": "/p"})` on eight
+  paths (no file, a directory at the path, a file over a patched `MAX_STATE_BYTES`, a file holding `[]`, a file with
+  format 99, a file with `streamrag_version` `"9.9.8"`, a file with `project_path` `"/q"`, a file whose stamp equals
+  the argument) and gets `missing`, `unreadable`, `too_large`, `corrupt`, `other_version`, `other_version`,
+  `wrong_project` and `ok`. The directory
   listing and every file's bytes are equal before and after.
 - A state file with a modification time 3 days old and unchanged sources loads with no file parsed again.
 - A round-trip test asserts `from_state(export_state(b))` has equal nodes, links, hashes, tiers, revision and epoch,

@@ -210,7 +210,7 @@ first, one line each, then one line `<code>: <message>` (D-07, D-08).
 | Notices come from two processes in two positions | `streamrag/daemon.py:1798-1800`, `streamrag/mcp_server.py:263-264` | Medium | D-08 |
 | Symbol lookup is written twice in the tool layer | `streamrag/mcp_tools/navigation.py:61-74`, `streamrag/mcp_tools/smart.py:285-293` | Low | D-15, D-12 |
 | An older query stack is shipped and tested although no shipped command reaches it | `scripts/query_graph.py:716`, `streamrag/smart_query.py:135-148`, `streamrag/daemon.py:1460-1473`, `tests/test_errors.py:3`, `streamrag/classify.py:10-13` | Medium | D-12, D-22 |
-| The "call site" in `find_path` is the first match of the short name anywhere in the caller's file, for every link kind | `streamrag/mcp_tools/native.py:454-460` | Low | D-14 |
+| The "call site" in `find_path` is the first match of the short name anywhere in the caller's file, for every link kind | `streamrag/mcp_tools/native.py:454-460` | Low | D-12, D-14 |
 | `analyze_impact` switches to a different, file-level traversal when the bridge call raises, and prints the result under the same heading | `streamrag/mcp_tools/analysis.py:38`, `streamrag/mcp_tools/analysis.py:112-117`, `streamrag/mcp_tools/analysis.py:137-142` | Medium | D-46 |
 | An argument out of range is changed without a word: `depth` is clamped to 1..10 and an unknown diagram `format` is drawn as Mermaid | `streamrag/mcp_tools/analysis.py:97-99`, `streamrag/mcp_tools/visualization.py:367`, `streamrag/mcp_tools/visualization.py:371-372` | Low | D-46 |
 | `get_callers` and `get_callees` drop a definition with no links whenever another match has links, by testing the formatted text for "<- (none)" and "-> (none)" | `streamrag/mcp_tools/navigation.py:322-324`, `streamrag/mcp_tools/navigation.py:362-364` | Medium | D-15 |
@@ -231,7 +231,8 @@ Nothing in this section is built.
 | File | Role | Decision |
 |---|---|---|
 | `streamrag/mcp_tools/table.py` (new) | `TOOLS = [(name, function, description)]`, 15 entries. The only tool list | D-11 |
-| `streamrag/mcp_tools/navigation.py`, `streamrag/mcp_tools/analysis.py`, `streamrag/mcp_tools/overview.py`, `streamrag/mcp_tools/tracking.py`, `streamrag/mcp_tools/visualization.py`, `streamrag/mcp_tools/formatting.py` (kept) | The tool functions, each a plain function `tool(ctx, <arguments>) -> str`. No module-level state | D-11 |
+| `streamrag/mcp_tools/navigation.py`, `streamrag/mcp_tools/analysis.py`, `streamrag/mcp_tools/overview.py`, `streamrag/mcp_tools/tracking.py`, `streamrag/mcp_tools/visualization.py` (kept) | The five tool modules. They hold the tool functions, each a plain function `tool(ctx, <arguments>) -> str`. No module-level state | D-11 |
+| `streamrag/mcp_tools/formatting.py` (kept) | The formatters that turn nodes and links into text. It registers no tool | D-11 |
 | `streamrag/mcp_tools/host.py` (rewritten) | `ToolHost` dispatches by table key. The one implementation of `ToolContext`. Enforces the character limit. Maps an exception to a wire code | D-11, D-16 |
 | `streamrag/mcp_tools/errors.py` (new) | `NotFound`, `Ambiguous`, `BadArguments`, `ToolTimeout` | D-11 |
 | `streamrag/mcp_tools/resolve.py` (new) | The one resolver for symbol and file arguments | D-15 |
@@ -243,8 +244,8 @@ Nothing in this section is built.
 
 | What | Decision |
 |---|---|
-| `streamrag/mcp_tools/native.py` with its five functions; `enrich_path_with_call_sites`; `_file_cache` and `clear_cache` in `streamrag/mcp_tools/snippets.py` | D-14 |
-| `streamrag/mcp_tools/subprocess_search.py`, `tool_search`, `native_code_search`, the ripgrep fallback | D-12 |
+| `streamrag/mcp_tools/native.py` with the three functions D-12 leaves in it; `_file_cache` and `clear_cache` in `streamrag/mcp_tools/snippets.py` | D-14 |
+| `streamrag/mcp_tools/subprocess_search.py`, `tool_search`, `native_code_search`, the ripgrep fallback; `enrich_path_with_call_sites` with its call in `find_path` (`streamrag/mcp_tools/analysis.py:203-209`), because it imports `grep_in_file` from `subprocess_search.py` (`streamrag/mcp_tools/native.py:427`) | D-12 |
 | `streamrag/mcp_tools/smart.py` and the tool `ask_graph` | D-12 |
 | `streamrag/smart_query.py`, `streamrag/formatting.py`, `streamrag/classify.py`, `streamrag/errors.py`, `streamrag/agent/`, `scripts/query_graph.py`, `scripts/init_graph.py`, `scripts/dump_graph.py`, with their tests | D-12 |
 | `register_all_tools`, `_Collector`, the six `register()` closures, `ToolHost._ensure_graph_loaded`, `ToolHost._query_daemon`, every "Error in X" string | D-11 |
@@ -399,7 +400,8 @@ of the live graph, so no lock exists. The one disk access a tool makes is `snipp
 the loop, so the lines and the graph belong to one revision (D-10). Tools check `ToolContext.deadline` at the
 boundaries of their traversal loops (D-09).
 
-**Order.** From "Order of work" in decisions.md. The old query stack and content search leave in phase 2 (D-12).
+**Order.** From "Order of work" in decisions.md. The old query stack and content search leave in phase 2 (D-12), and `enrich_path_with_call_sites` leaves with
+them, so `find_path` prints no "call site" line from phase 2 on.
 The protocol, the notices and the proxy are phase 4 (D-06, D-07, D-08, D-09). The tool layer is phase 5 (D-11,
 D-15, D-16, D-17, D-14, D-46). The bridge members `exports`, `content_hash` and `affected_files` arrive in phase 8
 (D-27); tests that need them are marked as expected failures until then (D-42).

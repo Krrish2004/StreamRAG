@@ -218,7 +218,7 @@ low is a wrong detail.
 | The Risks tab prints each file of a cycle by its base name only, so two files named `__init__.py` read as one | `streamrag/tui/views.py:105` | Low | D-35, D-40 |
 | The Risks tab scrolls both panels with one offset, clamped to the longer list, so the shorter panel scrolls to empty | `streamrag/tui/views.py:104,108`; `streamrag/tui/app.py:166-168` | Low | D-40 |
 | `picture.to_text` uses `image.width` for both bounds, so it assumes a square image although `Image` has a separate `height` | `streamrag/tui/picture.py:57-61`; `streamrag/tui/png.py:10-15` | Low | D-40 |
-| The root `README.md` and the guide say the map is drawn with Sculta, and `SETUP.md` lists `STREAMRAG_SCULTA` | `README.md:79-80`; `SETUP.md:23`; `docs/architecture/README.md:161,167-168` | Low | D-40 |
+| The root `README.md` and the guide say the map is drawn with Sculta, and `SETUP.md` lists `STREAMRAG_SCULTA` | `README.md:79-80`; `SETUP.md:23`; `docs/architecture/README.md`, "Dashboard" | Low | D-40 |
 | An error reply leaves the screen on `connecting` with no message | `streamrag/daemon.py:1776-1783`; `streamrag/tui/app.py:93-95` | Low | D-06 |
 | `too_broad` and `skipped_by_cap` are sent and never shown | `streamrag/daemon.py:720-721`; `streamrag/tui/views.py:25-39` | Low | D-06 |
 | The links that get drawn are the first 260 in index order, both directions of a pair included, so a pair uses two tubes and low-ranked files get none | `streamrag/tui/data.py:44`; `streamrag/tui/scene.py:52,107` | Low | D-40 |
@@ -230,7 +230,7 @@ low is a wrong detail.
 | SIGTERM and SIGHUP leave the terminal in cbreak mode on the alternate screen | `streamrag/tui/app.py:196-210` | Low | D-40 |
 | `_without_background` depends on Sculta's backdrop and label geometry, and the built-in camera is two hand-copied constants | `streamrag/tui/scene.py:21,64-72,97-102` | Low | D-40 |
 | The daemon imports from the UI package, and that code also feeds `status`, `status --json` and `doctor` | `streamrag/tui/data.py:1`; `streamrag/daemon.py:755`; `streamrag/cli.py:50-60` | Low | D-40 |
-| Nothing says that an open dashboard keeps the daemon alive; the guide says "an hour after the last request" | `streamrag/daemon.py:676,1794`; `docs/architecture/README.md:24` | Low | D-40, D-47 |
+| An open dashboard keeps the daemon alive: every poll counts as a request, so the idle hour never starts while a dashboard is open | `streamrag/daemon.py:676,1794`; `streamrag/tui/app.py:25,87-101`; `docs/architecture/README.md`, "The life of a daemon" | Low | D-40, D-47 |
 | The Sculta setting is documented as a path only, and the code names a GitHub repository where the README names an npm package | `SETUP.md:23`; `streamrag/tui/scene.py:3,26-28`; `README.md:79-80` | Low | D-40 |
 | `cycles` and `unused` are computed again from nothing for each summary | `streamrag/tui/data.py:46-48` | Low | D-10, D-35 |
 

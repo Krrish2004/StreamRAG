@@ -163,7 +163,7 @@ What other modules and documents rely on today.
 | `parsers/typescript/dist/server.js` equals a fresh build of its source | Users, who have no build step | `.github/workflows/correctness.yml:25-26` |
 | The version is equal in four files | Release | `tests/test_cli.py:58-66` |
 | `bin/streamrag`, `install.sh` and `scripts/launch.py` are executable; the TypeScript bundle and the Java jar exist | Install | `tests/test_cli.py:69-74` |
-| `python benchmarks/accuracy/run.py` is run after a change to extraction or resolution | Contributors; the architecture guide links to it | `CLAUDE.md:23`, `docs/architecture/README.md:120` |
+| `python benchmarks/accuracy/run.py` is run after a change to extraction or resolution | Contributors; the architecture guide links to it | `CLAUDE.md:23`; `docs/architecture/README.md`, "How names become links" |
 | The reference format is `{"files": [...], "calls": [[file, name, caller file, caller], ...]}` | `run.py` | `benchmarks/accuracy/truth_python.py:4`, `benchmarks/accuracy/truth_typescript.js:3`, `benchmarks/accuracy/run.py:139` |
 | `run.py` uses `DeltaGraphBridge.process_change`, `resolve_all_edges`, graph accessors and `ParserDaemonManager` | The accuracy benchmark | `benchmarks/accuracy/run.py:80-87,92-109,157-167` |
 | `scale.py` uses `ensure_daemon` and `send_request`, the ping fields `indexing`, `total` and `edges`, the `result` field of `call_tool`, and `shutdown` | The scale benchmark | `benchmarks/scale.py:29,36-37,42-43,47,60` |
@@ -219,7 +219,7 @@ What other modules and documents rely on today.
 | The end-to-end test sleeps a fixed 10 s; the marker `e2e` is declared and never used | `tests/test_end_to_end.py:84`, `pytest.ini:5` | Low | D-42 |
 | The agent sample is small: one model, one seed, one shape of question | `model` and `seed` in `benchmarks/agent/*.json`; `README.md:113` | Low | D-41 |
 | Two `.v3.bak` files are tracked | `git ls-files` lists `hooks/hooks.json.v3.bak` and `hooks/scripts/on_file_change.py.v3.bak` | Low | D-22 |
-| The guide's figure instructions name a scene that does not exist and say the figures live in `build.py` | `docs/architecture/figures/README.md:9`, `docs/architecture/README.md:208`; `ls docs/architecture/figures/scenes` shows `lifecycle.py` and `m-daemon.py` and no `daemon.py` | Low | D-43 |
+| At commit `2085e5f3` the guide's figure instructions named a scene that does not exist and said the figures live in `build.py`. Corrected in commit `9099f922`; no test binds the example command yet | `git show 2085e5f3:docs/architecture/figures/README.md` line 9 (`build.py daemon system`) and `git show 2085e5f3:docs/architecture/README.md` line 208; today the example is `build.py m-daemon system` and `ls docs/architecture/figures/scenes` shows `m-daemon.py` and `system.py` | Low | D-43 |
 | `paper/` describes StreamRAG 2 with no label that says so: its diagram draws context injection, and its README lists a 26.1× speedup and "48/48" tests with no producing script | `paper/README.md:30,37,61-65`, `paper/diagram_exports/generate_dfd.py:184-185` | Low | D-48 |
 
 ## Target design
@@ -348,7 +348,8 @@ Nothing in this section is built. Paths named here that do not exist today are m
 - The settings test reads `STREAMRAG_[A-Z_]+` from `streamrag`, `hooks`, `scripts`, `bin` and `install.sh` and holds
   the set equal to the `SETUP.md` table in both directions. A second assertion requires every `STREAMRAG_` name
   under `tests` and `benchmarks` to be in that table (D-02, D-43).
-- A test at the end of phase 2 asserts that every name in the daemon's command table has a sender. A test at the end
+- A test at the end of phase 2 asserts that every name in the daemon's command table except `shutdown` has a sender;
+  at the end of phase 4 it runs with no exemption, because `ipc.ensure_daemon` then sends `shutdown`. A test at the end
   of phase 10 asserts the table equals the five names when `hook_note.json` holds `passed: true`, and the four names
   without `notify_change` otherwise (D-22).
 - The property test that compares an edited graph with a fresh bulk build runs for a fixed seed set in CI.
@@ -405,10 +406,10 @@ Nothing in this section is built. Paths named here that do not exist today are m
   and are rewritten as each phase lands (D-43).
 - Figures are modelled in Sculta, one file per figure in `docs/architecture/figures/scenes/`, and built by
   `docs/architecture/figures/build.py`, light and dark per figure (D-43).
-- Phase 1 corrects seven statements in `docs/architecture/README.md` and makes three navigation fixes: the figures
-  sentence at `docs/architecture/README.md:208`, the example in `docs/architecture/figures/README.md:9`, which
-  becomes `build.py lifecycle system`, and one table of the fifteen module pages with a link to `decisions.md`
-  (D-43).
+- Built in commit `9099f922`: seven statements in `docs/architecture/README.md` are corrected, and three navigation
+  fixes are made: the figures sentence that ends `docs/architecture/README.md`, the example command in
+  `docs/architecture/figures/README.md`, which is now `build.py m-daemon system`, and one table of the fifteen module
+  pages with a link to `decisions.md` in the section "How this guide is organised" (D-43).
 - A test fails when an Evidence or Done-when field of `decisions.md` cites a notes file. A measured number is given
   with the command that repeats it, in the field itself or on a module page (D-43).
 - `paper/` is kept unchanged as a dated record of StreamRAG 2. `paper/README.md` gets one first paragraph that names
@@ -477,9 +478,9 @@ From D-43:
 - [ ] The four table tests pass: the tool table, the limits table, the settings table and the "Contract tests"
       table.
 - [ ] `grep -n "no guessing between files\|only moves line numbers\|keeps its last good version\|falls back to the last saved graph" docs/architecture/README.md`
-      is empty after phase 1.
+      is empty, at every commit from `9099f922` on.
 - [ ] `grep -n "Evidence\.\|Done when\." docs/architecture/decisions.md | grep -c "[a-z] notes[,;) (]"` prints 0.
-- [ ] `python docs/architecture/figures/build.py lifecycle system` exits 0, and
+- [ ] `python docs/architecture/figures/build.py m-daemon system` exits 0, and
       `grep -c "decisions.md" docs/architecture/README.md` prints at least 1.
 
 From D-48:

@@ -237,13 +237,16 @@ revisions of two epochs are never compared. The **journal** is the daemon's boun
 **One call.** `forward(tool, arguments)` does this (D-44):
 
 1. It fixes the deadline on its own monotonic clock when the call arrives (D-09).
-2. It takes the lock. Waiting for the lock draws from the deadline. A call whose deadline passes while it waits returns
-   the `timeout` result and sends nothing.
-3. When no reply has been received yet, it runs `ipc.ensure_daemon` inside the deadline.
+2. It joins the start thread. The join returns at once when that thread has ended, so only a call that arrives during
+   the start waits here.
+3. It takes the lock. Waiting for the start thread and for the lock draws from the deadline. A call whose deadline
+   passes while it waits returns the `timeout` result and sends nothing.
 4. It sends `call_tool` with `base_revision`, `seen_revision` and `epoch`. No `ping` precedes a `call_tool`.
 5. It stores the reply's `revision`, applies the epoch rule of D-26, and releases the lock.
 
-`ipc.ensure_daemon` runs at start, after `Unreachable` and after `version_mismatch`, and at no other time (D-44).
+`ipc.ensure_daemon` runs in three places and no other: once in the start thread, inside a call after `Unreachable`,
+and inside a call after `version_mismatch` (D-44). `forward` never runs it before it sends. When the start ping
+failed, the call sends `call_tool` and reaches `ipc.ensure_daemon` through `Unreachable`.
 
 **What the proxy does per outcome.** `ipc` returns one of four outcomes: `Ok`, `DaemonError(code, message, ...)`,
 `Unreachable`, `Timeout` (D-06).
@@ -364,13 +367,16 @@ These checks come from the "Done when" lines of the decisions. They describe the
   starts with `streamrag.bridge`, `streamrag.storage`, `streamrag.daemon`, `streamrag.extractor` or
   `streamrag.languages`.
 - **D-07.** Fake-socket tests with a counting fake daemon and a stub starter assert `isError`, the first line, and
-  exact counts. Socket missing and the start fails: 0 requests delivered, 1 start, `not_running`. Socket missing and
+  exact counts. Each test builds the app, joins the start thread of D-44, sets up its case and sets the counters to
+  zero: the counts are the `call_tool` and `shutdown` requests delivered and the starter calls made inside the one
+  call that follows, without the `ping` and the start of the start thread. Socket missing and the start fails: 0 requests delivered, 1 start, `not_running`. Socket missing and
   the start succeeds: 1 start, 1 `call_tool` delivered, a normal result. `{ok: false, error: {code: "tool_error"}}`:
   1 request, 0 starts. No reply before the deadline: 1 request, `timeout` with "daemon busy". `version_mismatch` from
   a fake daemon with an older version: 1 `shutdown`, 1 start, then 1 `call_tool` delivered to the new daemon.
   `unknown_tool`: 1 request, 0 starts. In every case a spy on each function of the tool table records no call inside
   the proxy.
-- **D-07.** With `STREAMRAG_DISABLE_DAEMON=1` and no socket the result is `not_running` with 0 starts; with the
+- **D-07.** With `STREAMRAG_DISABLE_DAEMON=1` and no socket the result is `not_running` with 0 starts, counted from
+  the creation of the app; with the
   variable set and a fake socket the tool answers.
 - **D-08.** `grep -rn "status_notice\|_last_ping" streamrag` prints nothing.
 - **D-08.** A proxy test finds the notices on the first lines, as `[streamrag <code>] <message>`, for an `ok` reply and

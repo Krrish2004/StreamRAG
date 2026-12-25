@@ -17,7 +17,7 @@ The guide has three parts.
 1. **This page** is the overview of the system today.
 2. **Fifteen module pages** in [`modules/`](modules/) describe one module each: the code today with file and line,
    its contracts, its failure behaviour, its problems, and its target design.
-3. **[decisions.md](decisions.md)** is the target design, decisions D-01 to D-43, and the reason for each. Nothing in
+3. **[decisions.md](decisions.md)** is the target design, decisions D-01 to D-48, and the reason for each. Nothing in
    it is built unless a decision says "Built".
 
 | Module page | What it covers |
