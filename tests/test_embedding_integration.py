@@ -6,6 +6,8 @@ They are slower than unit tests (~5-10s each) due to model loading and embedding
 
 import pytest
 
+pytest.importorskip("fastembed", reason="embeddings are an optional extra")
+
 from streamrag.bridge import DeltaGraphBridge
 from streamrag.embeddings.cluster import SubsystemClusterer
 from streamrag.embeddings.index import EmbeddingIndex

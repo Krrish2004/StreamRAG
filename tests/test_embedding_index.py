@@ -6,6 +6,8 @@ import tempfile
 import numpy as np
 import pytest
 
+pytest.importorskip("fastembed", reason="embeddings are an optional extra")
+
 from streamrag.embeddings.index import EmbeddingIndex
 from streamrag.embeddings.model import EMBEDDING_DIM
 from streamrag.graph import LiquidGraph

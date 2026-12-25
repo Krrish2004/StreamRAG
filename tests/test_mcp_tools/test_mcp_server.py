@@ -390,7 +390,7 @@ class TestCreateMCPApp:
         original_import = __builtins__.__import__ if hasattr(__builtins__, '__import__') else __import__
 
         def fake_import(name, *args, **kwargs):
-            if name == "mcp.server.fastmcp" or name == "mcp":
+            if name.split(".")[0] == "mcp":
                 raise ImportError("No module named 'mcp'")
             return original_import(name, *args, **kwargs)
 
