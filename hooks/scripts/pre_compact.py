@@ -26,7 +26,7 @@ except ImportError:
 def _fallback_compact_summary(input_data):
     """Original logic: load graph from disk and build summary."""
     session_id = input_data.get("session_id", "default")
-    project_path = input_data.get("project_path", os.getcwd())
+    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
 
     bridge = load_project_state(project_path)
     if bridge is None:
@@ -74,7 +74,7 @@ def main():
     except (json.JSONDecodeError, IOError):
         sys.exit(0)
 
-    project_path = input_data.get("project_path", os.getcwd())
+    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
 
     # Fast path: daemon
     try:
@@ -87,12 +87,9 @@ def main():
             }, timeout=8.0)
             if response and response.get("systemMessage"):
                 print(json.dumps(response), file=sys.stdout)
-                # Shutdown daemon since session is ending
-                send_request(project_path, {"cmd": "shutdown"}, timeout=5.0)
+                # PreCompact does not end the session; keep the daemon alive.
                 sys.exit(0)
 
-            # Shutdown daemon even if summary was empty
-            send_request(project_path, {"cmd": "shutdown"}, timeout=5.0)
     except Exception:
         pass
 

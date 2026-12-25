@@ -46,6 +46,10 @@ def serialize_graph(bridge: DeltaGraphBridge) -> dict:
         "nodes": nodes,
         "edges": edges,
         "file_contents_keys": list(bridge._tracked_files),
+        # Retain known previous versions for correct incremental diffs after
+        # restart. Without these, the daemon treats old files as new and can
+        # leave removed symbols and reverse dependencies in the graph.
+        "file_contents": dict(bridge._file_contents),
         "dependency_index": {k: list(v) for k, v in bridge._dependency_index.items()},
         "module_file_index": bridge._module_file_index,
         "module_file_collisions": list(bridge._module_file_collisions),
@@ -95,9 +99,8 @@ def deserialize_graph(data: dict) -> DeltaGraphBridge:
     bridge = DeltaGraphBridge(graph=graph)
     # Backward compat: old format stored full file contents, new format stores only keys
     if "file_contents_keys" in data:
-        bridge._file_contents = {}
+        bridge._file_contents = dict(data.get("file_contents", {}))
         bridge._tracked_files = set(data["file_contents_keys"])
-    elif "file_contents" in data:
         bridge._file_contents = data["file_contents"]
         bridge._tracked_files = set(bridge._file_contents.keys())
     else:

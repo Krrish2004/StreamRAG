@@ -118,39 +118,56 @@ class StreamRAGMCPServer:
         return self._bridge
 
     def _ensure_graph_loaded(self):
-        """Ensure the bridge has graph data loaded.
+        """Return the current graph, preferring the daemon's live snapshot.
 
-        Tries loading from the persisted project state file if the
-        current bridge has no nodes. Returns the bridge (possibly empty
-        if no state file exists).
+        A persisted snapshot is only a fallback; the daemon can have edits
+        that have not reached disk yet. Track revision numbers so unchanged
+        graphs do not cross the socket or get deserialized repeatedly.
         """
-        bridge = self._get_bridge()
-
-        # If graph already has nodes, it's loaded
-        if len(bridge.graph._nodes) > 0:
-            return bridge
-
-        # Try loading from persisted state
-        state_path = self._get_state_path()
-        if os.path.exists(state_path):
+        if not getattr(self, "_daemon_start_attempted", False):
+            self._daemon_start_attempted = True
             try:
-                from streamrag.storage.memory import load_project_state
-
-                loaded = load_project_state(self.project_path)
-                if loaded is not None:
-                    self._bridge = loaded
-                    logger.info(
-                        "Loaded graph from %s (%d nodes)",
-                        state_path,
-                        len(self._bridge.graph._nodes),
-                    )
-                    return self._bridge
+                from streamrag.daemon_client import ensure_daemon
+                ensure_daemon(self.project_path)
             except Exception as exc:
-                logger.warning(
-                    "Failed to load graph state: %s", exc, exc_info=True
-                )
+                logger.debug("Daemon auto-start unavailable: %s", exc)
 
-        return bridge
+        ping = self._query_daemon({"cmd": "ping"}, timeout=3.0)
+        if ping and ping.get("alive") and "revision" in ping:
+            revision = (ping.get("instance"), ping["revision"])
+            if self._bridge is not None and getattr(self, "_live_revision", None) == revision:
+                return self._bridge
+            snapshot = self._query_daemon({"cmd": "get_graph_snapshot"}, timeout=15.0)
+            if snapshot and "graph" in snapshot:
+                try:
+                    from streamrag.storage.memory import deserialize_graph
+                    self._bridge = deserialize_graph(snapshot["graph"])
+                    self._live_revision = (ping.get("instance"), snapshot["revision"])
+                    return self._bridge
+                except (ValueError, KeyError, TypeError) as exc:
+                    logger.warning("Invalid daemon graph snapshot: %s", exc)
+
+        # The daemon may have restarted or disappeared. Do not serve an
+        # unverified in-memory snapshot indefinitely.
+        self._live_revision = None
+        state_path = self._get_state_path()
+        try:
+            stat = os.stat(state_path)
+        except OSError:
+            return self._get_bridge()
+
+        file_stamp = (stat.st_mtime_ns, stat.st_size)
+        if self._bridge is not None and getattr(self, "_file_stamp", None) == file_stamp:
+            return self._bridge
+        try:
+            from streamrag.storage.memory import load_project_state
+            loaded = load_project_state(self.project_path)
+            if loaded is not None:
+                self._bridge = loaded
+                self._file_stamp = file_stamp
+        except Exception as exc:
+            logger.warning("Failed to load graph state: %s", exc, exc_info=True)
+        return self._get_bridge()
 
 
 def _start_parser_daemons(plugin_root: str) -> None:

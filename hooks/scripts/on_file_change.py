@@ -38,7 +38,7 @@ def _fallback_process_change(input_data, file_path, abs_file_path, registry):
     )
 
     session_id = input_data.get("session_id", "default")
-    project_path = input_data.get("project_path", os.getcwd())
+    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
 
     # Load or create bridge
     bridge = None
@@ -167,8 +167,8 @@ def main():
         registry = None
 
     # Normalize paths
-    project_path = input_data.get("project_path", os.getcwd())
-    abs_file_path = file_path
+    project_path = (input_data.get("project_path") or input_data.get("cwd") or os.getcwd())
+    abs_file_path = file_path if os.path.isabs(file_path) else os.path.join(project_path, file_path)
     if os.path.isabs(file_path) and project_path:
         try:
             rel_path = os.path.relpath(file_path, project_path)
@@ -176,6 +176,10 @@ def main():
                 file_path = rel_path
         except ValueError:
             pass
+
+    # Ignore paths outside the workspace; they must not pollute this graph.
+    if os.path.commonpath((os.path.realpath(project_path), os.path.realpath(abs_file_path))) != os.path.realpath(project_path):
+        sys.exit(0)
 
     # Fast path: daemon
     try:
