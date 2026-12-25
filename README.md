@@ -9,9 +9,9 @@
 
 </div>
 
-Coding agents find callers by searching for text. Search for `get(` and most of what comes back is some other
-`get`. StreamRAG gives the agent a graph of your code instead: it knows which `get` each line calls, and it
-checks the files on disk before every answer, so the graph is never behind your edits.
+StreamRAG keeps a graph of your code: what calls what, what a change reaches, what is unused, where the cycles
+are. You explore it in a terminal dashboard, and your coding agent can query it. It checks the files on disk
+before every answer, so the graph is never behind your edits.
 
 It runs on your machine as an MCP server. It needs no account or API key, and your code is not sent anywhere.
 
@@ -36,7 +36,7 @@ It runs on your machine as an MCP server. It needs no account or API key, and yo
 curl -fsSL https://raw.githubusercontent.com/Krrish2004/StreamRAG/main/install.sh | sh
 ```
 
-Restart the agent and ask it "who calls `<a function>`?". The first start downloads a few Python packages into
+Restart the agent and ask it "use StreamRAG: who calls `<a function>`?". The first start downloads a few Python packages into
 a private environment in `~/.claude/streamrag/venv`; nothing else on your system changes.
 
 You need macOS or Linux (or WSL) and Python 3.10+. With Node.js 18+ installed, TypeScript and JavaScript are
@@ -58,9 +58,9 @@ If anything looks wrong, run `streamrag doctor`.
 Also `get_callees`, `get_file_deps`, `get_file_rdeps`, `get_file_structure`, `get_exports`, `session_changes`
 and `ask_graph`. In Claude Code, edits that remove something still in use are flagged as they happen.
 
-**Where it helps most:** changing a function used in many places, renaming a method with a common name,
-finding your way around an unfamiliar codebase, and reviewing what a change reaches.
-For a small project, or a name that appears only once, plain search does just as well.
+**Name StreamRAG when you want it.** Left to choose, agents search with grep, and for "who calls this?" they
+do that well ([measured below](#benchmarks)). Use StreamRAG to look around a project yourself, and for questions
+about the whole of it: hotspots, cycles, unused code, what a change reaches.
 
 ## Dashboard
 
@@ -97,7 +97,20 @@ the TypeScript compiler for TypeScript) on projects that were never looked at wh
 | TanStack query-core (TypeScript) | 583 | .99 | .93 | **.96** | |
 | pinia (TypeScript) | 60 | 1.00 | 1.00 | **1.00** | |
 
-grep misses almost nothing (recall .99 to 1.00) but buries it: on aiohttp only 24% of its hits are right.
+The grep column is its raw matches, with nobody reading them. An agent does read them, which changes the picture:
+
+**Does it make agents better or cheaper?** Not at finding callers. We asked Claude Code (Sonnet) "which functions
+call X?" for randomly drawn functions in the five Python projects above, with and without StreamRAG installed:
+
+| | Runs each | F1, grep only | F1, StreamRAG installed | Tokens, grep only | Tokens, StreamRAG installed |
+|---|--:|--:|--:|--:|--:|
+| Any function | 16 | 1.00 | 1.00 | 49k | 53k |
+| Names that appear 80+ times | 24 | .98 | .98 | 70k | 69k |
+
+In all 40 runs with StreamRAG installed the agent never called it. Answering from the graph inside `grep` itself
+did not help either: it used more tokens and was no more accurate
+([experiment](https://github.com/Krrish2004/StreamRAG/tree/experiment/define-grep),
+[every run](benchmarks/agent)). We have not tested larger projects, real edits, or whole-project questions.
 
 **Is it fast on a big project?** SciPy, 1,002 files and 46,700 links, on a 24-core Linux desktop:
 
@@ -111,13 +124,9 @@ grep misses almost nothing (recall .99 to 1.00) but buries it: on aiohttp only 2
 
 A 100-file project is ready in about two seconds.
 
-**Does it make agents cheaper or better?** Not settled. Two earlier runs of the same 10 tasks, made with an older
-version, disagree: one had accuracy up 5 points and cost down 12%, the other accuracy up 9 points and cost
-*up* 11%, with 45% more tokens. Ten tasks is too few to tell, so we make no claim about token savings.
-
 Reproduce: [`benchmarks/accuracy/run.py`](benchmarks/accuracy/run.py) and
-[`benchmarks/scale.py`](benchmarks/scale.py). The older agent report is
-[here](benchmarks/BENCHMARK_REPORT.md).
+[`benchmarks/scale.py`](benchmarks/scale.py). An agent report on an older
+version, with too few tasks to settle anything, is [here](benchmarks/BENCHMARK_REPORT.md).
 
 ## Limits
 

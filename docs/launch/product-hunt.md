@@ -7,14 +7,14 @@
 **Tagline** (60 characters at most):
 
 - A live map of your code for Claude Code and Codex (49)
-- Your coding agent finally knows who calls what (46)
+- See what calls what in your code, live (39)
 
 **Description** (500 at most):
 
-> Coding agents find callers by searching for text, and drown in matches with the same name. StreamRAG gives
-> Claude Code and Codex a live graph of your code: who calls this, what breaks if I change it, what is unused.
-> It checks your files before every answer, so it is never behind your edits. Comes with a terminal dashboard
-> that maps your project in 3D. Free, open source, runs on your machine, no API key.
+> StreamRAG keeps a live graph of your code: who calls this, what a change reaches, what is unused, where the
+> cycles are. Explore it in a terminal dashboard that maps your project in 3D, or ask through Claude Code and
+> Codex. It checks your files before every answer, so it is never behind your edits. Free, open source, runs on
+> your machine, no API key.
 
 **Topics:** Developer Tools, Artificial Intelligence, Open Source, GitHub
 
@@ -32,20 +32,25 @@
 
 > Hi Product Hunt! I'm Krrish.
 >
-> Ask a coding agent to change a function and it greps for the name. For `parse_options` that is fine. For
-> `get`, most hits are some other `get`: on aiohttp, only about 1 in 4 of grep's matches were real callers.
+> I wanted to see the shape of a codebase while an agent was changing it. StreamRAG keeps a live graph of your
+> code: hotspots, import cycles, unused functions, and what a change reaches. You get it as a terminal
+> dashboard, and Claude Code and Codex can query it over MCP.
 >
-> StreamRAG keeps a graph of your code and hands it to the agent over MCP. On eight open-source projects I
-> never tuned it on, its callers matched a real type checker with an F1 of .93 to 1.00. The benchmark is in the
-> repo, so you can check me.
+> On eight open-source projects I never tuned it on, its callers matched a real type checker with an F1 of .93
+> to 1.00. The benchmark is in the repo, so you can check me.
 >
-> What it does not do: it can't see calls made through reflection or dependency injection, and I have only
-> measured Python and TypeScript. I also don't claim it saves tokens. My two early runs disagreed.
+> I also tested whether it makes an agent better at finding callers. It doesn't: Claude Code with plain grep
+> was just as accurate for the same tokens, and ignored StreamRAG unless asked. Those results are in the repo
+> too. So use it to understand a project, not to save tokens. It can't see calls made through reflection or
+> dependency injection, and I have only measured Python and TypeScript.
 >
 > Two lines to install, and `streamrag tui` shows you your own project as a spinning map. I'd love to hear which
 > language to measure next, and where it gets a caller wrong.
 
 ## Likely questions
+
+**Why not just let the agent grep?** For "who calls this?", do. StreamRAG is for seeing the whole project:
+hotspots, cycles, unused code, what a change reaches. We have not yet measured agents on those questions.
 
 **How is this different from a language server?** It answers questions about the whole project (impact, paths,
 cycles, scope of a task) in one call, covers several languages in one graph, and needs no project setup. A
